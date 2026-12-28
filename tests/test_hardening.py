@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -104,15 +103,12 @@ def test_report_size_limits(session: Session, settings: Settings) -> None:
         )
     assert exc_info.value.code == "invalid_report_format"
 
-    now = datetime.now(UTC)
     project_service.set_authorization(
         session,
         actor_id="tester",
         project_id=project.id,
         authorizer="Auth",
         approval_reference="REF",
-        valid_from=now - timedelta(days=1),
-        valid_until=now + timedelta(days=1),
         authorized_targets=["10.0.0.0/24"],
         allowed_methods=["http_get"],
     )
@@ -141,8 +137,6 @@ def test_project_step_budget_limits_job_submission(client: TestClient) -> None:
         json={
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-500",
-            "valid_from": "2020-01-01T00:00:00Z",
-            "valid_until": "2030-01-01T00:00:00Z",
             "authorized_targets": ["127.0.0.1/32"],
             "allowed_methods": ["http_get"],
         },

@@ -10,8 +10,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from broski.agents.providers.base import LLMMessage, LLMProvider, LLMResponse
+from broski.agents.skills import Skill, get_skill
 from broski.core.config import Settings
+from broski.core.errors import BroskiError
 from broski.db.models import AgentRun, AssessmentProject, utcnow
+from broski.domain.audit import record_audit_event
 
 logger = logging.getLogger("broski.agents")
 
@@ -23,6 +26,7 @@ class AgentContext:
     project: AssessmentProject
     actor_id: str
     provider: LLMProvider | None
+    skill: Skill | None = None
 
 
 @dataclass
@@ -49,6 +53,7 @@ class AgentOutcome:
 
 class BaseAgent(ABC):
     agent_name: str = "base"
+    default_skill_id: str | None = None
 
     def input_summary(self, context: AgentContext) -> dict[str, Any]:
         return {}
@@ -60,15 +65,34 @@ class BaseAgent(ABC):
     def run(self, context: AgentContext) -> AgentOutcome:
         started_at = utcnow()
         input_summary = self.input_summary(context)
-        try:
-            execution = self.execute(context)
-        except Exception as exc:
-            logger.exception("Agent %s failed", self.agent_name)
+        context.skill = None
+        skill: Skill | None = None
+        skill_id = self.default_skill_id
+        skill_version: str | None = None
+        skill_error: str | None = None
+        if skill_id is not None:
+            try:
+                skill = get_skill(context.settings, skill_id)
+                skill_version = skill.manifest.version
+            except BroskiError as exc:
+                skill_error = exc.message
+        if skill_error is not None:
             execution = AgentExecution(
                 output_summary={},
                 status="failed",
-                error=f"{type(exc).__name__}: {exc}",
+                error=f"Skill error: {skill_error}",
             )
+        else:
+            context.skill = skill
+            try:
+                execution = self.execute(context)
+            except Exception as exc:
+                logger.exception("Agent %s failed", self.agent_name)
+                execution = AgentExecution(
+                    output_summary={},
+                    status="failed",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
         finished_at = utcnow()
         run_row = AgentRun(
             project_id=context.project.id,
@@ -78,12 +102,33 @@ class BaseAgent(ABC):
             output_summary=execution.output_summary,
             provider=execution.provider,
             model=execution.model,
+            skill_id=skill_id,
+            skill_version=skill_version,
             usage=execution.usage,
             error=execution.error,
             started_at=started_at,
             finished_at=finished_at,
         )
         context.session.add(run_row)
+        context.session.flush()
+        record_audit_event(
+            context.session,
+            actor_id=context.actor_id,
+            action="agent.run",
+            entity_type="agent_run",
+            entity_id=run_row.id,
+            project_id=context.project.id,
+            details={
+                "agent_name": self.agent_name,
+                "status": execution.status,
+                "skill_id": skill_id,
+                "skill_version": skill_version,
+                "provider": execution.provider,
+                "model": execution.model,
+                "usage": execution.usage,
+                "error": execution.error,
+            },
+        )
         context.session.commit()
         return AgentOutcome(
             agent_name=self.agent_name,

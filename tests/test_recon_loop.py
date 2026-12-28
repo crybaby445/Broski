@@ -60,6 +60,8 @@ class FakeLoopProvider(LLMProvider):
         max_tokens: int | None = None,
     ) -> LLMResponse:
         self.calls += 1
+        assert "recon-loop-planning" in (system or "")
+        assert "Skill methodology" in (system or "")
         payload = json.loads(messages[0].content)
         assert payload["candidates"]
         return LLMResponse(
@@ -98,9 +100,7 @@ def _create_loop_project(
         f"/api/projects/{project_id}/authorization",
         json={
             "authorizer": "Jane Doe",
-            "approval_reference": "ENG-600",
-            "valid_from": "2020-01-01T00:00:00Z",
-            "valid_until": "2030-01-01T00:00:00Z",
+            "approval_reference": "ENG-321",
             "authorized_targets": ["127.0.0.1/32"],
             "allowed_methods": methods,
         },
@@ -275,6 +275,8 @@ def test_recon_loop_llm_planner_selects_among_candidates(settings: Settings) -> 
             assert data["llm_used"] is True
             assert data["llm_calls"] == 1
             assert data["llm_total_tokens"] == 6
+            assert data["skill_id"] == "recon-loop-planning"
+            assert data["skill_version"] == "1.0.0"
             assert provider.calls == 1
             jobs = client.get(f"/api/projects/{project_id}/jobs").json()
             assert len(jobs) == 1
@@ -282,6 +284,8 @@ def test_recon_loop_llm_planner_selects_among_candidates(settings: Settings) -> 
             runs = client.get(f"/api/projects/{project_id}/agent-runs").json()
             assert runs[0]["provider"] == "fake-loop"
             assert runs[0]["model"] == "fake-loop-model"
+            assert runs[0]["skill_id"] == "recon-loop-planning"
+            assert runs[0]["skill_version"] == "1.0.0"
 
 
 def test_recon_loop_stops_on_project_step_budget(

@@ -3,7 +3,7 @@
 {% block content %}
 <a class="back-link" href="/">← Back to projects</a>
 
-<section class="hero-panel">
+<section class="hero-panel" data-live-project="{{ project.id }}">
   <p class="eyebrow">// assessment workspace · {{ project.id }}</p>
   <div class="page-head">
     <div>
@@ -13,6 +13,7 @@
     <div class="status-row">
       <span class="badge" data-status="{{ project.status }}">{{ project.status }}</span>
       <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "no authorization" }}</span>
+      <span class="badge live-badge" data-live-indicator data-state="idle" title="Auto-refreshes while worker activity or pending approvals exist">live polling</span>
     </div>
   </div>
   <div class="stats-grid">
@@ -86,10 +87,12 @@
   <nav class="quicknav" aria-label="Project sections">
     <a href="#authorization">Authorization</a>
     <a href="#scope">Scope</a>
+    <a href="#members">Members</a>
     <a href="#assets">Assets</a>
     <a href="#ingest">Ingest</a>
     <a href="#jobs">Jobs</a>
     <a href="#loops">Loops</a>
+    <a href="#plans">Plans</a>
     <a href="#findings">Findings</a>
     <a href="#evidence">Evidence</a>
     <a href="#risk">Risk</a>
@@ -108,8 +111,6 @@
     <table>
       <tr><th>Authorizer</th><td>{{ project.authorization.authorizer }}</td></tr>
       <tr><th>Approval reference</th><td>{{ project.authorization.approval_reference }}</td></tr>
-      <tr><th>Valid from</th><td>{{ project.authorization.valid_from }}</td></tr>
-      <tr><th>Valid until</th><td>{{ project.authorization.valid_until }}</td></tr>
       <tr><th>Authorized targets</th><td>{{ project.authorization.authorized_targets | join(", ") }}</td></tr>
       <tr><th>Allowed methods</th><td>{{ project.authorization.allowed_methods | join(", ") }}</td></tr>
       <tr>
@@ -139,14 +140,6 @@
       <div class="field">
         <label for="approval_reference">Approval reference</label>
         <input id="approval_reference" name="approval_reference" type="text" required maxlength="200">
-      </div>
-      <div class="field">
-        <label for="valid_from">Valid from</label>
-        <input id="valid_from" name="valid_from" type="datetime-local" required>
-      </div>
-      <div class="field">
-        <label for="valid_until">Valid until</label>
-        <input id="valid_until" name="valid_until" type="datetime-local" required>
       </div>
     </div>
     <label for="authorized_targets">Authorized targets (comma or newline separated)</label>
@@ -280,6 +273,59 @@
   </form>
 </section>
 
+<section class="card" id="members">
+  <div class="card-head">
+    <h2>Project members</h2>
+    <span class="muted mono">{{ members | length }} member(s)</span>
+  </div>
+  <p class="muted">When authentication is enabled, non-admin users only see projects they are members of. Global admins always have access.</p>
+  {% if members %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>User</th><th>Role</th><th>Added by</th><th>Added</th><th>Remove</th></tr></thead>
+      <tbody>
+        {% for member in members %}
+        <tr>
+          <td><code>{{ member.username }}</code>{% if member.display_name %} <span class="muted">· {{ member.display_name }}</span>{% endif %}</td>
+          <td><span class="badge" data-status="{{ 'active' if member.role == 'operator' else 'pending' }}">{{ member.role }}</span></td>
+          <td>{{ member.created_by or "-" }}</td>
+          <td class="muted">{{ member.created_at }}</td>
+          <td>
+            <form method="post" action="/ui/projects/{{ project.id }}/members/{{ member.id }}/delete">
+              <label class="check" style="margin-top: 0;">
+                <input type="checkbox" name="confirm" value="true" required>
+                <span>Confirm</span>
+              </label>
+              <button class="btn-danger btn-small" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No explicit project members yet.</p>
+  {% endif %}
+  <h3>Add member</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/members">
+    <div class="form-grid">
+      <div class="field">
+        <label for="member_username">Username</label>
+        <input id="member_username" name="username" type="text" required maxlength="128" placeholder="analyst">
+      </div>
+      <div class="field">
+        <label for="member_role">Role</label>
+        <select id="member_role" name="role">
+          <option value="operator">operator</option>
+          <option value="viewer">viewer</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-actions"><button type="submit">Add member</button></div>
+  </form>
+</section>
+
 <section class="card" id="assets">
   <div class="card-head">
     <h2>Assets and services</h2>
@@ -392,12 +438,27 @@
 
   <h3>Jobs</h3>
   {% if jobs %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="jobs" placeholder="Filter jobs (method, target, error)…" aria-label="Filter jobs">
+    <select data-filter-status="jobs" aria-label="Filter jobs by status">
+      <option value="">All statuses</option>
+      <option value="pending">pending</option>
+      <option value="pending_approval">pending_approval</option>
+      <option value="queued">queued</option>
+      <option value="running">running</option>
+      <option value="succeeded">succeeded</option>
+      <option value="failed">failed</option>
+      <option value="denied">denied</option>
+      <option value="blocked">blocked</option>
+      <option value="cancelled">cancelled</option>
+    </select>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Method</th><th>Target</th><th>Status</th><th>Risk</th><th>Approval</th><th>Evidence</th><th>Error</th><th>Created</th></tr></thead>
       <tbody>
         {% for job in jobs %}
-        <tr>
+        <tr data-filter-row="jobs" data-status="{{ job.status }}" data-search="{{ job.method }} {{ job.target }} {{ job.port or '' }} {{ job.protocol or '' }} {{ job.error or '' }} {{ job.status }}">
           <td><code>{{ job.method }}</code><br><span class="dim mono">{{ job.id }}</span></td>
           <td><code>{{ job.target }}</code>{% if job.port %}:{{ job.port }}{% endif %}{% if job.protocol %} <span class="muted">({{ job.protocol }})</span>{% endif %}</td>
           <td><span class="badge" data-status="{{ job.status }}">{{ job.status }}</span></td>
@@ -491,18 +552,81 @@
   {% endif %}
 </section>
 
+<section class="card" id="plans">
+  <div class="card-head">
+    <h2>Assessment plans</h2>
+    <span class="muted mono">{{ plans | length }} plan(s)</span>
+  </div>
+  <form method="post" action="/ui/projects/{{ project.id }}/plans">
+    <label for="plan_objective">Objective (optional)</label>
+    <textarea id="plan_objective" name="objective" placeholder="Validate findings, analyze risk, and draft a technical report"></textarea>
+    <div class="form-grid">
+      <div class="field">
+        <label for="plan_max_tasks">Max tasks (1-12)</label>
+        <input id="plan_max_tasks" name="max_tasks" type="number" min="1" max="12" value="8">
+      </div>
+      <div class="field">
+        <label for="plan_scheduled_for">Schedule for (optional, UTC/local)</label>
+        <input id="plan_scheduled_for" name="scheduled_for" type="datetime-local">
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="allow_recon_loop" value="true">
+      <span>Allow bounded recon loop task (opt-in; may pause for approval)</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="background" value="true">
+      <span>Run in background via worker (queued)</span>
+    </label>
+    <div class="form-actions"><button type="submit">Run assessment plan</button></div>
+  </form>
+  <p class="muted">Plan/task graph: analysis subagents, optional recon loop, and draft report generation only (never approves or publishes). Scheduling a plan queues it for the worker at the given time.</p>
+  {% if plans %}
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <thead><tr><th>Plan</th><th>Status</th><th>Objective</th><th>Tasks</th><th>Scheduled</th><th>Stop reason</th><th>Requested by</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for plan in plans %}
+        <tr>
+          <td><a href="/plans/{{ plan.id }}"><code>{{ plan.id[:8] }}</code></a></td>
+          <td><span class="badge" data-status="{{ plan.status }}">{{ plan.status }}</span></td>
+          <td>{{ plan.objective or "" }}</td>
+          <td>{{ plan.tasks | length }} / {{ plan.max_tasks }}</td>
+          <td class="muted">{{ plan.scheduled_for or "-" }}</td>
+          <td>{{ plan.stop_reason or "" }}</td>
+          <td>{{ plan.requested_by }}</td>
+          <td class="muted">{{ plan.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No assessment plans yet.</p>
+  {% endif %}
+</section>
+
 <section class="card" id="findings">
   <div class="card-head">
     <h2>Findings</h2>
     <span class="muted mono">{{ findings | length }} total</span>
   </div>
   {% if findings %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="findings" placeholder="Filter findings (title, asset, CWE/CVE)…" aria-label="Filter findings">
+    <select data-filter-status="findings" aria-label="Filter findings by validation status">
+      <option value="">All validation statuses</option>
+      {% for status in ["unverified", "supported", "needs_review", "verified", "rejected"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Finding</th><th>Severity / Priority</th><th>Validation</th><th>Asset</th><th>CWE / CVE / CVSS</th><th>Evidence</th><th>Review</th></tr></thead>
       <tbody>
         {% for finding in findings %}
-        <tr>
+        <tr data-filter-row="findings" data-status="{{ finding.validation_status }}" data-search="{{ finding.title }} {{ finding.source }} {{ finding.source_name or '' }} {{ finding.asset_identifier or '' }} {{ finding.cwe or '' }} {{ finding.cve_refs | join(' ') }} {{ finding.severity }} {{ finding.risk_assessment.computed_priority if finding.risk_assessment else '' }} {{ finding.validation_status }}">
           <td><strong>{{ finding.title }}</strong><br><span class="dim mono">{{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</span></td>
           <td>
             <span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span>
@@ -547,12 +671,21 @@
     <span class="muted mono">{{ evidences | length }} artifact(s)</span>
   </div>
   {% if evidences %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="evidence" placeholder="Filter evidence (kind, filename, SHA-256)…" aria-label="Filter evidence">
+    <select data-filter-status="evidence" aria-label="Filter evidence by validation status">
+      <option value="">All validation statuses</option>
+      {% for status in ["unvalidated", "supported", "contradictory", "verified", "rejected"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Kind</th><th>Filename</th><th>SHA-256</th><th>Validation</th><th>Review</th></tr></thead>
       <tbody>
         {% for evidence in evidences %}
-        <tr>
+        <tr data-filter-row="evidence" data-status="{{ evidence.validation_status }}" data-search="{{ evidence.kind }} {{ evidence.filename }} {{ evidence.sha256 }} {{ evidence.validation_status }}">
           <td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td>
           <td>{{ evidence.filename }}<br><span class="dim mono">{{ evidence.id }}</span></td>
           <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
@@ -583,14 +716,25 @@
     <h2>Risk overview</h2>
     <span class="muted mono">deterministic priority</span>
   </div>
-  <div class="table-wrap">
+  <div class="bar-chart" role="img" aria-label="Findings by computed priority">
+    {% for bar in priority_bars %}
+    <div class="bar-row">
+      <span class="bar-label"><span class="badge" data-priority="{{ bar.priority }}">{{ bar.priority }}</span></span>
+      <div class="bar-track">
+        <div class="bar-fill" data-priority="{{ bar.priority }}" style="width: {{ bar.width }}%"></div>
+      </div>
+      <span class="bar-value mono">{{ bar.count }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="table-wrap" style="margin-top: 1rem;">
     <table>
       <thead><tr><th>Priority</th><th>Findings</th></tr></thead>
       <tbody>
-        {% for priority in ["critical", "high", "medium", "low", "info"] %}
+        {% for bar in priority_bars %}
         <tr>
-          <td><span class="badge" data-priority="{{ priority }}">{{ priority }}</span></td>
-          <td><strong>{{ priority_counts.get(priority, 0) }}</strong></td>
+          <td><span class="badge" data-priority="{{ bar.priority }}">{{ bar.priority }}</span></td>
+          <td><strong>{{ bar.count }}</strong></td>
         </tr>
         {% endfor %}
       </tbody>

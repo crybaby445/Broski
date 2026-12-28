@@ -34,8 +34,6 @@ def test_ui_authorization_scope_rule_document_and_delete(client: TestClient) -> 
         data={
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-123",
-            "valid_from": "2026-12-01T00:00",
-            "valid_until": "2027-01-01T00:00",
             "authorized_targets": "10.10.10.0/24\n*.example.com",
             "allowed_methods": ["http_get", "nmap"],
             "confirm": "true",

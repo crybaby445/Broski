@@ -50,11 +50,60 @@ class ToolSettings(BaseModel):
     max_output_bytes: int = Field(default=2_000_000, ge=1024)
     max_redirects: int = Field(default=3, ge=0, le=10)
     max_dir_paths: int = Field(default=25, ge=1, le=200)
+    katana_path: str = "katana"
+    katana_expected_version: str | None = None
+    katana_max_depth: int = Field(default=2, ge=1, le=5)
+    katana_rate_limit: int = Field(default=5, ge=1, le=100)
+    katana_concurrency: int = Field(default=2, ge=1, le=50)
+    nuclei_path: str = "nuclei"
+    nuclei_expected_version: str | None = None
+    nuclei_templates_dir: str = "nuclei-templates/safe"
+    nuclei_rate_limit: int = Field(default=5, ge=1, le=100)
+    nuclei_concurrency: int = Field(default=2, ge=1, le=50)
+    ffuf_path: str = "ffuf"
+    ffuf_expected_version: str | None = None
+    ffuf_wordlist: str = "wordlists/common.txt"
+    ffuf_rate_limit: int = Field(default=20, ge=1, le=200)
+    ffuf_concurrency: int = Field(default=2, ge=1, le=50)
+    httpx_path: str = "httpx"
+    httpx_expected_version: str | None = None
+    httpx_rate_limit: int = Field(default=5, ge=1, le=100)
+    httpx_concurrency: int = Field(default=2, ge=1, le=50)
+    naabu_path: str = "naabu"
+    naabu_expected_version: str | None = None
+    naabu_rate_limit: int = Field(default=20, ge=1, le=200)
+    naabu_concurrency: int = Field(default=2, ge=1, le=50)
+    naabu_top_ports: int = Field(default=100, ge=1, le=1000)
+    subfinder_path: str = "subfinder"
+    subfinder_expected_version: str | None = None
 
 
 class WorkerSettings(BaseModel):
     inline: bool = True
     poll_interval_seconds: float = Field(default=0.5, gt=0)
+    lease_seconds: float = Field(default=60.0, gt=0)
+    heartbeat_interval_seconds: float = Field(default=5.0, gt=0)
+
+
+class SkillsSettings(BaseModel):
+    dir: str = "skills"
+    enabled: list[str] | None = None
+
+
+class PlanSettings(BaseModel):
+    max_concurrent_tasks: int = Field(default=2, ge=1, le=10)
+    max_cycles: int = Field(default=4, ge=1, le=20)
+    max_replans: int = Field(default=2, ge=0, le=10)
+    max_runtime_minutes: int = Field(default=30, ge=1)
+    max_task_retries: int = Field(default=1, ge=0, le=5)
+    require_evidence_validation: bool = True
+
+
+class AuthSettings(BaseModel):
+    enabled: bool = False
+    cookie_name: str = "broski_api_key"
+    cookie_secure: bool = False
+    sso_header: str | None = None
 
 
 class Settings(BaseModel):
@@ -63,6 +112,9 @@ class Settings(BaseModel):
     scope: ScopeSettings = Field(default_factory=ScopeSettings)
     tools: ToolSettings = Field(default_factory=ToolSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
+    skills: SkillsSettings = Field(default_factory=SkillsSettings)
+    plans: PlanSettings = Field(default_factory=PlanSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
 
 
 def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:

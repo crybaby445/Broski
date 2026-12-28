@@ -10,8 +10,6 @@ from broski.core.config import Settings
 AUTH_PAYLOAD: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-123",
-    "valid_from": "2020-01-01T00:00:00Z",
-    "valid_until": "2030-01-01T00:00:00Z",
     "authorized_targets": ["10.10.10.0/24", "*.example.com"],
     "allowed_methods": ["http_get", "nmap"],
 }
@@ -81,6 +79,8 @@ def test_authorization_upsert_and_confirmation(client: TestClient) -> None:
     authorization = created.json()["authorization"]
     assert authorization["authorized_targets"] == ["10.10.10.0/24", "*.example.com"]
     assert authorization["allowed_methods"] == ["http_get", "nmap"]
+    assert "valid_from" not in authorization
+    assert "valid_until" not in authorization
 
     replace_without_confirm = client.put(
         f"/api/projects/{project_id}/authorization",
@@ -109,17 +109,6 @@ def test_authorization_upsert_and_confirmation(client: TestClient) -> None:
     )
     assert prohibited_method.status_code == 422
     assert prohibited_method.json()["code"] == "invalid_authorization"
-
-    invalid_window = client.put(
-        f"/api/projects/{project_id}/authorization",
-        json={
-            **AUTH_PAYLOAD,
-            "valid_from": "2030-01-02T00:00:00Z",
-            "valid_until": "2030-01-01T00:00:00Z",
-            "confirm": True,
-        },
-    )
-    assert invalid_window.status_code == 422
 
 
 def test_scope_rules_confirm_crud_and_validation(client: TestClient) -> None:

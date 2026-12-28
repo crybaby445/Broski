@@ -7,11 +7,13 @@ from typing import Any
 
 from broski.agents.base import AgentContext, AgentExecution, BaseAgent, call_llm
 from broski.agents.prompts import RECON_SYSTEM_PROMPT
+from broski.agents.skills import build_system_prompt
 from broski.domain.inventory import list_assets, list_services
 
 
 class ReconAgent(BaseAgent):
     agent_name = "recon"
+    default_skill_id = "recon-inventory"
 
     def input_summary(self, context: AgentContext) -> dict[str, Any]:
         assets = list_assets(context.session, project_id=context.project.id)
@@ -83,7 +85,7 @@ class ReconAgent(BaseAgent):
         }
         response, llm_error = call_llm(
             context,
-            system=RECON_SYSTEM_PROMPT,
+            system=build_system_prompt(RECON_SYSTEM_PROMPT, context.skill),
             user=json.dumps(inventory, sort_keys=True, default=str),
         )
         output: dict[str, Any] = {

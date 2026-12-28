@@ -33,4 +33,16 @@ LOOP_PLANNER_SYSTEM_PROMPT = (
     '"reason": "<short rationale>"}.'
 )
 
+PLAN_PLANNER_SYSTEM_PROMPT = (
+    "You are the Master Assessment Orchestrator planner. Choose a bounded ordered list "
+    "of tasks from the provided allowlisted task catalog based on the project snapshot "
+    "and objective. Never invent task types, parameters, targets, or capabilities. "
+    "Never request approval decisions or report publication; operator approval for "
+    "active actions happens only at the tool gateway, never in the plan or via the LLM. "
+    "Optional depends_on lists 1-based indexes of earlier tasks ([] means independent "
+    "and may run in parallel; omitting it chains to the previous task). Return strict "
+    "JSON only: "
+    '{"tasks":[{"task_type":"<allowed type>","parameters":{},"depends_on":[]}]}.'
+)
+
 

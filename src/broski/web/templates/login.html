@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in — Broski AI{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 520px; margin: 2rem auto;">
+  <h2>Operator sign-in</h2>
+  <p class="muted">Authentication is enabled for this instance. Paste the API key issued for your user account.</p>
+  {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="api_key">API key</label>
+    <input id="api_key" name="api_key" type="password" required autocomplete="off" placeholder="broski_...">
+    <div class="form-actions"><button type="submit">Sign in</button></div>
+  </form>
+</section>
+{% endblock %}

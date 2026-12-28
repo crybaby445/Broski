@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Assessment plan {{ plan.id[:8] }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}">← Back to {{ project.name }}</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// master assessment orchestrator · {{ plan.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>Assessment plan {{ plan.id[:8] }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Requested by {{ plan.requested_by }}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ plan.status }}">{{ plan.status }}</span>
+      {% if plan.stop_reason %}<span class="badge">{{ plan.stop_reason }}</span>{% endif %}
+    </div>
+  </div>
+  {% if plan.objective %}<p class="subtitle"><strong>Objective:</strong> {{ plan.objective }}</p>{% endif %}
+  <div class="stats-grid">
+    <div class="stat" data-tone="cyan">
+      <div class="stat-value">{{ completed_tasks }} / {{ tasks | length }}</div>
+      <div class="stat-label">Tasks completed</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">{{ plan.max_tasks }}</div>
+      <div class="stat-label">Max tasks</div>
+    </div>
+    <div class="stat" data-tone="ok">
+      <div class="stat-value">{{ plan.llm_calls }}</div>
+      <div class="stat-label">LLM calls</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">{{ plan.llm_total_tokens }}</div>
+      <div class="stat-label">LLM tokens</div>
+    </div>
+  </div>
+  <div class="form-actions">
+    {% if plan.status == "awaiting_approval" %}
+    <form method="post" action="/ui/plans/{{ plan.id }}/resume">
+      <button type="submit">Resume plan</button>
+    </form>
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#jobs">Review approvals</a>
+    {% endif %}
+    {% if plan.status not in ["completed", "blocked", "cancelled", "failed"] %}
+    <form method="post" action="/ui/plans/{{ plan.id }}/cancel">
+      <button class="btn-danger" type="submit">Cancel plan</button>
+    </form>
+    {% elif not plan.archived_at %}
+    <form method="post" action="/ui/plans/{{ plan.id }}/archive">
+      <button class="btn-secondary" type="submit">Archive plan</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}">Back to project</a>
+  </div>
+  <nav class="quicknav" aria-label="Plan sections">
+    <a href="#tasks">Tasks</a>
+    <a href="#checkpoints">Checkpoints</a>
+    <a href="#metadata">Metadata</a>
+  </nav>
+</section>
+
+{% if plan.status == "awaiting_approval" and plan.stop_reason == "review_required" %}
+<div class="notice">
+  <strong>Paused for evidence review:</strong> unresolved validation gaps require operator acknowledgement.
+  Review findings/evidence, then click <strong>Resume plan</strong> to acknowledge and continue.
+</div>
+{% elif plan.status == "awaiting_approval" %}
+<div class="notice">
+  <strong>Paused for approval:</strong> approve or deny the pending job in
+  <a href="/projects/{{ project.id }}#jobs">Jobs and approvals</a>, then click
+  <strong>Resume plan</strong> to settle the linked loop and continue remaining tasks.
+</div>
+{% endif %}
+{% if plan.cancel_requested and plan.status == "running" %}
+<div class="notice"><strong>Cancellation requested:</strong> the worker will stop scheduling new tasks and mark the plan cancelled after in-flight tasks finish.</div>
+{% endif %}
+{% if plan.error %}<div class="alert error">{{ plan.error }}</div>{% endif %}
+{% if plan.llm_errors %}
+<div class="notice"><strong>LLM / planner notes:</strong> {{ plan.llm_errors | join("; ") }}</div>
+{% endif %}
+
+<section class="card" id="tasks">
+  <div class="card-head">
+    <h2>Plan tasks</h2>
+    <span class="muted mono">{{ tasks | length }} task(s)</span>
+  </div>
+  {% if tasks %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Task</th>
+          <th>Parameters</th>
+          <th>Depends on</th>
+          <th>Status</th>
+          <th>Attempts</th>
+          <th>Artifacts</th>
+          <th>Error</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr>
+          <td>{{ task.order_index }}</td>
+          <td><code>{{ task.task_type }}</code></td>
+          <td><code>{{ task.parameters }}</code></td>
+          <td>{% for dep in task.depends_on %}<code>{{ dep[:8] }}</code>{% if not loop.last %} {% endif %}{% endfor %}</td>
+          <td><span class="badge" data-status="{{ task.status }}">{{ task.status }}</span></td>
+          <td class="mono">{{ task.attempt_count }}</td>
+          <td>
+            {% if task.loop_run_id %}<a href="/loops/{{ task.loop_run_id }}">loop {{ task.loop_run_id[:8] }}</a><br>{% endif %}
+            {% if task.report_id %}<a href="/reports/{{ task.report_id }}">report {{ task.report_id[:8] }}</a>{% endif %}
+          </td>
+          <td>{{ task.error or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No tasks recorded yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="checkpoints">
+  <div class="card-head">
+    <h2>Workflow checkpoints</h2>
+    <span class="muted mono">{{ checkpoints | length }} checkpoint(s)</span>
+  </div>
+  {% if checkpoints %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Cycle</th><th>Node</th><th>State</th></tr></thead>
+      <tbody>
+        {% for checkpoint in checkpoints %}
+        <tr>
+          <td class="muted">{{ checkpoint.created_at }}</td>
+          <td class="mono">{{ checkpoint.cycle }}</td>
+          <td><code>{{ checkpoint.node }}</code></td>
+          <td><code>{{ checkpoint.state }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No checkpoints recorded yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="metadata">
+  <div class="card-head">
+    <h2>Run metadata</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Workflow version</th><td>{{ plan.workflow_version }}</td></tr>
+      <tr><th>Created</th><td>{{ plan.created_at }}</td></tr>
+      <tr><th>Started</th><td>{{ plan.started_at or "-" }}</td></tr>
+      <tr><th>Finished</th><td>{{ plan.finished_at or "-" }}</td></tr>
+      <tr><th>Finalized</th><td>{{ plan.finalized_at or "-" }}</td></tr>
+      <tr><th>Archived</th><td>{% if plan.archived_at %}{{ plan.archived_at }} by {{ plan.archived_by }}{% else %}-{% endif %}</td></tr>
+      <tr><th>Planner mode</th><td>{{ plan.result_summary.get("planner_mode", "-") }}</td></tr>
+      <tr><th>Allow recon loop</th><td>{{ "yes" if plan.allow_recon_loop else "no" }}</td></tr>
+      <tr><th>Scheduled for</th><td>{{ plan.scheduled_for or "-" }}</td></tr>
+      <tr>
+        <th>Preflight</th>
+        <td>
+          passed: {{ "yes" if plan.preflight.get("passed") else "no" }} ·
+          passive only: {{ "yes" if plan.preflight.get("passive_only") else "no" }} ·
+          active allowed: {{ "yes" if plan.preflight.get("active_allowed") else "no" }}
+          {% if plan.preflight.get("issues") %} · issues: {{ plan.preflight.get("issues") | join(", ") }}{% endif %}
+        </td>
+      </tr>
+      <tr><th>Cycles / replans</th><td>{{ plan.cycle_count }} / {{ plan.max_cycles }} cycles · {{ plan.replan_count }} / {{ plan.max_replans }} replans · {{ plan.max_task_retries }} task retries</td></tr>
+      <tr><th>Deadline</th><td>{{ plan.deadline_at or "-" }}</td></tr>
+      <tr>
+        <th>Task approval policy</th>
+        <td>Operator approval is enforced at the tool gateway for active/approval-gated actions; the LLM/plan never self-approves or publishes reports.</td>
+      </tr>
+      <tr>
+        <th>Last decision</th>
+        <td>
+          {{ plan.last_decision.get("outcome", "-") }} · {{ plan.last_decision.get("reason", "-") }}
+          {% if plan.last_decision.get("warnings") %} · warnings: {{ plan.last_decision.get("warnings") | join(", ") }}{% endif %}
+        </td>
+      </tr>
+      <tr><th>Report generated</th><td>{{ "yes" if plan.last_decision.get("report_generated") else "no" }}</td></tr>
+      <tr>
+        <th>Decision history</th>
+        <td>
+          {% if plan.decision_history %}
+            {% for item in plan.decision_history %}
+            <span class="badge" data-status="{{ item.outcome }}">{{ item.outcome }}</span>
+            <span class="muted">cycle {{ item.cycle }} · {{ item.reason }}{% if item.warnings %} · warnings: {{ item.warnings | join(", ") }}{% endif %}</span><br>
+            {% endfor %}
+          {% else %}
+            -
+          {% endif %}
+        </td>
+      </tr>
+      <tr><th>Cancel requested</th><td>{{ "yes" if plan.cancel_requested else "no" }}</td></tr>
+      <tr><th>Worker / lease</th><td>{{ plan.claimed_by or "-" }}{% if plan.heartbeat_at %} · heartbeat {{ plan.heartbeat_at }}{% endif %}</td></tr>
+      <tr><th>LLM used</th><td>{{ "yes" if plan.llm_used else "no" }}</td></tr>
+      <tr><th>LLM errors</th><td>{{ plan.llm_errors | join("; ") if plan.llm_errors else "-" }}</td></tr>
+    </table>
+  </div>
+</section>
+{% endblock %}

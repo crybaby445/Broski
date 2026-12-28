@@ -1,0 +1,21 @@
+id: safe-server-disclosure
+info:
+  name: Server Header Disclosure
+  author: broski
+  severity: info
+  description: Detects Server or X-Powered-By response headers.
+  tags: safe,headers,disclosure
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: header
+        regex:
+          - "(?i)server:"
+      - type: regex
+        part: header
+        regex:
+          - "(?i)x-powered-by:"

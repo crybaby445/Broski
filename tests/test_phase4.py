@@ -16,8 +16,6 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 AUTH_PAYLOAD: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-400",
-    "valid_from": "2020-01-01T00:00:00Z",
-    "valid_until": "2030-01-01T00:00:00Z",
     "authorized_targets": [
         "127.0.0.1/32",
         "10.10.10.0/24",

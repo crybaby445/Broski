@@ -24,6 +24,7 @@ from broski.agents.json_utils import extract_json
 from broski.agents.prompts import LOOP_PLANNER_SYSTEM_PROMPT
 from broski.agents.providers.base import LLMMessage, LLMProvider
 from broski.agents.providers.budget import BudgetedProvider
+from broski.agents.skills import Skill, build_system_prompt, get_skill
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
 from broski.db.models import (
@@ -50,7 +51,9 @@ _METHOD_RANK = {
     "nmap": 2,
     "dns_lookup": 3,
     "dir_enum": 4,
-    "vuln_scan": 5,
+    "katana": 5,
+    "vuln_scan": 6,
+    "nuclei": 7,
 }
 
 
@@ -79,6 +82,8 @@ class LoopSummary(BaseModel):
     llm_errors: list[str] = Field(default_factory=list)
     agent_run_id: str | None = None
     loop_run_id: str | None = None
+    skill_id: str | None = None
+    skill_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -241,10 +246,26 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
                     candidates.append(candidate)
             if (
                 tcp_allowed
+                and "katana" in permitted_methods
+                and (identifier, port) in successful_http
+            ):
+                candidate = _Candidate("katana", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
+            if (
+                tcp_allowed
                 and "vuln_scan" in permitted_methods
                 and (identifier, port) in successful_http
             ):
                 candidate = _Candidate("vuln_scan", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
+            if (
+                tcp_allowed
+                and "nuclei" in permitted_methods
+                and (identifier, port) in successful_http
+            ):
+                candidate = _Candidate("nuclei", identifier, port, "tcp")
                 if candidate.key() not in existing_jobs:
                     candidates.append(candidate)
 
@@ -427,6 +448,15 @@ def _drive_loop_run(
         (step.method, step.target, step.port, step.protocol) for step in loop_run.steps
     }
     llm_errors = list(loop_run.llm_errors or [])
+    loop_skill: Skill | None = None
+    skill_id_used: str | None = None
+    skill_version_used: str | None = None
+    try:
+        loop_skill = get_skill(settings, "recon-loop-planning")
+        skill_id_used = loop_skill.manifest.id
+        skill_version_used = loop_skill.manifest.version
+    except BroskiError as exc:
+        llm_errors.append(f"loop planner skill unavailable: {exc.message}")
     llm_used = loop_run.llm_used
     initial_llm_calls = loop_run.llm_calls
     initial_llm_tokens = loop_run.llm_total_tokens
@@ -464,6 +494,15 @@ def _drive_loop_run(
                 for candidate in _candidate_actions(session, project)
                 if candidate.key() not in attempted
             ]
+            if loop_skill is not None and loop_skill.manifest.allowed_methods:
+                allowed_skill_methods = {
+                    method.lower() for method in loop_skill.manifest.allowed_methods
+                }
+                candidates = [
+                    candidate
+                    for candidate in candidates
+                    if candidate.method in allowed_skill_methods
+                ]
             if not candidates:
                 if loop_run.steps and all(
                     step.outcome in ("denied", "error") for step in loop_run.steps
@@ -493,7 +532,9 @@ def _drive_loop_run(
                                 content=json.dumps(payload, sort_keys=True, default=str),
                             )
                         ],
-                        system=LOOP_PLANNER_SYSTEM_PROMPT,
+                        system=build_system_prompt(
+                            LOOP_PLANNER_SYSTEM_PROMPT, loop_skill
+                        ),
                         max_tokens=settings.llm.max_tokens,
                     )
                 except Exception as exc:
@@ -646,6 +687,8 @@ def _drive_loop_run(
         "llm_calls": loop_run.llm_calls,
         "llm_total_tokens": loop_run.llm_total_tokens,
         "llm_errors": loop_run.llm_errors,
+        "skill_id": skill_id_used,
+        "skill_version": skill_version_used,
     }
     run_row = AgentRun(
         project_id=loop_run.project_id,
@@ -660,6 +703,8 @@ def _drive_loop_run(
         output_summary=output_summary,
         provider=last_provider,
         model=last_model,
+        skill_id=skill_id_used,
+        skill_version=skill_version_used,
         usage={
             **usage_totals,
             "llm_calls": loop_run.llm_calls,
@@ -671,6 +716,23 @@ def _drive_loop_run(
     )
     session.add(run_row)
     session.flush()
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="agent.run",
+        entity_type="agent_run",
+        entity_id=run_row.id,
+        project_id=loop_run.project_id,
+        details={
+            "agent_name": "recon_loop",
+            "status": run_row.status,
+            "skill_id": skill_id_used,
+            "skill_version": skill_version_used,
+            "provider": last_provider,
+            "model": last_model,
+            "usage": run_row.usage,
+        },
+    )
     summary = LoopSummary(
         project_id=loop_run.project_id,
         status=status,
@@ -683,6 +745,8 @@ def _drive_loop_run(
         llm_errors=list(loop_run.llm_errors or []),
         agent_run_id=run_row.id,
         loop_run_id=loop_run.id,
+        skill_id=skill_id_used,
+        skill_version=skill_version_used,
     )
     loop_run.result_summary = summary.model_dump()
     loop_run.updated_at = utcnow()

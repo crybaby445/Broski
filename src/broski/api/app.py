@@ -6,10 +6,12 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
 from broski import __version__
 from broski.api.routes import router as api_router
@@ -17,6 +19,8 @@ from broski.core.config import Settings, ensure_data_dirs, load_settings
 from broski.core.errors import BroskiError
 from broski.core.logging import configure_logging
 from broski.db.session import create_db_engine, create_session_factory, init_db
+from broski.domain import acl
+from broski.domain import users as users_service
 from broski.domain.scope import ScopeError
 from broski.tools.worker import JobWorker
 from broski.web.routes import router as web_router
@@ -78,6 +82,118 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_exception_handler(BroskiError, _handle_broski_error)
     app.add_exception_handler(ScopeError, _handle_scope_error)
+
+    @app.middleware("http")
+    async def auth_middleware(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        path = request.url.path
+        if not resolved.auth.enabled:
+            actor = (request.headers.get("x-actor-id") or "").strip()[:128] or "local-operator"
+            request.state.auth = users_service.AuthContext(
+                actor_id=actor,
+                role="admin",
+                auth_enabled=False,
+                authenticated=False,
+            )
+            return await call_next(request)
+
+        if path in ("/healthz", "/login", "/logout") or path.startswith("/static/"):
+            request.state.auth = None
+            return await call_next(request)
+
+        key = request.headers.get("x-api-key") or request.cookies.get(
+            resolved.auth.cookie_name
+        )
+        sso_header = resolved.auth.sso_header
+        sso_identity = (
+            (request.headers.get(sso_header) or "").strip()[:128]
+            if sso_header
+            else ""
+        )
+        context = None
+        if sso_identity or key:
+            with session_factory() as session:
+                user = None
+                if sso_identity:
+                    user = users_service.get_user_by_username(session, sso_identity)
+                    if user is not None and not user.active:
+                        user = None
+                if user is None and key:
+                    user = users_service.authenticate_api_key(session, key)
+                if user is not None:
+                    context = users_service.context_from_user(user)
+
+        if context is None:
+            if path.startswith("/api/"):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "detail": "Authentication required",
+                        "code": "unauthenticated",
+                    },
+                )
+            next_target = path + (f"?{request.url.query}" if request.url.query else "")
+            return RedirectResponse(
+                url=f"/login?next={quote(next_target, safe='/')}",
+                status_code=303,
+            )
+
+        if context.role == "viewer" and request.method not in ("GET", "HEAD", "OPTIONS"):
+            if path.startswith("/api/"):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": "Viewer role is read-only",
+                        "code": "forbidden",
+                    },
+                )
+            return HTMLResponse(
+                "Forbidden: viewer role is read-only", status_code=403
+            )
+
+        if (path == "/api/users" or path.startswith("/api/users/")) and context.role != "admin":
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Admin role required", "code": "forbidden"},
+            )
+
+        with session_factory() as scope_session:
+            project_id = acl.resolve_project_id_for_path(scope_session, path)
+            if project_id is not None:
+                project_role = acl.effective_project_role(
+                    scope_session, project_id, context
+                )
+                if project_role is None:
+                    if path.startswith("/api/"):
+                        return JSONResponse(
+                            status_code=403,
+                            content={
+                                "detail": "No access to this project",
+                                "code": "project_forbidden",
+                            },
+                        )
+                    return HTMLResponse(
+                        "Forbidden: no access to this project", status_code=403
+                    )
+                if (
+                    project_role == "viewer"
+                    and request.method not in ("GET", "HEAD", "OPTIONS")
+                ):
+                    if path.startswith("/api/"):
+                        return JSONResponse(
+                            status_code=403,
+                            content={
+                                "detail": "Viewer role is read-only for this project",
+                                "code": "forbidden",
+                            },
+                        )
+                    return HTMLResponse(
+                        "Forbidden: viewer role is read-only", status_code=403
+                    )
+
+        request.state.auth = context
+        return await call_next(request)
 
     static_dir = Path(__file__).resolve().parents[1] / "web" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")

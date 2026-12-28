@@ -25,7 +25,13 @@ def get_session(request: Request) -> Iterator[Session]:
         session.close()
 
 
-def get_actor_id(x_actor_id: str | None = Header(default=None, alias="X-Actor-Id")) -> str:
+def get_actor_id(
+    request: Request,
+    x_actor_id: str | None = Header(default=None, alias="X-Actor-Id"),
+) -> str:
+    auth = getattr(request.state, "auth", None)
+    if auth is not None:
+        return str(auth.actor_id)
     if x_actor_id and x_actor_id.strip():
         return x_actor_id.strip()[:128]
     return "local-operator"

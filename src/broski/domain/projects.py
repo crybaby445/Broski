@@ -26,6 +26,7 @@ from broski.db.models import (
     ScopeRule,
     utcnow,
 )
+from broski.domain import acl
 from broski.domain.audit import record_audit_event
 from broski.domain.policy import ALLOWED_AUTHORIZED_METHODS, PROHIBITED_METHODS
 from broski.domain.scope import ScopeError, parse_pattern
@@ -37,6 +38,7 @@ ALLOWED_RESTRICTION_KEYS: frozenset[str] = frozenset(
         "max_runtime_minutes",
         "max_rate_per_second",
         "max_concurrency",
+        "max_concurrent_plan_tasks",
     }
 )
 ALLOWED_PROTOCOLS: frozenset[str] = frozenset({"tcp", "udp", "icmp"})
@@ -88,7 +90,7 @@ def _normalize_restrictions(value: dict[str, Any] | None) -> dict[str, Any]:
             {item.strip().lower() for item in denied_methods}
         )
 
-    for key in ("max_steps", "max_concurrency"):
+    for key in ("max_steps", "max_concurrency", "max_concurrent_plan_tasks"):
         if key in value:
             raw = value[key]
             if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
@@ -270,8 +272,6 @@ def _authorization_snapshot(authorization: AuthorizationRecord) -> dict[str, Any
         "project_id": authorization.project_id,
         "authorizer": authorization.authorizer,
         "approval_reference": authorization.approval_reference,
-        "valid_from": authorization.valid_from.isoformat(),
-        "valid_until": authorization.valid_until.isoformat(),
         "authorized_targets": authorization.authorized_targets,
         "allowed_methods": authorization.allowed_methods,
         "document_filename": authorization.document_filename,
@@ -358,6 +358,9 @@ def create_project(
         entity_id=project.id,
         project_id=project.id,
         after=_project_snapshot(project),
+    )
+    acl.ensure_creator_membership(
+        session, project_id=project.id, actor_id=actor_id
     )
     session.commit()
     return _load_project(session, project.id)
@@ -467,8 +470,6 @@ def set_authorization(
     project_id: str,
     authorizer: str,
     approval_reference: str,
-    valid_from: datetime,
-    valid_until: datetime,
     authorized_targets: list[str],
     allowed_methods: list[str],
     confirm: bool = False,
@@ -476,12 +477,6 @@ def set_authorization(
     project = _load_project(session, project_id)
     normalized_authorizer = _clean_required(authorizer, "authorizer")
     normalized_reference = _clean_required(approval_reference, "approval_reference")
-    normalized_from = _to_utc(valid_from)
-    normalized_until = _to_utc(valid_until)
-    if normalized_until <= normalized_from:
-        raise ValidationError(
-            "valid_until must be after valid_from", code="invalid_authorization"
-        )
     normalized_targets = _normalize_authorized_targets(authorized_targets)
     normalized_methods = _normalize_allowed_methods(allowed_methods)
 
@@ -495,8 +490,6 @@ def set_authorization(
             project_id=project.id,
             authorizer=normalized_authorizer,
             approval_reference=normalized_reference,
-            valid_from=normalized_from,
-            valid_until=normalized_until,
             authorized_targets=normalized_targets,
             allowed_methods=normalized_methods,
         )
@@ -507,8 +500,6 @@ def set_authorization(
         authorization = existing
         authorization.authorizer = normalized_authorizer
         authorization.approval_reference = normalized_reference
-        authorization.valid_from = normalized_from
-        authorization.valid_until = normalized_until
         authorization.authorized_targets = normalized_targets
         authorization.allowed_methods = normalized_methods
         authorization.document_filename = None

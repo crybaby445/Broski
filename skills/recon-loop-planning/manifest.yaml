@@ -1,0 +1,30 @@
+id: recon-loop-planning
+version: "1.0.0"
+title: Bounded Recon Loop Planning
+description: Select the next recon action from gateway-authorized candidate actions only.
+applies_to:
+  - recon_loop
+triggers:
+  - next recon action
+  - bounded loop planning
+allowed_methods:
+  - http_get
+  - httpx
+  - subfinder
+  - tls_check
+  - nmap
+  - naabu
+  - dns_lookup
+  - dir_enum
+  - ffuf
+  - katana
+  - vuln_scan
+  - nuclei
+required_evidence: []
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Can only select an index from precomputed scope-authorized candidates; approval-gated methods pause the loop.
+enabled: true

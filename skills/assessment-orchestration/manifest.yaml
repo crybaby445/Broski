@@ -1,0 +1,18 @@
+id: assessment-orchestration
+version: "1.0.0"
+title: Assessment Plan Orchestration
+description: Select a bounded sequence of allowlisted assessment tasks for a project.
+applies_to:
+  - master_orchestrator
+triggers:
+  - assessment plan
+  - task sequencing
+allowed_methods: []
+required_evidence: []
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Planning only; tasks execute through bounded agents/loops; never approve approvals or publish reports.
+enabled: true

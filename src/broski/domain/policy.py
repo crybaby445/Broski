@@ -51,8 +51,14 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     "dns_lookup": ToolSpec(
         "dns_lookup", RiskTier.PASSIVE, False, True, "DNS lookup and resolution checks"
     ),
+    "subfinder": ToolSpec(
+        "subfinder", RiskTier.PASSIVE, False, True, "Passive subdomain discovery"
+    ),
     "http_get": ToolSpec(
         "http_get", RiskTier.PASSIVE, False, True, "Single HTTP GET probe"
+    ),
+    "httpx": ToolSpec(
+        "httpx", RiskTier.PASSIVE, False, True, "HTTP probe and technology fingerprinting"
     ),
     "tls_check": ToolSpec(
         "tls_check", RiskTier.PASSIVE, False, True, "TLS handshake and certificate check"
@@ -63,12 +69,40 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     "dir_enum": ToolSpec(
         "dir_enum", RiskTier.ACTIVE, False, True, "Directory and endpoint discovery"
     ),
+    "ffuf": ToolSpec(
+        "ffuf",
+        RiskTier.ACTIVE,
+        False,
+        True,
+        "Allowlisted wordlist content discovery via ffuf",
+    ),
+    "naabu": ToolSpec(
+        "naabu",
+        RiskTier.ACTIVE,
+        False,
+        True,
+        "Scope-limited port discovery via naabu",
+    ),
+    "katana": ToolSpec(
+        "katana",
+        RiskTier.ACTIVE,
+        False,
+        True,
+        "Allowlisted Katana crawl for scoped endpoint discovery",
+    ),
     "vuln_scan": ToolSpec(
         "vuln_scan",
         RiskTier.CONSEQUENTIAL,
         True,
         True,
         "Safe-template vulnerability detection scan",
+    ),
+    "nuclei": ToolSpec(
+        "nuclei",
+        RiskTier.CONSEQUENTIAL,
+        True,
+        True,
+        "Approval-gated Nuclei scan using pinned allowlisted templates only",
     ),
 }
 
@@ -95,10 +129,16 @@ PROHIBITED_METHODS: frozenset[str] = frozenset(
 
 DEFAULT_PROTOCOLS: dict[str, str] = {
     "dns_lookup": "udp",
+    "subfinder": "udp",
     "http_get": "tcp",
+    "httpx": "tcp",
     "tls_check": "tcp",
     "dir_enum": "tcp",
+    "ffuf": "tcp",
+    "naabu": "tcp",
+    "katana": "tcp",
     "vuln_scan": "tcp",
+    "nuclei": "tcp",
 }
 
 ALLOWED_AUTHORIZED_METHODS: frozenset[str] = frozenset(TOOL_SPECS)
@@ -114,12 +154,6 @@ class PolicyDecision(BaseModel):
     risk_tier: int | None = None
     requires_approval: bool = False
     limits: dict[str, float | int] = Field(default_factory=dict)
-
-
-def _as_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value.astimezone(UTC)
 
 
 def _decision(
@@ -255,27 +289,6 @@ class PolicyEngine:
                 risk_tier=int(spec.tier),
             )
 
-        current = _as_utc(now or self._clock())
-        if current < _as_utc(auth.valid_from):
-            return _decision(
-                allowed=False,
-                code="authorization_not_yet_valid",
-                reason="Authorization validity window has not started",
-                target=target,
-                method=method,
-                resolved_ips=resolved_ips,
-                risk_tier=int(spec.tier),
-            )
-        if current > _as_utc(auth.valid_until):
-            return _decision(
-                allowed=False,
-                code="authorization_expired",
-                reason="Authorization validity window has expired",
-                target=target,
-                method=method,
-                resolved_ips=resolved_ips,
-                risk_tier=int(spec.tier),
-            )
         if method_key not in auth.allowed_methods:
             return _decision(
                 allowed=False,

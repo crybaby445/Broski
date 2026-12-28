@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from broski.core.config import Settings
-from broski.db.audit_triggers import AUDIT_TRIGGER_STATEMENTS
+from broski.db.audit_triggers import (
+    AUDIT_TRIGGER_STATEMENTS,
+    POSTGRES_AUDIT_TRIGGER_STATEMENTS,
+)
 
 
 def resolve_database_url(settings: Settings) -> str:
@@ -55,4 +58,8 @@ def init_db(engine: Engine) -> None:
     if engine.dialect.name == "sqlite":
         with engine.begin() as connection:
             for statement in AUDIT_TRIGGER_STATEMENTS:
+                connection.execute(text(statement))
+    elif engine.dialect.name == "postgresql":
+        with engine.begin() as connection:
+            for statement in POSTGRES_AUDIT_TRIGGER_STATEMENTS:
                 connection.execute(text(statement))

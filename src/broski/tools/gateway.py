@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
+import json
 import shutil
 from typing import Any, NoReturn
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
-from broski.db.models import ApprovalRequest, Job, utcnow
+from broski.db.models import ApprovalRequest, Finding, Job, utcnow
 from broski.domain import jobs as job_service
 from broski.domain import projects as project_service
 from broski.domain.audit import record_audit_event
@@ -19,7 +22,7 @@ from broski.domain.inventory import upsert_asset, upsert_service
 from broski.domain.policy import PolicyDecision, PolicyEngine
 from broski.domain.scope import extract_host_port
 from broski.tools.adapters import get_adapter
-from broski.tools.base import ToolContext, ToolResult
+from broski.tools.base import FindingObservation, ToolContext, ToolResult
 
 WORKER_ACTOR = "worker"
 
@@ -196,6 +199,8 @@ def submit_tool_job(
             project_id=project.id,
             status="pending",
             requested_by=actor_id,
+            action=method_key,
+            requesting_agent=actor_id,
         )
         session.add(approval)
         session.flush()
@@ -289,6 +294,144 @@ def _mark_failed(session: Session, *, job: Job, error: str) -> None:
     session.commit()
 
 
+_SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
+def _live_finding_fingerprint(
+    observation: FindingObservation, asset_identifier: str | None
+) -> str:
+    parts = [
+        observation.title.lower(),
+        (observation.cwe or "").lower(),
+        "|".join(sorted(observation.cve_refs)),
+        (asset_identifier or "").lower(),
+        str(observation.port or ""),
+        (observation.protocol or "").lower(),
+        (observation.service or "").lower(),
+    ]
+    return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+
+
+def _persist_live_findings(
+    session: Session,
+    *,
+    project_id: str,
+    job: Job,
+    context: ToolContext,
+    asset: Any,
+    evidence_id: str,
+    observations: list[FindingObservation],
+) -> list[str]:
+    finding_ids: list[str] = []
+    for observation in observations:
+        identifier = asset.identifier
+        fingerprint = _live_finding_fingerprint(observation, identifier)
+        existing = session.scalars(
+            select(Finding).where(
+                Finding.project_id == project_id,
+                Finding.dedupe_fingerprint == fingerprint,
+            )
+        ).first()
+        if existing is not None:
+            evidence_ids = list(existing.evidence_ids or [])
+            if evidence_id not in evidence_ids:
+                evidence_ids.append(evidence_id)
+            existing.evidence_ids = evidence_ids
+            existing.cve_refs = sorted(
+                set(existing.cve_refs or []) | set(observation.cve_refs)
+            )
+            if _SEVERITY_ORDER.get(observation.severity, 0) > _SEVERITY_ORDER.get(
+                existing.severity, 0
+            ):
+                existing.severity = observation.severity
+            if observation.cvss_score is not None and (
+                existing.cvss_score is None
+                or observation.cvss_score > existing.cvss_score
+            ):
+                existing.cvss_score = observation.cvss_score
+            if observation.cwe and not existing.cwe:
+                existing.cwe = observation.cwe
+            if not existing.description and observation.description:
+                existing.description = observation.description
+            details = dict(existing.details or {})
+            details.setdefault("conflicts", [])
+            sources = list(
+                details.get("sources") or [existing.source_name or existing.source]
+            )
+            if context.method not in sources:
+                sources.append(context.method)
+            details["sources"] = sources
+            live_matches = list(details.get("live_matches") or [])
+            live_matches.append(observation.details)
+            details["live_matches"] = live_matches
+            existing.details = details
+            existing.dedupe_count += 1
+            existing.updated_at = utcnow()
+            session.flush()
+            record_audit_event(
+                session,
+                actor_id=WORKER_ACTOR,
+                action="finding.deduplicated",
+                entity_type="finding",
+                entity_id=existing.id,
+                project_id=project_id,
+                details={
+                    "source": context.method,
+                    "job_id": job.id,
+                    "fingerprint": fingerprint,
+                },
+            )
+            finding_ids.append(existing.id)
+            continue
+
+        details = dict(observation.details or {})
+        details["conflicts"] = list(details.get("conflicts") or [])
+        details["sources"] = [context.method]
+        details["live_matches"] = [observation.details]
+        details["job_id"] = job.id
+        finding = Finding(
+            project_id=project_id,
+            title=observation.title[:500],
+            description=observation.description[:10000],
+            severity=observation.severity,
+            cwe=observation.cwe,
+            cve_refs=sorted(set(observation.cve_refs)),
+            cvss_score=observation.cvss_score,
+            cvss_vector=None,
+            asset_id=asset.id,
+            asset_identifier=identifier,
+            port=observation.port,
+            protocol=observation.protocol,
+            service=observation.service,
+            source="live",
+            source_name=context.method,
+            evidence_ids=[evidence_id],
+            validation_status="unverified",
+            dedupe_fingerprint=fingerprint,
+            dedupe_count=1,
+            details=details,
+        )
+        session.add(finding)
+        session.flush()
+        record_audit_event(
+            session,
+            actor_id=WORKER_ACTOR,
+            action="finding.created",
+            entity_type="finding",
+            entity_id=finding.id,
+            project_id=project_id,
+            details={
+                "title": finding.title,
+                "severity": finding.severity,
+                "source": context.method,
+                "fingerprint": fingerprint,
+                "job_id": job.id,
+            },
+        )
+        finding_ids.append(finding.id)
+    return sorted(set(finding_ids))
+
+
 def _persist_result(
     session: Session,
     *,
@@ -349,6 +492,15 @@ def _persist_result(
 
     unique_asset_ids = sorted(set(asset_ids))
     unique_service_ids = sorted(set(service_ids))
+    unique_finding_ids = _persist_live_findings(
+        session,
+        project_id=context.project_id,
+        job=job,
+        context=context,
+        asset=target_asset,
+        evidence_id=evidence.id,
+        observations=result.findings,
+    )
     job.result_summary = {
         "summary": result.summary,
         "evidence": [
@@ -361,6 +513,7 @@ def _persist_result(
         ],
         "asset_ids": unique_asset_ids,
         "service_ids": unique_service_ids,
+        "finding_ids": unique_finding_ids,
     }
     job.status = "succeeded"
     job.error = None
@@ -383,6 +536,7 @@ def _persist_result(
             "evidence_sha256": evidence.sha256,
             "asset_ids": unique_asset_ids,
             "service_ids": unique_service_ids,
+            "finding_ids": unique_finding_ids,
         },
     )
     session.commit()

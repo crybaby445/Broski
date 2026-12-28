@@ -11,8 +11,6 @@ from broski.tools.worker import JobWorker
 AUTH_PAYLOAD: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-500",
-    "valid_from": "2020-01-01T00:00:00Z",
-    "valid_until": "2030-01-01T00:00:00Z",
     "authorized_targets": ["10.0.0.0/24", "*.example.com"],
     "allowed_methods": ["http_get", "nmap"],
 }

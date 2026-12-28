@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from broski.db.models import AssessmentProject, AuthorizationRecord, ScopeRule
@@ -44,8 +44,6 @@ def _project(
     allowed_methods: list[str] | None = None,
     restrictions: dict[str, Any] | None = None,
     auth: bool = True,
-    valid_from: datetime | None = None,
-    valid_until: datetime | None = None,
 ) -> AssessmentProject:
     project = AssessmentProject(
         id="p1",
@@ -59,8 +57,6 @@ def _project(
             project_id="p1",
             authorizer="Auth",
             approval_reference="REF",
-            valid_from=valid_from or NOW - timedelta(days=1),
-            valid_until=valid_until or NOW + timedelta(days=1),
             authorized_targets=authorized_targets or ["10.0.0.0/24"],
             allowed_methods=allowed_methods or list(ALL_METHODS),
         )
@@ -185,31 +181,13 @@ def test_port_protocol_and_method_scope_restrictions() -> None:
     assert url_port.code == "port_not_in_scope"
 
 
-def test_authorization_presence_window_and_methods() -> None:
+def test_authorization_presence_and_methods() -> None:
     engine = _engine()
 
     missing = engine.evaluate_target(
         _project(auth=False), target="10.0.0.5", method="http_get", port=80, protocol="tcp"
     )
     assert missing.code == "missing_authorization"
-
-    expired = engine.evaluate_target(
-        _project(valid_until=NOW - timedelta(minutes=1)),
-        target="10.0.0.5",
-        method="http_get",
-        port=80,
-        protocol="tcp",
-    )
-    assert expired.code == "authorization_expired"
-
-    future = engine.evaluate_target(
-        _project(valid_from=NOW + timedelta(minutes=1)),
-        target="10.0.0.5",
-        method="http_get",
-        port=80,
-        protocol="tcp",
-    )
-    assert future.code == "authorization_not_yet_valid"
 
     method = engine.evaluate_target(
         _project(allowed_methods=["nmap"]),

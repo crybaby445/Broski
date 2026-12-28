@@ -53,9 +53,7 @@ def _create_project(
         f"/api/projects/{project_id}/authorization",
         json={
             "authorizer": "Jane Doe",
-            "approval_reference": "ENG-700",
-            "valid_from": "2020-01-01T00:00:00Z",
-            "valid_until": "2030-01-01T00:00:00Z",
+            "approval_reference": "ENG-777",
             "authorized_targets": ["127.0.0.1/32"],
             "allowed_methods": methods,
         },

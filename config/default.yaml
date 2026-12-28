@@ -28,7 +28,53 @@ tools:
   max_output_bytes: 2000000
   max_redirects: 3
   max_dir_paths: 25
+  katana_path: "katana"
+  katana_expected_version: null
+  katana_max_depth: 2
+  katana_rate_limit: 5
+  katana_concurrency: 2
+  nuclei_path: "nuclei"
+  nuclei_expected_version: null
+  nuclei_templates_dir: "nuclei-templates/safe"
+  nuclei_rate_limit: 5
+  nuclei_concurrency: 2
+  ffuf_path: "ffuf"
+  ffuf_expected_version: null
+  ffuf_wordlist: "wordlists/common.txt"
+  ffuf_rate_limit: 20
+  ffuf_concurrency: 2
+  httpx_path: "httpx"
+  httpx_expected_version: null
+  httpx_rate_limit: 5
+  httpx_concurrency: 2
+  naabu_path: "naabu"
+  naabu_expected_version: null
+  naabu_rate_limit: 20
+  naabu_concurrency: 2
+  naabu_top_ports: 100
+  subfinder_path: "subfinder"
+  subfinder_expected_version: null
 
 worker:
   inline: true
   poll_interval_seconds: 0.5
+  lease_seconds: 60
+  heartbeat_interval_seconds: 5
+
+skills:
+  dir: "skills"
+  enabled: null
+
+plans:
+  max_concurrent_tasks: 2
+  max_cycles: 4
+  max_replans: 2
+  max_runtime_minutes: 30
+  max_task_retries: 1
+  require_evidence_validation: true
+
+auth:
+  enabled: false
+  cookie_name: "broski_api_key"
+  cookie_secure: false
+  sso_header: null

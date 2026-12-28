@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from broski.agents.loop import LoopSummary, resume_recon_loop, run_recon_loop
+from broski.agents.master import (
+    create_assessment_plan,
+    list_plan_task_types,
+    resume_assessment_plan,
+)
 from broski.agents.orchestrator import AnalysisSummary, run_project_analysis
 from broski.agents.providers import LLMProvider
+from broski.agents.skills import list_skill_summaries
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.api.schemas import (
     AgentRunResponse,
@@ -29,9 +35,17 @@ from broski.api.schemas import (
     JobResponse,
     LLMConfigResponse,
     LoopRunResponse,
+    PlanCheckpointResponse,
+    PlanCreateRequest,
+    PlanResponse,
+    PlanTaskTypeResponse,
     PolicyEvaluateRequest,
     ProjectCreate,
+    ProjectMemberCreateRequest,
+    ProjectMemberResponse,
+    ProjectMemberUpdateRequest,
     ProjectResponse,
+    ProjectSummaryResponse,
     ProjectUpdate,
     ReconLoopRequest,
     ReportApproveRequest,
@@ -42,13 +56,20 @@ from broski.api.schemas import (
     ScopeRuleCreate,
     ScopeRuleResponse,
     ServiceResponse,
+    SkillResponse,
     ToolJobRequest,
     ToolSpecResponse,
+    UserCreatedResponse,
+    UserCreateRequest,
+    UserResponse,
+    UserUpdateRequest,
 )
 from broski.core.config import Settings
+from broski.core.errors import BroskiError
 from broski.db.models import (
     AgentRun,
     ApprovalRequest,
+    AssessmentPlan,
     AssessmentProject,
     Asset,
     AuditEvent,
@@ -61,15 +82,20 @@ from broski.db.models import (
     ScopeRule,
     Service,
 )
+from broski.domain import acl
 from broski.domain import evidence as evidence_service
 from broski.domain import findings as findings_service
 from broski.domain import ingestion as ingestion_service
 from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
+from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
 from broski.domain import reports as reports_service
+from broski.domain import summary as summary_service
+from broski.domain import users as users_service
 from broski.domain.audit import list_audit_events
+from broski.domain.pdf import markdown_to_pdf
 from broski.domain.policy import TOOL_SPECS, PolicyDecision, PolicyEngine
 from broski.tools import gateway
 
@@ -90,6 +116,196 @@ def list_methods() -> list[ToolSpecResponse]:
     ]
 
 
+@router.get("/users", response_model=list[UserResponse])
+def list_users_endpoint(
+    session: Session = Depends(get_session),
+) -> list[UserResponse]:
+    return [
+        UserResponse.model_validate(user)
+        for user in users_service.list_users(session)
+    ]
+
+
+@router.post(
+    "/users", response_model=UserCreatedResponse, status_code=status.HTTP_201_CREATED
+)
+def create_user_endpoint(
+    payload: UserCreateRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> UserCreatedResponse:
+    user, api_key = users_service.create_user(
+        session,
+        actor_id=actor_id,
+        username=payload.username,
+        role=payload.role,
+        display_name=payload.display_name,
+    )
+    base = UserResponse.model_validate(user)
+    return UserCreatedResponse(**base.model_dump(), api_key=api_key)
+
+
+@router.get("/users/{user_id}", response_model=UserResponse)
+def get_user_endpoint(
+    user_id: str,
+    session: Session = Depends(get_session),
+) -> UserResponse:
+    return UserResponse.model_validate(users_service.get_user(session, user_id))
+
+
+@router.patch("/users/{user_id}", response_model=UserResponse)
+def update_user_endpoint(
+    user_id: str,
+    payload: UserUpdateRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> UserResponse:
+    user = users_service.update_user(
+        session,
+        actor_id=actor_id,
+        user_id=user_id,
+        role=payload.role,
+        active=payload.active,
+        display_name=payload.display_name,
+    )
+    return UserResponse.model_validate(user)
+
+
+@router.post("/users/{user_id}/rotate-key", response_model=UserCreatedResponse)
+def rotate_user_key_endpoint(
+    user_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> UserCreatedResponse:
+    user, api_key = users_service.rotate_api_key(
+        session, actor_id=actor_id, user_id=user_id
+    )
+    base = UserResponse.model_validate(user)
+    return UserCreatedResponse(**base.model_dump(), api_key=api_key)
+
+
+@router.get("/skills", response_model=list[SkillResponse])
+def list_skills(settings: Settings = Depends(get_settings)) -> list[SkillResponse]:
+    return [
+        SkillResponse.model_validate(summary.model_dump())
+        for summary in list_skill_summaries(settings)
+    ]
+
+
+@router.get("/plan-task-types", response_model=list[PlanTaskTypeResponse])
+def get_plan_task_types() -> list[PlanTaskTypeResponse]:
+    return [
+        PlanTaskTypeResponse.model_validate(item)
+        for item in list_plan_task_types()
+    ]
+
+
+@router.post(
+    "/projects/{project_id}/plans",
+    response_model=PlanResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_plan_endpoint(
+    project_id: str,
+    payload: PlanCreateRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> AssessmentPlan:
+    return create_assessment_plan(
+        session,
+        settings=settings,
+        project_id=project_id,
+        actor_id=actor_id,
+        objective=payload.objective,
+        max_tasks=payload.max_tasks,
+        allow_recon_loop=payload.allow_recon_loop,
+        background=payload.background,
+        scheduled_for=payload.scheduled_for,
+        provider=provider,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/summary", response_model=ProjectSummaryResponse
+)
+def project_summary(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> dict[str, object]:
+    project_service.get_project(session, project_id)
+    return summary_service.build_project_summary(session, project_id)
+
+
+@router.get("/projects/{project_id}/plans", response_model=list[PlanResponse])
+def list_project_plans(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[AssessmentPlan]:
+    project_service.get_project(session, project_id)
+    return plans_service.list_plans(session, project_id=project_id)
+
+
+@router.post("/plans/{plan_id}/archive", response_model=PlanResponse)
+def archive_plan_endpoint(
+    plan_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> AssessmentPlan:
+    return plans_service.archive_plan(
+        session, plan_id=plan_id, actor_id=actor_id
+    )
+
+
+@router.get(
+    "/plans/{plan_id}/checkpoints", response_model=list[PlanCheckpointResponse]
+)
+def list_plan_checkpoints_endpoint(
+    plan_id: str,
+    session: Session = Depends(get_session),
+) -> list[PlanCheckpointResponse]:
+    plans_service.get_plan(session, plan_id)
+    return [
+        PlanCheckpointResponse.model_validate(checkpoint)
+        for checkpoint in plans_service.list_plan_checkpoints(session, plan_id)
+    ]
+
+
+@router.get("/plans/{plan_id}", response_model=PlanResponse)
+def get_plan(
+    plan_id: str,
+    session: Session = Depends(get_session),
+) -> AssessmentPlan:
+    return plans_service.get_plan(session, plan_id)
+
+
+@router.post("/plans/{plan_id}/resume", response_model=PlanResponse)
+def resume_plan_endpoint(
+    plan_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> AssessmentPlan:
+    return resume_assessment_plan(
+        session,
+        settings=settings,
+        plan_id=plan_id,
+        actor_id=actor_id,
+        provider=provider,
+    )
+
+
+@router.post("/plans/{plan_id}/cancel", response_model=PlanResponse)
+def cancel_plan_endpoint(
+    plan_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> AssessmentPlan:
+    return plans_service.cancel_plan(session, plan_id=plan_id, actor_id=actor_id)
+
+
 @router.get("/config/llm", response_model=LLMConfigResponse)
 def get_llm_config(settings: Settings = Depends(get_settings)) -> LLMConfigResponse:
     cfg = settings.llm
@@ -108,8 +324,14 @@ def get_llm_config(settings: Settings = Depends(get_settings)) -> LLMConfigRespo
 
 
 @router.get("/projects", response_model=list[ProjectResponse])
-def list_projects(session: Session = Depends(get_session)) -> list[AssessmentProject]:
-    return project_service.list_projects(session)
+def list_projects(
+    request: Request,
+    session: Session = Depends(get_session),
+) -> list[AssessmentProject]:
+    auth = getattr(request.state, "auth", None)
+    return acl.filter_accessible_projects(
+        session, project_service.list_projects(session), auth
+    )
 
 
 @router.post(
@@ -182,8 +404,6 @@ def upsert_authorization(
         project_id=project_id,
         authorizer=payload.authorizer,
         approval_reference=payload.approval_reference,
-        valid_from=payload.valid_from,
-        valid_until=payload.valid_until,
         authorized_targets=payload.authorized_targets,
         allowed_methods=payload.allowed_methods,
         confirm=payload.confirm,
@@ -310,6 +530,84 @@ def evaluate_policy(
     )
 
 
+@router.get(
+    "/projects/{project_id}/members", response_model=list[ProjectMemberResponse]
+)
+def list_project_members_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[ProjectMemberResponse]:
+    project_service.get_project(session, project_id)
+    return [
+        ProjectMemberResponse.model_validate(member)
+        for member in acl.list_project_members(session, project_id)
+    ]
+
+
+@router.post(
+    "/projects/{project_id}/members",
+    response_model=ProjectMemberResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_project_member_endpoint(
+    project_id: str,
+    payload: ProjectMemberCreateRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> ProjectMemberResponse:
+    project_service.get_project(session, project_id)
+    member = acl.add_project_member(
+        session,
+        actor_id=actor_id,
+        project_id=project_id,
+        role=payload.role,
+        user_id=payload.user_id,
+        username=payload.username,
+    )
+    return ProjectMemberResponse.model_validate(member)
+
+
+@router.patch(
+    "/projects/{project_id}/members/{member_id}",
+    response_model=ProjectMemberResponse,
+)
+def update_project_member_endpoint(
+    project_id: str,
+    member_id: str,
+    payload: ProjectMemberUpdateRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> ProjectMemberResponse:
+    project_service.get_project(session, project_id)
+    member = acl.update_project_member(
+        session,
+        actor_id=actor_id,
+        project_id=project_id,
+        member_id=member_id,
+        role=payload.role,
+    )
+    return ProjectMemberResponse.model_validate(member)
+
+
+@router.delete(
+    "/projects/{project_id}/members/{member_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_project_member_endpoint(
+    project_id: str,
+    member_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> None:
+    project_service.get_project(session, project_id)
+    acl.remove_project_member(
+        session,
+        actor_id=actor_id,
+        project_id=project_id,
+        member_id=member_id,
+    )
+
+
 @router.get("/projects/{project_id}/audit", response_model=list[AuditEventResponse])
 def get_project_audit(
     project_id: str,
@@ -322,10 +620,24 @@ def get_project_audit(
 
 @router.get("/audit", response_model=list[AuditEventResponse])
 def get_audit(
+    request: Request,
     project_id: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=1000),
     session: Session = Depends(get_session),
 ) -> list[AuditEvent]:
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    if allowed is not None:
+        if project_id is not None and project_id not in allowed:
+            raise BroskiError(
+                "No access to this project",
+                code="project_forbidden",
+                status_code=403,
+            )
+        events = list_audit_events(session, project_id=project_id, limit=limit)
+        if project_id is not None:
+            return events
+        return [event for event in events if event.project_id in allowed]
     return list_audit_events(session, project_id=project_id, limit=limit)
 
 
@@ -373,10 +685,26 @@ def get_job(
 
 @router.get("/approvals", response_model=list[ApprovalResponse])
 def list_approvals(
+    request: Request,
     project_id: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
     session: Session = Depends(get_session),
 ) -> list[ApprovalRequest]:
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    if allowed is not None:
+        if project_id is not None and project_id not in allowed:
+            raise BroskiError(
+                "No access to this project",
+                code="project_forbidden",
+                status_code=403,
+            )
+        approvals = job_service.list_approvals(
+            session, project_id=project_id, status=status_filter
+        )
+        if project_id is not None:
+            return approvals
+        return [approval for approval in approvals if approval.project_id in allowed]
     return job_service.list_approvals(
         session, project_id=project_id, status=status_filter
     )
@@ -699,12 +1027,20 @@ def publish_report(
 @router.get("/reports/{report_id}/export")
 def export_report(
     report_id: str,
-    format: str = Query(default="markdown", pattern="^(markdown|html)$"),
+    format: str = Query(default="markdown", pattern="^(markdown|html|pdf)$"),
     session: Session = Depends(get_session),
 ) -> Response:
     report = reports_service.get_report(session, report_id)
     if format == "html":
         return HTMLResponse(content=reports_service.markdown_to_html(report.markdown_content))
+    if format == "pdf":
+        return Response(
+            content=markdown_to_pdf(report.markdown_content),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="report-{report.id}.pdf"'
+            },
+        )
     return Response(
         content=report.markdown_content,
         media_type="text/markdown",

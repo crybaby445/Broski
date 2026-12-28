@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Broski AI{% endblock %}</title>
   <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,8 +22,17 @@
       <span class="topbar-sub">Offensive Security Assessment Console</span>
       <nav class="topnav" aria-label="Primary">
         <a href="/">Projects</a>
+        <a href="/skills">Skills</a>
         <a href="/docs">API Docs</a>
+        {% set auth = request.state.auth %}
+        {% if auth and auth.auth_enabled %}
+        <span class="status-chip" title="Authenticated user">{{ auth.actor_id }} · {{ auth.role }}</span>
+        <a href="/logout">Logout</a>
+        {% elif auth is none %}
+        <a href="/login">Sign in</a>
+        {% else %}
         <span class="status-chip"><span class="dot"></span> Local Operator</span>
+        {% endif %}
       </nav>
     </div>
   </header>

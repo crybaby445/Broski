@@ -1,0 +1,17 @@
+id: safe-missing-csp
+info:
+  name: Missing Content-Security-Policy Header
+  author: broski
+  severity: low
+  description: Checks whether a Content-Security-Policy response header is absent.
+  tags: safe,headers
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "content-security-policy"
+        negative: true

@@ -1,0 +1,16 @@
+id: safe-robots-txt
+info:
+  name: Robots.txt Present
+  author: broski
+  severity: info
+  description: Checks whether robots.txt is publicly present.
+  tags: safe,misc
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/robots.txt"
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "User-agent"

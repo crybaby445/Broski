@@ -14,20 +14,25 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from broski.agents.loop import resume_recon_loop, run_recon_loop
+from broski.agents.master import create_assessment_plan, resume_assessment_plan
 from broski.agents.orchestrator import run_project_analysis
 from broski.agents.providers import LLMProvider
+from broski.agents.skills import list_skill_summaries
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
 from broski.db.models import ApprovalRequest, Evidence, Finding
+from broski.domain import acl
 from broski.domain import evidence as evidence_service
 from broski.domain import findings as findings_service
 from broski.domain import ingestion as ingestion_service
 from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
+from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
 from broski.domain import reports as reports_service
+from broski.domain import users as users_service
 from broski.domain.audit import list_audit_events
 from broski.domain.policy import TOOL_SPECS
 from broski.tools import gateway
@@ -131,10 +136,14 @@ def _render_projects(
     error: str | None = None,
     status_code: int = 200,
 ) -> Response:
+    auth = getattr(request.state, "auth", None)
+    projects = acl.filter_accessible_projects(
+        session, project_service.list_projects(session), auth
+    )
     return templates.TemplateResponse(
         request,
         "projects.html",
-        {"projects": project_service.list_projects(session), "error": error},
+        {"projects": projects, "error": error},
         status_code=status_code,
     )
 
@@ -158,6 +167,8 @@ def _render_project_detail(
     evidences = evidence_service.list_evidence(session, project_id=project_id)
     reports = reports_service.list_reports(session, project_id=project_id)
     loop_runs = loops_service.list_loop_runs(session, project_id=project_id)
+    plans = plans_service.list_plans(session, project_id=project_id)
+    members = acl.list_project_members(session, project_id)
     priority_counts: dict[str, int] = {}
     for finding in findings:
         priority = (
@@ -166,6 +177,16 @@ def _render_project_detail(
             else finding.severity
         )
         priority_counts[priority] = priority_counts.get(priority, 0) + 1
+    priority_order = ["critical", "high", "medium", "low", "info"]
+    priority_max = max(priority_counts.values(), default=0) or 1
+    priority_bars = [
+        {
+            "priority": priority,
+            "count": priority_counts.get(priority, 0),
+            "width": round(priority_counts.get(priority, 0) / priority_max * 100),
+        }
+        for priority in priority_order
+    ]
     return templates.TemplateResponse(
         request,
         "project_detail.html",
@@ -182,7 +203,10 @@ def _render_project_detail(
             "evidences": evidences,
             "reports": reports,
             "loop_runs": loop_runs,
+            "plans": plans,
+            "members": members,
             "priority_counts": priority_counts,
+            "priority_bars": priority_bars,
             "stats": {
                 "assets": len(assets),
                 "services": len(services),
@@ -197,6 +221,34 @@ def _render_project_detail(
                 "high": priority_counts.get("high", 0),
             },
             "loop_notice": loop_notice,
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _render_plan_detail(
+    request: Request,
+    session: Session,
+    plan_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    plan = plans_service.get_plan(session, plan_id)
+    project = project_service.get_project(session, plan.project_id)
+    tasks = sorted(plan.tasks, key=lambda task: task.order_index)
+    completed = sum(1 for task in tasks if task.status == "completed")
+    checkpoints = plans_service.list_plan_checkpoints(session, plan_id)
+    return templates.TemplateResponse(
+        request,
+        "plan_detail.html",
+        {
+            "plan": plan,
+            "project": project,
+            "tasks": tasks,
+            "completed_tasks": completed,
+            "checkpoints": checkpoints,
             "error": error,
         },
         status_code=status_code,
@@ -250,9 +302,75 @@ def _render_report_detail(
     )
 
 
+@router.get("/login", response_class=HTMLResponse)
+def ui_login(
+    request: Request,
+    next: str = "/",
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    if not settings.auth.enabled:
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse(
+        request,
+        "login.html",
+        {"error": None, "next": next},
+    )
+
+
+@router.post("/login")
+def ui_login_submit(
+    request: Request,
+    api_key: str = Form(...),
+    next: str = Form(default="/"),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    if not settings.auth.enabled:
+        return RedirectResponse(url="/", status_code=303)
+    user = users_service.authenticate_api_key(session, api_key)
+    if user is None:
+        return templates.TemplateResponse(
+            request,
+            "login.html",
+            {"error": "Invalid or inactive API key", "next": next},
+            status_code=401,
+        )
+    safe_next = next if next.startswith("/") and not next.startswith("//") else "/"
+    response = RedirectResponse(url=safe_next, status_code=303)
+    response.set_cookie(
+        settings.auth.cookie_name,
+        api_key.strip(),
+        httponly=True,
+        samesite="lax",
+        secure=settings.auth.cookie_secure,
+        max_age=60 * 60 * 24 * 7,
+        path="/",
+    )
+    return response
+
+
+@router.api_route("/logout", methods=["GET", "POST"])
+def ui_logout(settings: Settings = Depends(get_settings)) -> Response:
+    response = RedirectResponse(url="/login", status_code=303)
+    response.delete_cookie(settings.auth.cookie_name, path="/")
+    return response
+
+
 @router.get("/", response_class=HTMLResponse)
 def index(request: Request, session: Session = Depends(get_session)) -> Response:
     return _render_projects(request, session)
+
+
+@router.get("/skills", response_class=HTMLResponse)
+def ui_skills(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return templates.TemplateResponse(
+        request,
+        "skills.html",
+        {"skills": list_skill_summaries(settings)},
+    )
 
 
 @router.post("/ui/projects")
@@ -270,6 +388,66 @@ def ui_create_project(
     except BroskiError as exc:
         return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
     return RedirectResponse(url=f"/projects/{project.id}", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/members")
+def ui_add_project_member(
+    project_id: str,
+    request: Request,
+    username: str = Form(...),
+    role: str = Form(default="operator"),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        acl.add_project_member(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            username=username,
+            role=role,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#members", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/members/{member_id}/delete")
+def ui_remove_project_member(
+    project_id: str,
+    member_id: str,
+    request: Request,
+    confirm: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        if confirm != "true":
+            raise ValidationError(
+                "Confirmation required to remove a project member",
+                code="confirmation_required",
+            )
+        acl.remove_project_member(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            member_id=member_id,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#members", status_code=303)
 
 
 @router.get("/projects/{project_id}", response_class=HTMLResponse)
@@ -300,8 +478,6 @@ def ui_upsert_authorization(
     request: Request,
     authorizer: str = Form(...),
     approval_reference: str = Form(...),
-    valid_from: str = Form(...),
-    valid_until: str = Form(...),
     authorized_targets: str = Form(...),
     allowed_methods: list[str] = Form(default=[]),
     confirm: str | None = Form(default=None),
@@ -315,8 +491,6 @@ def ui_upsert_authorization(
             project_id=project_id,
             authorizer=authorizer,
             approval_reference=approval_reference,
-            valid_from=_parse_datetime(valid_from, "valid_from"),
-            valid_until=_parse_datetime(valid_until, "valid_until"),
             authorized_targets=_split_list(authorized_targets),
             allowed_methods=allowed_methods,
             confirm=confirm == "true",
@@ -715,6 +889,121 @@ def ui_cancel_loop(
             request, session, loop_run_id, error=exc.message, status_code=exc.status_code
         )
     return RedirectResponse(url=f"/loops/{loop_run_id}", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/plans")
+def ui_create_plan(
+    project_id: str,
+    request: Request,
+    objective: str = Form(default=""),
+    max_tasks: str = Form(default="8"),
+    allow_recon_loop: str | None = Form(default=None),
+    background: str | None = Form(default=None),
+    scheduled_for: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        try:
+            max_tasks_value = int(max_tasks.strip())
+        except ValueError as exc:
+            raise ValidationError(
+                "max_tasks must be an integer", code="invalid_plan_config"
+            ) from exc
+        scheduled_value = (
+            _parse_datetime(scheduled_for, "scheduled_for")
+            if scheduled_for.strip()
+            else None
+        )
+        plan = create_assessment_plan(
+            session,
+            settings=settings,
+            project_id=project_id,
+            actor_id=actor_id,
+            objective=objective or None,
+            max_tasks=max_tasks_value,
+            allow_recon_loop=allow_recon_loop == "true",
+            background=background == "true",
+            scheduled_for=scheduled_value,
+            provider=provider,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request, session, project_id, error=_error_message(exc), status_code=_status_code(exc)
+        )
+    return RedirectResponse(url=f"/plans/{plan.id}", status_code=303)
+
+
+@router.get("/plans/{plan_id}", response_class=HTMLResponse)
+def ui_plan_detail(
+    plan_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_plan_detail(request, session, plan_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.post("/ui/plans/{plan_id}/resume")
+def ui_resume_plan(
+    plan_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        resume_assessment_plan(
+            session,
+            settings=settings,
+            plan_id=plan_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_plan_detail(
+            request, session, plan_id, error=_error_message(exc), status_code=_status_code(exc)
+        )
+    return RedirectResponse(url=f"/plans/{plan_id}", status_code=303)
+
+
+@router.post("/ui/plans/{plan_id}/archive")
+def ui_archive_plan(
+    plan_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        plans_service.archive_plan(session, plan_id=plan_id, actor_id=actor_id)
+    except BroskiError as exc:
+        return _render_plan_detail(
+            request, session, plan_id, error=exc.message, status_code=exc.status_code
+        )
+    return RedirectResponse(url=f"/plans/{plan_id}", status_code=303)
+
+
+@router.post("/ui/plans/{plan_id}/cancel")
+def ui_cancel_plan(
+    plan_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        plans_service.cancel_plan(session, plan_id=plan_id, actor_id=actor_id)
+    except BroskiError as exc:
+        return _render_plan_detail(
+            request, session, plan_id, error=exc.message, status_code=exc.status_code
+        )
+    return RedirectResponse(url=f"/plans/{plan_id}", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/reports")

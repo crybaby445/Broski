@@ -158,8 +158,6 @@ def _authorization_lines(project: Any) -> list[str]:
     else:
         lines.append(f"- **Authorizer:** {authorization.authorizer}")
         lines.append(f"- **Approval reference:** {authorization.approval_reference}")
-        lines.append(f"- **Valid from:** {authorization.valid_from.isoformat()}")
-        lines.append(f"- **Valid until:** {authorization.valid_until.isoformat()}")
         lines.append(
             f"- **Authorized targets:** {', '.join(authorization.authorized_targets or [])}"
         )

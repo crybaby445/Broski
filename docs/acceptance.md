@@ -10,8 +10,8 @@ uv run ruff check .
 uv run mypy
 ```
 
-Results: 96 tests passed, ruff clean, mypy clean (62 source files), fresh Alembic upgrade
-through all revisions verified.
+Results: 153 tests passed, ruff clean, mypy clean (78 source files), fresh Alembic
+upgrade through all revisions verified.
 
 ## Intent success criteria mapping
 
@@ -51,6 +51,53 @@ through all revisions verified.
 - Persistent loop runtime records LoopRun/LoopStep history, supports explicit and worker
   auto-resume after approval, background queued loops, and cancellation with pending-job
   cleanup (covered by `tests/test_loop_persistence.py`).
+- Skills are declarative methodology packs with manifest validation, config allowlist,
+  prompt injection, and skill ID/version recorded in AgentRun and audit
+  (`tests/test_skills.py`); skills never add capabilities or bypass gateway/policy.
+- Katana (tier 2 scoped crawl) and Nuclei (tier 3 approval-gated, pinned safe-template
+  allowlist, interactsh disabled) adapters are tested with fake binaries for argv,
+  version-pin failures, parameter rejection, JSONL parsing/scope filtering, evidence
+  hashing, and live finding persistence (`tests/test_external_adapters.py`).
+- Master assessment orchestrator executes persisted dependency-chained plans through
+  allowlisted typed tasks, LLM planner selection/fallback, recon-loop approval pause/
+  resume, cancel cleanup, and draft-report generation (`tests/test_plans.py`); plans
+  never approve approvals or publish reports.
+- Background plan queue via worker, optional DAG `depends_on` dependencies, parallel
+  ready-task scheduling with global/per-project concurrency caps, queued plan cancel, and
+  invalid DAG fallback (`tests/test_plan_parallel.py`).
+- Plan lease claims/heartbeats/expired-lease recovery, worker auto-resume of
+  approval-paused plans, mid-run cancellation honoring `cancel_requested`, and PDF report
+  export (`tests/test_plan_hardening_pdf.py`).
+- Additional external adapters ffuf/httpx/naabu/subfinder through the fixed-argv contract
+  with safe wordlist/config paths, parameter rejection, JSONL parsing/scope filtering,
+  and hashed evidence (`tests/test_external_more.py`); real ffuf validated on loopback lab.
+- Scheduled plans wait until due before worker claim; project summary/live hash endpoint;
+  dashboard charts/filters/live polling assets; demo seed script and blog draft
+  (`tests/test_ui_schedule.py`).
+- Multi-user API keys, login cookie/logout, viewer/operator/admin RBAC, user management
+  and key rotation, last-admin protection, unauthenticated 401/redirect behavior, and
+  auth-disabled local compatibility (`tests/test_auth_rbac.py`).
+- Master-loop P0: plan preflight passive/active fail-closed + audit; explicit decision
+  objects; deterministic observation/gap correlation; bounded replanning with limits and
+  provenance; report completion policy/warnings; deadline blocking (`tests/test_plan_loop_p0.py`).
+- Master-loop P1/P2: task approval policy metadata; bounded retries with attempt tracking/
+  non-retryable stops; decision history/audit counts; cancellation during observation;
+  worker heartbeat during observation/replan; LLM budget exhaustion fallback
+  (`tests/test_plan_loop_p1_p2.py`).
+- Per-project ACLs (membership CRUD, auto-membership, access/write enforcement, admin
+  override, list/audit/approval filtering, UI section) and reverse-proxy SSO header auth
+  (`tests/test_acl_sso.py`); PostgreSQL optional extra/audit triggers and deployment guide.
+- Orchestrator follow-ups: agent registry/dispatcher and API catalog agent IDs, runtime
+  authorization revalidation, explicit decision actions, structured task-result schema,
+  unavailable-agent fail-closed, and evidence review pause/acknowledge gate
+  (`tests/test_orchestrator_recommendations.py`, P0 review gate).
+- Workflow lifecycle: plan checkpoints (preflight/cycle/decision/finalize/archive),
+  workflow version, finalized/archived metadata, archive endpoint/UI/idempotency and
+  non-terminal rejection, approval action/requesting-agent metadata
+  (`tests/test_plan_lifecycle.py`).
+- Authorization records no longer carry validity dates (`valid_from`/`valid_until`):
+  API/UI/report/schema/domain/model removal, policy presence check only, migration
+  `0ca769c02b2f`; tests updated for missing-authorization preflight/runtime revocation.
 - Multi-user auth/RBAC, external job queue, object storage, and container sandboxing are
   documented as future work in `docs/future-multi-user.md` and not implemented in v1.
 - LLM calls are optional enrichment; live provider calls require API keys. Protocol

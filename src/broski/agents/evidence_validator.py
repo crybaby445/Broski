@@ -13,6 +13,7 @@ from broski.domain import findings as findings_service
 
 class EvidenceValidatorAgent(BaseAgent):
     agent_name = "evidence_validator"
+    default_skill_id = "evidence-validation"
 
     def input_summary(self, context: AgentContext) -> dict[str, Any]:
         findings = findings_service.list_findings(

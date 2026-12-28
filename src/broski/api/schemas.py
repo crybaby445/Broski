@@ -36,8 +36,6 @@ class AuthorizationUpsert(BaseModel):
 
     authorizer: str = Field(min_length=1, max_length=200)
     approval_reference: str = Field(min_length=1, max_length=200)
-    valid_from: datetime
-    valid_until: datetime
     authorized_targets: list[str] = Field(min_length=1)
     allowed_methods: list[str] = Field(min_length=1)
     confirm: bool = False
@@ -75,8 +73,6 @@ class AuthorizationResponse(ORMResponse):
     project_id: str
     authorizer: str
     approval_reference: str
-    valid_from: datetime
-    valid_until: datetime
     authorized_targets: list[str]
     allowed_methods: list[str]
     document_filename: str | None
@@ -158,6 +154,9 @@ class ApprovalResponse(ORMResponse):
     project_id: str
     status: str
     requested_by: str
+    action: str | None = None
+    requesting_agent: str | None = None
+    task_id: str | None = None
     decided_by: str | None
     reason: str | None
     created_at: datetime
@@ -282,6 +281,8 @@ class AgentRunResponse(ORMResponse):
     output_summary: dict[str, Any]
     provider: str | None
     model: str | None
+    skill_id: str | None
+    skill_version: str | None
     usage: dict[str, Any]
     error: str | None
     started_at: datetime
@@ -317,6 +318,80 @@ class AnalysisSummaryResponse(BaseModel):
     llm_calls: int = 0
     llm_total_tokens: int = 0
     llm_errors: list[str]
+
+
+class ProjectSummaryResponse(BaseModel):
+    project_id: str
+    active: bool
+    state_hash: str
+    assets: int
+    services: int
+    findings: int
+    evidence: int
+    pending_approvals: int
+    jobs_by_status: dict[str, int]
+    plans_by_status: dict[str, int]
+    loops_by_status: dict[str, int]
+    reports_by_status: dict[str, int]
+    priority_counts: dict[str, int]
+    validation_counts: dict[str, int]
+
+
+class UserCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=128)
+    role: Literal["admin", "operator", "viewer"] = "operator"
+    display_name: str | None = Field(default=None, max_length=200)
+
+
+class UserUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "operator", "viewer"] | None = None
+    active: bool | None = None
+    display_name: str | None = Field(default=None, max_length=200)
+
+
+class UserResponse(ORMResponse):
+    id: str
+    username: str
+    display_name: str | None
+    role: str
+    active: bool
+    api_key_prefix: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserCreatedResponse(UserResponse):
+    api_key: str
+
+
+class ProjectMemberCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: str | None = Field(default=None, max_length=36)
+    username: str | None = Field(default=None, max_length=128)
+    role: Literal["operator", "viewer"] = "operator"
+
+
+class ProjectMemberUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["operator", "viewer"]
+
+
+class ProjectMemberResponse(ORMResponse):
+    id: str
+    project_id: str
+    user_id: str
+    username: str
+    display_name: str | None
+    role: str
+    created_by: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class LLMConfigResponse(BaseModel):
@@ -386,6 +461,114 @@ class LoopRunResponse(ORMResponse):
     finished_at: datetime | None
     updated_at: datetime
     steps: list[LoopStepResponse] = Field(default_factory=list)
+
+
+class SkillResponse(BaseModel):
+    id: str
+    version: str | None = None
+    title: str | None = None
+    description: str | None = None
+    applies_to: list[str] = Field(default_factory=list)
+    triggers: list[str] = Field(default_factory=list)
+    allowed_methods: list[str] = Field(default_factory=list)
+    required_evidence: list[str] = Field(default_factory=list)
+    approval_notes: str | None = None
+    valid: bool = True
+    enabled: bool = False
+    error: str | None = None
+
+
+class PlanCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str | None = Field(default=None, max_length=2000)
+    max_tasks: int = Field(default=8, ge=1, le=12)
+    allow_recon_loop: bool = False
+    background: bool = False
+    scheduled_for: datetime | None = None
+
+
+class PlanTaskResponse(ORMResponse):
+    id: str
+    plan_id: str
+    project_id: str
+    order_index: int
+    task_type: str
+    parameters: dict[str, Any]
+    depends_on: list[str]
+    status: str
+    attempt_count: int
+    input_summary: dict[str, Any]
+    output_summary: dict[str, Any]
+    error: str | None
+    loop_run_id: str | None
+    report_id: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    updated_at: datetime
+
+
+class PlanResponse(ORMResponse):
+    id: str
+    project_id: str
+    objective: str | None
+    status: str
+    stop_reason: str | None
+    workflow_version: str
+    finalized_at: datetime | None
+    archived_at: datetime | None
+    archived_by: str | None
+    requested_by: str
+    max_tasks: int
+    allow_recon_loop: bool
+    scheduled_for: datetime | None
+    cycle_count: int
+    replan_count: int
+    max_cycles: int
+    max_replans: int
+    max_task_retries: int
+    require_evidence_validation: bool
+    review_acknowledged: bool
+    deadline_at: datetime | None
+    preflight: dict[str, Any]
+    last_decision: dict[str, Any]
+    decision_history: list[dict[str, Any]]
+    cancel_requested: bool
+    claimed_by: str | None
+    lease_expires_at: datetime | None
+    heartbeat_at: datetime | None
+    llm_used: bool
+    llm_calls: int
+    llm_total_tokens: int
+    llm_errors: list[str]
+    result_summary: dict[str, Any]
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    updated_at: datetime
+    tasks: list[PlanTaskResponse] = Field(default_factory=list)
+
+
+class PlanCheckpointResponse(ORMResponse):
+    id: str
+    plan_id: str
+    project_id: str
+    cycle: int
+    node: str
+    state: dict[str, Any]
+    created_at: datetime
+
+
+class PlanTaskTypeResponse(BaseModel):
+    task_type: str
+    agent_id: str | None = None
+    description: str
+    parameters: dict[str, Any]
+    execution_class: str = "passive"
+    approval_policy: str = "none"
+    requires_operator_approval: bool = False
 
 
 class ReportCreateRequest(BaseModel):

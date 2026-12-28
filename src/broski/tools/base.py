@@ -36,6 +36,21 @@ class ServiceObservation:
 
 
 @dataclass(frozen=True)
+class FindingObservation:
+    title: str
+    description: str
+    severity: str
+    cwe: str | None = None
+    cve_refs: list[str] = field(default_factory=list)
+    cvss_score: float | None = None
+    asset_identifier: str | None = None
+    port: int | None = None
+    protocol: str | None = None
+    service: str | None = None
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class ToolResult:
     summary: dict[str, Any]
     raw_output: bytes
@@ -43,6 +58,7 @@ class ToolResult:
     evidence_kind: str
     assets: list[AssetObservation] = field(default_factory=list)
     services: list[ServiceObservation] = field(default_factory=list)
+    findings: list[FindingObservation] = field(default_factory=list)
 
 
 @dataclass

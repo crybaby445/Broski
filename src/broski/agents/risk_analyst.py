@@ -11,6 +11,7 @@ from sqlalchemy import select
 from broski.agents.base import AgentContext, AgentExecution, BaseAgent, call_llm
 from broski.agents.json_utils import extract_json
 from broski.agents.prompts import RISK_ANALYST_SYSTEM_PROMPT
+from broski.agents.skills import build_system_prompt
 from broski.db.models import Evidence, Finding, RiskAssessment, utcnow
 from broski.domain import findings as findings_service
 from broski.domain.risk import compute_risk
@@ -24,6 +25,7 @@ def _as_text(value: Any) -> str | None:
 
 class RiskAnalystAgent(BaseAgent):
     agent_name = "risk_analyst"
+    default_skill_id = "risk-analysis"
 
     def input_summary(self, context: AgentContext) -> dict[str, Any]:
         findings = findings_service.list_findings(
@@ -124,7 +126,7 @@ class RiskAnalystAgent(BaseAgent):
 
         response, llm_error = call_llm(
             context,
-            system=RISK_ANALYST_SYSTEM_PROMPT,
+            system=build_system_prompt(RISK_ANALYST_SYSTEM_PROMPT, context.skill),
             user=json.dumps({"findings": llm_payload}, sort_keys=True, default=str),
         )
         enriched = 0

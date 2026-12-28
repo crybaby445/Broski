@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from broski.core.errors import BroskiError, NotFoundError
 from broski.db.models import ApprovalRequest, Job, utcnow
 from broski.domain import loops as loops_service
+from broski.domain import plans as plans_service
 from broski.domain.audit import record_audit_event
 
 
@@ -39,6 +40,9 @@ def approval_snapshot(approval: ApprovalRequest) -> dict[str, Any]:
         "project_id": approval.project_id,
         "status": approval.status,
         "requested_by": approval.requested_by,
+        "action": approval.action,
+        "requesting_agent": approval.requesting_agent,
+        "task_id": approval.task_id,
         "decided_by": approval.decided_by,
         "reason": approval.reason,
         "decided_at": approval.decided_at.isoformat() if approval.decided_at else None,
@@ -192,9 +196,13 @@ def decide_approval(
 
     session.flush()
     if approve:
-        loops_service.queue_loop_for_approved_job(
+        queued_loop = loops_service.queue_loop_for_approved_job(
             session, job_id=job.id, actor_id=actor_id
         )
+        if queued_loop is not None:
+            plans_service.queue_plan_for_loop_approval(
+                session, loop_run_id=queued_loop.id, actor_id=actor_id
+            )
     else:
         loops_service.block_loop_for_denied_job(
             session, job_id=job.id, actor_id=actor_id, reason=reason

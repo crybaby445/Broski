@@ -1,0 +1,21 @@
+id: evidence-validation
+version: "1.0.0"
+title: Evidence Validation Review
+description: Validate finding evidence references, detect missing/rejected/contradictory evidence, and preserve human decisions.
+applies_to:
+  - evidence_validator
+  - orchestrator
+triggers:
+  - evidence check
+  - validation status
+  - contradictory evidence
+allowed_methods: []
+required_evidence:
+  - hashed evidence references
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Validation only; human verification decisions are preserved.
+enabled: true

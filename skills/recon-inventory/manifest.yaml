@@ -1,0 +1,18 @@
+id: recon-inventory
+version: "1.0.0"
+title: Reconnaissance Inventory Review
+description: Review asset/service inventory, relationships, and missing information.
+applies_to:
+  - recon
+triggers:
+  - asset inventory
+  - attack surface gaps
+allowed_methods: []
+required_evidence: []
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Read-only inventory analysis; no tool execution.
+enabled: true

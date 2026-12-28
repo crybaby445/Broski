@@ -49,6 +49,69 @@ JOB_STATUSES = (
     "cancelled",
 )
 APPROVAL_STATUSES = ("pending", "approved", "denied")
+USER_ROLES = ("admin", "operator", "viewer")
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('admin', 'operator', 'viewer')",
+            name="ck_users_role",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    username: Mapped[str] = mapped_column(String(128), nullable=False, unique=True, index=True)
+    display_name: Mapped[str | None] = mapped_column(String(200))
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="operator")
+    api_key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    api_key_prefix: Mapped[str | None] = mapped_column(String(16))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_members"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "user_id", name="uq_project_members_project_user"
+        ),
+        CheckConstraint(
+            "role IN ('operator', 'viewer')", name="ck_project_members_role"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="operator")
+    created_by: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    user: Mapped[User] = relationship()
+
+    @property
+    def username(self) -> str:
+        return self.user.username
+
+    @property
+    def display_name(self) -> str | None:
+        return self.user.display_name
 
 
 class AssessmentProject(Base):
@@ -96,8 +159,6 @@ class AuthorizationRecord(Base):
     )
     authorizer: Mapped[str] = mapped_column(String(200), nullable=False)
     approval_reference: Mapped[str] = mapped_column(String(200), nullable=False)
-    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     authorized_targets: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     allowed_methods: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     document_filename: Mapped[str | None] = mapped_column(String(255))
@@ -219,6 +280,9 @@ class ApprovalRequest(Base):
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str | None] = mapped_column(String(64))
+    requesting_agent: Mapped[str | None] = mapped_column(String(128))
+    task_id: Mapped[str | None] = mapped_column(String(36))
     decided_by: Mapped[str | None] = mapped_column(String(128))
     reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
@@ -425,6 +489,8 @@ class AgentRun(Base):
     output_summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     provider: Mapped[str | None] = mapped_column(String(32))
     model: Mapped[str | None] = mapped_column(String(128))
+    skill_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    skill_version: Mapped[str | None] = mapped_column(String(32))
     usage: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -537,6 +603,136 @@ class LoopStep(Base):
     )
 
     loop_run: Mapped[LoopRun] = relationship(back_populates="steps")
+
+
+class AssessmentPlan(Base):
+    __tablename__ = "assessment_plans"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'awaiting_approval', 'completed', "
+            "'blocked', 'cancelled', 'failed')",
+            name="ck_assessment_plans_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    objective: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    stop_reason: Mapped[str | None] = mapped_column(String(64))
+    workflow_version: Mapped[str] = mapped_column(String(16), nullable=False, default="1")
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived_by: Mapped[str | None] = mapped_column(String(128))
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    max_tasks: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    allow_recon_loop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    scheduled_for: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    cycle_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    replan_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_cycles: Mapped[int] = mapped_column(Integer, nullable=False, default=4)
+    max_replans: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    max_task_retries: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    require_evidence_validation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    review_acknowledged: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    preflight: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    last_decision: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    decision_history: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    claimed_by: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    llm_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    llm_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    llm_total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    llm_errors: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    result_summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    tasks: Mapped[list[PlanTask]] = relationship(
+        back_populates="plan",
+        cascade="all, delete-orphan",
+        order_by="PlanTask.order_index",
+    )
+
+
+class PlanCheckpoint(Base):
+    __tablename__ = "plan_checkpoints"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("assessment_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    cycle: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    node: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+
+class PlanTask(Base):
+    __tablename__ = "plan_tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'awaiting_approval', 'completed', "
+            "'blocked', 'failed', 'cancelled', 'skipped')",
+            name="ck_plan_tasks_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    plan_id: Mapped[str] = mapped_column(
+        ForeignKey("assessment_plans.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    task_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    depends_on: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    input_summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    output_summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    loop_run_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    report_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    plan: Mapped[AssessmentPlan] = relationship(back_populates="tasks")
 
 
 @event.listens_for(AuditEvent, "before_update")

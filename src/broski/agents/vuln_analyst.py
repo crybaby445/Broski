@@ -8,6 +8,7 @@ from typing import Any
 from broski.agents.base import AgentContext, AgentExecution, BaseAgent, call_llm
 from broski.agents.json_utils import extract_json
 from broski.agents.prompts import VULN_ANALYST_SYSTEM_PROMPT
+from broski.agents.skills import build_system_prompt
 from broski.db.models import utcnow
 from broski.domain import findings as findings_service
 
@@ -39,6 +40,7 @@ def _cvss_band(score: float) -> str:
 
 class VulnAnalystAgent(BaseAgent):
     agent_name = "vuln_analyst"
+    default_skill_id = "vuln-triage"
 
     def input_summary(self, context: AgentContext) -> dict[str, Any]:
         findings = findings_service.list_findings(
@@ -93,7 +95,7 @@ class VulnAnalystAgent(BaseAgent):
 
         response, llm_error = call_llm(
             context,
-            system=VULN_ANALYST_SYSTEM_PROMPT,
+            system=build_system_prompt(VULN_ANALYST_SYSTEM_PROMPT, context.skill),
             user=json.dumps({"findings": llm_payload}, sort_keys=True, default=str),
         )
         enriched = 0

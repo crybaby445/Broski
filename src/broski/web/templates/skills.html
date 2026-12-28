@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Skills — Broski AI{% endblock %}
+{% block content %}
+<section class="hero-panel">
+  <p class="eyebrow">// methodology packs</p>
+  <h1>Skills</h1>
+  <p class="subtitle">Declarative methodology packs shape how agents approach tasks. They cannot grant tools, alter scope, bypass policy, or skip approvals.</p>
+  <div class="status-row" style="margin-top: 0.85rem;">
+    <span class="badge" data-status="active">{{ skills | selectattr("enabled") | list | length }} enabled</span>
+    <span class="badge">{{ skills | length }} discovered</span>
+    <span class="badge" data-status="queued">Versioned methodology</span>
+    <span class="badge" data-status="approved">Gateway remains authoritative</span>
+  </div>
+</section>
+
+{% if skills %}
+<div class="project-grid">
+  {% for skill in skills %}
+  <article class="project-card">
+    <div class="project-meta">
+      <span class="badge" data-status="{{ 'supported' if skill.enabled else ('failed' if not skill.valid else 'pending') }}">
+        {{ "enabled" if skill.enabled else ("invalid" if not skill.valid else "disabled") }}
+      </span>
+      {% if skill.version %}<span class="badge">v{{ skill.version }}</span>{% endif %}
+    </div>
+    <h3><code>{{ skill.id }}</code></h3>
+    {% if skill.title %}<div>{{ skill.title }}</div>{% endif %}
+    {% if skill.description %}<p class="muted">{{ skill.description }}</p>{% endif %}
+    {% if skill.error %}
+    <div class="alert error" style="margin: 0;">{{ skill.error }}</div>
+    {% endif %}
+    {% if skill.applies_to %}
+    <div class="project-stats">
+      <span>agents: <strong>{{ skill.applies_to | join(", ") }}</strong></span>
+    </div>
+    {% endif %}
+    {% if skill.allowed_methods %}
+    <div class="tag-list">
+      {% for method in skill.allowed_methods %}
+      <span class="badge">{{ method }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if skill.required_evidence %}
+    <div class="muted">evidence: {{ skill.required_evidence | join("; ") }}</div>
+    {% endif %}
+    {% if skill.approval_notes %}
+    <div class="dim mono" style="font-size: 0.68rem;">{{ skill.approval_notes }}</div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">No skill packs discovered. Add skills/&lt;id&gt;/manifest.yaml + SKILL.md.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,156 @@
+"""Agent/task registry and capability catalog."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from broski.agents.base import BaseAgent
+from broski.agents.evidence_validator import EvidenceValidatorAgent
+from broski.agents.recon import ReconAgent
+from broski.agents.risk_analyst import RiskAnalystAgent
+from broski.agents.vuln_analyst import VulnAnalystAgent
+from broski.domain import reports as reports_service
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    agent_id: str
+    task_type: str
+    description: str
+    parameters: dict[str, Any]
+    execution_class: str = "passive"
+    approval_policy: str = "none"
+    requires_operator_approval: bool = False
+    factory: Callable[[], BaseAgent] | None = None
+    available: bool = True
+
+    def to_task_spec(self) -> dict[str, Any]:
+        return {
+            "task_type": self.task_type,
+            "agent_id": self.agent_id,
+            "description": self.description,
+            "parameters": dict(self.parameters),
+            "execution_class": self.execution_class,
+            "approval_policy": self.approval_policy,
+            "requires_operator_approval": self.requires_operator_approval,
+        }
+
+
+class AgentRegistry:
+    def __init__(self) -> None:
+        self._specs: dict[str, AgentSpec] = {}
+
+    def register(self, spec: AgentSpec) -> None:
+        if spec.task_type in self._specs:
+            raise ValueError(f"Task type '{spec.task_type}' already registered")
+        self._specs[spec.task_type] = spec
+
+    def get(self, task_type: str) -> AgentSpec | None:
+        return self._specs.get(task_type)
+
+    def capabilities(self) -> list[AgentSpec]:
+        return list(self._specs.values())
+
+    def task_catalog(self) -> list[dict[str, Any]]:
+        return [spec.to_task_spec() for spec in self._specs.values()]
+
+    def available_for_task(self, task_type: str) -> bool:
+        spec = self.get(task_type)
+        return spec is not None and spec.available
+
+
+AGENT_REGISTRY = AgentRegistry()
+
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="asset_intelligence",
+        task_type="analysis_recon",
+        description="Run ReconAgent with the recon-inventory skill.",
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=ReconAgent,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="vulnerability_analysis",
+        task_type="analysis_vuln",
+        description="Run VulnAnalystAgent with the vuln-triage skill.",
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=VulnAnalystAgent,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="evidence_validation",
+        task_type="analysis_evidence",
+        description="Run EvidenceValidatorAgent with the evidence-validation skill.",
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=EvidenceValidatorAgent,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="risk_assessment",
+        task_type="analysis_risk",
+        description="Run RiskAnalystAgent with the risk-analysis skill.",
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=RiskAnalystAgent,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="recon_loop",
+        task_type="recon_loop",
+        description=(
+            "Run a bounded recon loop. Active task: operator approval is required at "
+            "the tool gateway for approval-gated actions; the LLM never self-approves."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "max_iterations": {"type": "integer", "minimum": 1, "maximum": 10}
+            },
+            "additionalProperties": False,
+        },
+        execution_class="active",
+        approval_policy="gateway_per_action",
+        requires_operator_approval=True,
+        factory=None,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="reporting",
+        task_type="report_generate",
+        description="Generate a draft report (never approves or publishes).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "report_type": {
+                    "type": "string",
+                    "enum": list(reports_service.REPORT_TYPES),
+                }
+            },
+            "additionalProperties": False,
+        },
+        factory=None,
+    )
+)

@@ -1,0 +1,6 @@
+robots.txt
+sitemap.xml
+.well-known/security.txt
+admin
+login
+server-status

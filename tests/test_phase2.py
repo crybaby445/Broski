@@ -26,8 +26,6 @@ Route = tuple[int, dict[str, str], bytes]
 AUTH_BASE: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-200",
-    "valid_from": "2020-01-01T00:00:00Z",
-    "valid_until": "2030-01-01T00:00:00Z",
     "authorized_targets": ["127.0.0.1/32"],
     "allowed_methods": ["http_get"],
 }
