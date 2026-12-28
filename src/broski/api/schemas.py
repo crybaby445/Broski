@@ -1,0 +1,427 @@
+"""Pydantic request/response schemas for the Phase 1 API."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    client: str | None = Field(default=None, max_length=200)
+    owner_id: str | None = Field(default=None, max_length=128)
+    restrictions: dict[str, Any] = Field(default_factory=dict)
+    schedule_start: datetime | None = None
+    schedule_end: datetime | None = None
+
+
+class ProjectUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    client: str | None = Field(default=None, max_length=200)
+    owner_id: str | None = Field(default=None, max_length=128)
+    status: Literal["draft", "active", "completed", "archived"] | None = None
+    restrictions: dict[str, Any] | None = None
+    schedule_start: datetime | None = None
+    schedule_end: datetime | None = None
+
+
+class AuthorizationUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    authorizer: str = Field(min_length=1, max_length=200)
+    approval_reference: str = Field(min_length=1, max_length=200)
+    valid_from: datetime
+    valid_until: datetime
+    authorized_targets: list[str] = Field(min_length=1)
+    allowed_methods: list[str] = Field(min_length=1)
+    confirm: bool = False
+
+
+class ScopeRuleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["allow", "exclude"]
+    target_type: Literal["cidr", "ip", "domain"]
+    target_value: str = Field(min_length=1, max_length=255)
+    ports: list[int] | None = None
+    protocols: list[str] | None = None
+    methods: list[str] | None = None
+    max_rate_per_second: float | None = Field(default=None, gt=0)
+    max_concurrency: int | None = Field(default=None, ge=1)
+    confirm: bool = False
+
+
+class PolicyEvaluateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target: str = Field(min_length=1)
+    method: str = Field(min_length=1)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str | None = None
+
+
+class ORMResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuthorizationResponse(ORMResponse):
+    id: str
+    project_id: str
+    authorizer: str
+    approval_reference: str
+    valid_from: datetime
+    valid_until: datetime
+    authorized_targets: list[str]
+    allowed_methods: list[str]
+    document_filename: str | None
+    document_sha256: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScopeRuleResponse(ORMResponse):
+    id: str
+    project_id: str
+    action: str
+    target_type: str
+    target_value: str
+    ports: list[int] | None
+    protocols: list[str] | None
+    methods: list[str] | None
+    max_rate_per_second: float | None
+    max_concurrency: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectResponse(ORMResponse):
+    id: str
+    name: str
+    client: str | None
+    status: str
+    owner_id: str | None
+    restrictions: dict[str, Any]
+    schedule_start: datetime | None
+    schedule_end: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    authorization: AuthorizationResponse | None = None
+    scope_rules: list[ScopeRuleResponse] = Field(default_factory=list)
+
+
+class AuditEventResponse(ORMResponse):
+    id: int
+    actor_id: str
+    action: str
+    entity_type: str
+    entity_id: str
+    project_id: str | None
+    before: dict[str, Any] | None = Field(default=None, validation_alias="before_state")
+    after: dict[str, Any] | None = Field(default=None, validation_alias="after_state")
+    details: dict[str, Any] | None = None
+    created_at: datetime
+
+
+class ToolSpecResponse(BaseModel):
+    name: str
+    tier: int
+    requires_approval: bool
+    implemented: bool
+    description: str
+
+
+class ToolJobRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    method: str = Field(min_length=1, max_length=32)
+    target: str = Field(min_length=1, max_length=512)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str | None = Field(default=None, max_length=16)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApprovalDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class ApprovalResponse(ORMResponse):
+    id: str
+    job_id: str
+    project_id: str
+    status: str
+    requested_by: str
+    decided_by: str | None
+    reason: str | None
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class EvidenceResponse(ORMResponse):
+    id: str
+    project_id: str
+    job_id: str | None
+    kind: str
+    filename: str
+    artifact_path: str
+    sha256: str
+    size_bytes: int
+    details: dict[str, Any]
+    validation_status: str
+    created_at: datetime
+
+
+class AssetResponse(ORMResponse):
+    id: str
+    project_id: str
+    kind: str
+    identifier: str
+    first_seen: datetime
+    last_seen: datetime
+    details: dict[str, Any]
+
+
+class ServiceResponse(ORMResponse):
+    id: str
+    project_id: str
+    asset_id: str
+    port: int
+    protocol: str
+    name: str | None
+    product: str | None
+    version: str | None
+    first_seen: datetime
+    last_seen: datetime
+    details: dict[str, Any]
+
+
+class JobResponse(ORMResponse):
+    id: str
+    project_id: str
+    method: str
+    target: str
+    port: int | None
+    protocol: str | None
+    parameters: dict[str, Any]
+    status: str
+    risk_tier: int | None
+    requires_approval: bool
+    limits: dict[str, Any]
+    requested_by: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str | None
+    result_summary: dict[str, Any] | None
+    approvals: list[ApprovalResponse] = Field(default_factory=list)
+    evidence: list[EvidenceResponse] = Field(
+        default_factory=list, validation_alias="evidences"
+    )
+
+
+class RiskAssessmentResponse(ORMResponse):
+    id: str
+    finding_id: str
+    project_id: str
+    severity_score: float
+    exploitability_score: float
+    asset_criticality_score: float
+    business_impact_score: float
+    exposure_score: float
+    evidence_quality_score: float
+    computed_score: float
+    computed_priority: str
+    rationale: str
+    llm_rationale: str | None
+    llm_provider: str | None
+    llm_model: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FindingResponse(ORMResponse):
+    id: str
+    project_id: str
+    title: str
+    description: str
+    severity: str
+    cwe: str | None
+    cve_refs: list[str]
+    cvss_score: float | None
+    cvss_vector: str | None
+    asset_id: str | None
+    asset_identifier: str | None
+    port: int | None
+    protocol: str | None
+    service: str | None
+    source: str
+    source_name: str | None
+    evidence_ids: list[str]
+    validation_status: str
+    dedupe_fingerprint: str
+    dedupe_count: int
+    details: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+    risk_assessment: RiskAssessmentResponse | None = None
+
+
+class AgentRunResponse(ORMResponse):
+    id: str
+    project_id: str
+    agent_name: str
+    status: str
+    input_summary: dict[str, Any]
+    output_summary: dict[str, Any]
+    provider: str | None
+    model: str | None
+    usage: dict[str, Any]
+    error: str | None
+    started_at: datetime
+    finished_at: datetime
+    created_at: datetime
+
+
+class FindingValidationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    validation_status: Literal["unverified", "supported", "needs_review", "verified", "rejected"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class EvidenceValidationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    validation_status: Literal["unvalidated", "supported", "contradictory", "verified", "rejected"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class AnalysisSummaryResponse(BaseModel):
+    project_id: str
+    status: str
+    agents: list[str]
+    agent_run_ids: list[str]
+    findings_analyzed: int
+    findings_supported: int
+    findings_needs_review: int
+    findings_unverified: int
+    risk_assessments: int
+    llm_used: bool
+    llm_calls: int = 0
+    llm_total_tokens: int = 0
+    llm_errors: list[str]
+
+
+class LLMConfigResponse(BaseModel):
+    provider: str
+    model: str
+    base_url: str | None
+    api_key_env: str | None
+    api_key_present: bool
+    max_tokens: int
+    timeout_seconds: float
+    max_calls_per_analysis: int
+    max_total_tokens_per_analysis: int
+
+
+class IngestResponse(BaseModel):
+    evidence_id: str
+    report_format: str
+    records_total: int
+    findings_created: int
+    findings_deduplicated: int
+    finding_ids: list[str]
+    analysis: AnalysisSummaryResponse
+
+
+class ReconLoopRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_iterations: int = Field(default=3, ge=1, le=10)
+    background: bool = False
+
+
+class LoopStepResponse(ORMResponse):
+    id: str
+    loop_run_id: str
+    iteration: int
+    method: str
+    target: str
+    port: int | None
+    protocol: str | None
+    outcome: str
+    job_id: str | None
+    policy_code: str | None
+    error: str | None
+    llm_reason: str | None
+    details: dict[str, Any]
+    created_at: datetime
+
+
+class LoopRunResponse(ORMResponse):
+    id: str
+    project_id: str
+    loop_type: str
+    status: str
+    stop_reason: str | None
+    max_iterations: int
+    iterations: int
+    requested_by: str
+    pending_job_id: str | None
+    llm_used: bool
+    llm_calls: int
+    llm_total_tokens: int
+    llm_errors: list[str]
+    result_summary: dict[str, Any]
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    updated_at: datetime
+    steps: list[LoopStepResponse] = Field(default_factory=list)
+
+
+class ReportCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    report_type: Literal["technical", "executive", "attack_surface", "risk", "remediation"]
+
+
+class ReportApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: bool = False
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ReportPublishRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: bool = False
+    acknowledge_unverified: bool = False
+
+
+class ReportResponse(ORMResponse):
+    id: str
+    project_id: str
+    report_type: str
+    title: str
+    status: str
+    markdown_content: str
+    structured_data: dict[str, Any]
+    flagged_finding_ids: list[str]
+    generated_by: str
+    approved_by: str | None
+    approved_at: datetime | None
+    approval_note: str | None
+    published_by: str | None
+    published_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

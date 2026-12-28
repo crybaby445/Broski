@@ -1,0 +1,671 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/">← Back to projects</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// assessment workspace · {{ project.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ project.name }}</h1>
+      <p class="subtitle">Status: {{ project.status }}{% if project.client %} · Client: {{ project.client }}{% endif %}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ project.status }}">{{ project.status }}</span>
+      <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "no authorization" }}</span>
+    </div>
+  </div>
+  <div class="stats-grid">
+    <div class="stat" data-tone="cyan">
+      <div class="stat-value">{{ stats.assets }}</div>
+      <div class="stat-label">Assets</div>
+    </div>
+    <div class="stat" data-tone="cyan">
+      <div class="stat-value">{{ stats.services }}</div>
+      <div class="stat-label">Services</div>
+    </div>
+    <div class="stat" data-tone="ok">
+      <div class="stat-value">{{ stats.findings }}</div>
+      <div class="stat-label">Findings</div>
+    </div>
+    <div class="stat" data-tone="danger">
+      <div class="stat-value">{{ stats.critical + stats.high }}</div>
+      <div class="stat-label">Critical / High</div>
+    </div>
+    <div class="stat" data-tone="warn">
+      <div class="stat-value">{{ stats.pending_approvals }}</div>
+      <div class="stat-label">Pending approvals</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">{{ stats.jobs }}</div>
+      <div class="stat-label">Jobs</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">{{ stats.evidence }}</div>
+      <div class="stat-label">Evidence</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">{{ stats.reports }}</div>
+      <div class="stat-label">Reports</div>
+    </div>
+  </div>
+  {% if loop_notice %}
+  <div class="notice" role="status">
+    <strong>Recon loop {{ loop_notice.status }}</strong> — {{ loop_notice.iterations }} iteration(s), stop reason: <code>{{ loop_notice.reason }}</code>.
+    {% if loop_notice.loop_run_id %} · <a href="/loops/{{ loop_notice.loop_run_id }}">View loop run</a>{% endif %}
+    {% if loop_notice.reason == "awaiting_approval" %}
+      Review and approve the pending request in <a href="#jobs">Jobs and approvals</a>.
+    {% elif loop_notice.reason == "missing_authorization" %}
+      Create an <a href="#authorization">authorization record</a> first.
+    {% elif loop_notice.reason == "no_scope_rules" or loop_notice.reason == "no_candidates" %}
+      Add <a href="#scope">scope rules</a> with explicit target/port or ingest an asset inventory, then run again.
+    {% elif loop_notice.reason == "budget_exhausted" %}
+      The project step budget was reached; raise project restrictions or review existing jobs.
+    {% elif loop_notice.reason == "all_candidates_denied" %}
+      All attempted candidates were denied by scope/authorization policy; review the audit log below.
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if not project.authorization %}
+  <div class="notice" role="status">
+    <strong>Setup required:</strong> create an <a href="#authorization">authorization record</a> (with at least one allowed method and confirmed checkbox) before submitting jobs or running the recon loop.
+  </div>
+  {% elif not project.scope_rules %}
+  <div class="notice" role="status">
+    <strong>Setup required:</strong> add at least one allow <a href="#scope">scope rule</a> before submitting jobs or running the recon loop.
+  </div>
+  {% endif %}
+  <div class="form-actions">
+    <form method="post" action="/ui/projects/{{ project.id }}/loops/recon">
+      <input type="hidden" name="max_iterations" value="3">
+      <button type="submit">Run recon loop</button>
+    </form>
+    <a class="btn btn-secondary" href="#jobs">Customize loop / submit job</a>
+    <a class="btn btn-secondary" href="#ingest">Ingest report</a>
+  </div>
+  <nav class="quicknav" aria-label="Project sections">
+    <a href="#authorization">Authorization</a>
+    <a href="#scope">Scope</a>
+    <a href="#assets">Assets</a>
+    <a href="#ingest">Ingest</a>
+    <a href="#jobs">Jobs</a>
+    <a href="#loops">Loops</a>
+    <a href="#findings">Findings</a>
+    <a href="#evidence">Evidence</a>
+    <a href="#risk">Risk</a>
+    <a href="#reports">Reports</a>
+    <a href="#audit">Audit</a>
+  </nav>
+</section>
+
+<section class="card" id="authorization">
+  <div class="card-head">
+    <h2>Authorization</h2>
+    <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "missing" }}</span>
+  </div>
+  {% if project.authorization %}
+  <div class="table-wrap">
+    <table>
+      <tr><th>Authorizer</th><td>{{ project.authorization.authorizer }}</td></tr>
+      <tr><th>Approval reference</th><td>{{ project.authorization.approval_reference }}</td></tr>
+      <tr><th>Valid from</th><td>{{ project.authorization.valid_from }}</td></tr>
+      <tr><th>Valid until</th><td>{{ project.authorization.valid_until }}</td></tr>
+      <tr><th>Authorized targets</th><td>{{ project.authorization.authorized_targets | join(", ") }}</td></tr>
+      <tr><th>Allowed methods</th><td>{{ project.authorization.allowed_methods | join(", ") }}</td></tr>
+      <tr>
+        <th>Document</th>
+        <td>
+          {% if project.authorization.document_filename %}
+            {{ project.authorization.document_filename }}<br>
+            <code class="hash">sha256:{{ project.authorization.document_sha256 }}</code>
+          {% else %}
+            <span class="muted">none uploaded</span>
+          {% endif %}
+        </td>
+      </tr>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No authorization record yet.</p>
+  {% endif %}
+
+  <h3>{% if project.authorization %}Replace authorization{% else %}Create authorization{% endif %}</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/authorization">
+    <div class="form-grid">
+      <div class="field">
+        <label for="authorizer">Authorizer</label>
+        <input id="authorizer" name="authorizer" type="text" required maxlength="200">
+      </div>
+      <div class="field">
+        <label for="approval_reference">Approval reference</label>
+        <input id="approval_reference" name="approval_reference" type="text" required maxlength="200">
+      </div>
+      <div class="field">
+        <label for="valid_from">Valid from</label>
+        <input id="valid_from" name="valid_from" type="datetime-local" required>
+      </div>
+      <div class="field">
+        <label for="valid_until">Valid until</label>
+        <input id="valid_until" name="valid_until" type="datetime-local" required>
+      </div>
+    </div>
+    <label for="authorized_targets">Authorized targets (comma or newline separated)</label>
+    <textarea id="authorized_targets" name="authorized_targets" required placeholder="10.10.10.0/24, *.example.com"></textarea>
+    <label>Allowed methods (select at least one)</label>
+    {% for method in methods %}
+    <label class="check">
+      <input type="checkbox" name="allowed_methods" value="{{ method.name }}" {% if loop.first %}required{% endif %}>
+      <span><code>{{ method.name }}</code> (tier {{ method.tier }}{% if method.requires_approval %}, approval required{% endif %}) — {{ method.description }}</span>
+    </label>
+    {% endfor %}
+    <label class="check">
+      <input type="checkbox" name="confirm" value="true" required>
+      <span>I confirm this authorization record is accurate and approved.</span>
+    </label>
+    <div class="form-actions"><button type="submit">Save authorization</button></div>
+  </form>
+
+  {% if project.authorization %}
+  <h3>Upload authorization document</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/authorization/document" enctype="multipart/form-data">
+    <label for="document">Authorization document</label>
+    <input id="document" name="document" type="file" required>
+    <div class="form-actions"><button type="submit">Upload document</button></div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card" id="scope">
+  <div class="card-head">
+    <h2>Scope rules</h2>
+    <span class="badge" data-status="{{ 'active' if project.scope_rules else 'no' }}">{{ project.scope_rules | length }} rule(s)</span>
+  </div>
+  {% if project.scope_rules %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Action</th>
+          <th>Target</th>
+          <th>Ports</th>
+          <th>Protocols</th>
+          <th>Methods</th>
+          <th>Limits</th>
+          <th>Delete</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rule in project.scope_rules %}
+        <tr>
+          <td><span class="badge" data-status="{{ rule.action }}">{{ rule.action }}</span></td>
+          <td><code>{{ rule.target_type }}: {{ rule.target_value }}</code></td>
+          <td>{{ rule.ports | join(", ") if rule.ports else "any" }}</td>
+          <td>{{ rule.protocols | join(", ") if rule.protocols else "any" }}</td>
+          <td>{{ rule.methods | join(", ") if rule.methods else "all authorized" }}</td>
+          <td>
+            {% if rule.max_rate_per_second %}<span class="muted">rate</span> {{ rule.max_rate_per_second }}/s{% endif %}
+            {% if rule.max_concurrency %}<br><span class="muted">concurrency</span> {{ rule.max_concurrency }}{% endif %}
+          </td>
+          <td>
+            <form method="post" action="/ui/projects/{{ project.id }}/scope-rules/{{ rule.id }}/delete">
+              <label class="check" style="margin-top: 0;">
+                <input type="checkbox" name="confirm" value="true" required>
+                <span>Confirm</span>
+              </label>
+              <button class="btn-danger btn-small" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No scope rules yet.</p>
+  {% endif %}
+
+  <h3>Add scope rule</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/scope-rules">
+    <div class="form-grid">
+      <div class="field">
+        <label for="action">Action</label>
+        <select id="action" name="action">
+          <option value="allow">allow</option>
+          <option value="exclude">exclude</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="target_type">Target type</label>
+        <select id="target_type" name="target_type">
+          <option value="cidr">cidr</option>
+          <option value="ip">ip</option>
+          <option value="domain">domain</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="target_value">Target value</label>
+        <input id="target_value" name="target_value" type="text" required maxlength="255" placeholder="10.10.10.0/24">
+      </div>
+      <div class="field">
+        <label for="ports">Ports (optional, comma separated)</label>
+        <input id="ports" name="ports" type="text" placeholder="80, 443">
+      </div>
+      <div class="field">
+        <label for="protocols">Protocols (optional, comma separated: tcp, udp, icmp)</label>
+        <input id="protocols" name="protocols" type="text" placeholder="tcp">
+      </div>
+      <div class="field">
+        <label for="max_rate_per_second">Max rate per second (optional)</label>
+        <input id="max_rate_per_second" name="max_rate_per_second" type="text" placeholder="5">
+      </div>
+      <div class="field">
+        <label for="max_concurrency">Max concurrency (optional)</label>
+        <input id="max_concurrency" name="max_concurrency" type="text" placeholder="2">
+      </div>
+    </div>
+    <label>Methods (optional; leave all unchecked to allow all authorized methods)</label>
+    <div class="tag-list">
+      {% for method in methods %}
+      <label class="check" style="margin-top: 0;">
+        <input type="checkbox" name="methods" value="{{ method.name }}">
+        <span><code>{{ method.name }}</code></span>
+      </label>
+      {% endfor %}
+    </div>
+    <label class="check">
+      <input type="checkbox" name="confirm" value="true" required>
+      <span>I confirm this scope change.</span>
+    </label>
+    <div class="form-actions"><button type="submit">Add scope rule</button></div>
+  </form>
+</section>
+
+<section class="card" id="assets">
+  <div class="card-head">
+    <h2>Assets and services</h2>
+    <span class="muted mono">{{ assets | length }} asset(s) · {{ services | length }} service(s)</span>
+  </div>
+  {% if assets %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Asset</th><th>Kind</th><th>Criticality</th><th>Exposure</th></tr></thead>
+      <tbody>
+        {% for asset in assets %}
+        <tr>
+          <td><code>{{ asset.identifier }}</code></td>
+          <td><span class="badge">{{ asset.kind }}</span></td>
+          <td><span class="badge" data-priority="{{ (asset.details.get('criticality') or 'info') | lower }}">{{ asset.details.get("criticality", "unknown") }}</span></td>
+          <td>{{ asset.details.get("exposure", "unknown") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No assets recorded yet.</p>
+  {% endif %}
+  {% if services %}
+  <h3>Services</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Asset</th><th>Port</th><th>Protocol</th><th>Service</th><th>Product</th><th>Version</th></tr></thead>
+      <tbody>
+        {% for service in services %}
+        <tr>
+          <td><code>{{ asset_by_id.get(service.asset_id, service.asset_id).identifier if asset_by_id.get(service.asset_id) else service.asset_id }}</code></td>
+          <td><code>{{ service.port }}</code></td>
+          <td>{{ service.protocol }}</td>
+          <td>{{ service.name or "" }}</td>
+          <td>{{ service.product or "" }}</td>
+          <td>{{ service.version or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No services recorded yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="ingest">
+  <div class="card-head">
+    <h2>Report ingestion</h2>
+    <span class="badge" data-status="queued">CSV / JSON</span>
+  </div>
+  <form method="post" action="/ui/projects/{{ project.id }}/ingest" enctype="multipart/form-data">
+    <label for="file">Scanner report (CSV or JSON)</label>
+    <input id="file" name="file" type="file" accept=".csv,.json,application/json,text/csv" required>
+    <div class="form-actions"><button type="submit">Ingest report and analyze</button></div>
+  </form>
+</section>
+
+<section class="card" id="jobs">
+  <div class="card-head">
+    <h2>Jobs and approvals</h2>
+    <span class="badge" data-status="{{ 'pending' if stats.pending_approvals else 'supported' }}">{{ stats.pending_approvals }} pending</span>
+  </div>
+  <h3>Submit live tool job</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/jobs">
+    <div class="form-grid">
+      <div class="field">
+        <label for="method">Method</label>
+        <select id="method" name="method">
+          {% for method in methods %}
+          <option value="{{ method.name }}">{{ method.name }} (tier {{ method.tier }}{% if method.requires_approval %}, approval required{% endif %})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="target">Target</label>
+        <input id="target" name="target" type="text" required placeholder="10.10.10.5 or http://10.10.10.5/">
+      </div>
+      <div class="field">
+        <label for="port">Port (optional)</label>
+        <input id="port" name="port" type="text" placeholder="80">
+      </div>
+      <div class="field">
+        <label for="protocol">Protocol (optional)</label>
+        <input id="protocol" name="protocol" type="text" placeholder="tcp">
+      </div>
+    </div>
+    <label for="parameters">Parameters JSON (optional)</label>
+    <textarea id="parameters" name="parameters" placeholder='{"templates": ["security_headers"]}'></textarea>
+    <div class="form-actions"><button type="submit">Submit job</button></div>
+  </form>
+
+  <h3>Bounded recon loop</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/loops/recon">
+    <div class="form-grid">
+      <div class="field">
+        <label for="max_iterations">Max iterations (1-10)</label>
+        <input id="max_iterations" name="max_iterations" type="number" min="1" max="10" value="3">
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="background" value="true">
+      <span>Run in background via worker (queued)</span>
+    </label>
+    <div class="form-actions"><button type="submit">Run recon loop</button></div>
+  </form>
+  <p class="muted">Runs scope-gated actions synchronously unless background is selected; pauses if an approval-gated method is selected.</p>
+
+  <h3>Jobs</h3>
+  {% if jobs %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Method</th><th>Target</th><th>Status</th><th>Risk</th><th>Approval</th><th>Evidence</th><th>Error</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr>
+          <td><code>{{ job.method }}</code><br><span class="dim mono">{{ job.id }}</span></td>
+          <td><code>{{ job.target }}</code>{% if job.port %}:{{ job.port }}{% endif %}{% if job.protocol %} <span class="muted">({{ job.protocol }})</span>{% endif %}</td>
+          <td><span class="badge" data-status="{{ job.status }}">{{ job.status }}</span></td>
+          <td>{% if job.risk_tier is not none %}<span class="badge">T{{ job.risk_tier }}</span>{% endif %}</td>
+          <td>{{ "required" if job.requires_approval else "not required" }}</td>
+          <td>{{ job.evidences | length }}</td>
+          <td>{{ job.error or "" }}</td>
+          <td class="muted">{{ job.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No jobs yet.</p>
+  {% endif %}
+
+  <h3>Approvals</h3>
+  {% if approvals %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Job</th><th>Status</th><th>Requested by</th><th>Reason</th><th>Decision</th></tr></thead>
+      <tbody>
+        {% for approval in approvals %}
+        <tr>
+          <td><code>{{ approval.job.method }}</code> {{ approval.job.target }}<br><span class="dim mono">{{ approval.job_id }}</span></td>
+          <td><span class="badge" data-status="{{ approval.status }}">{{ approval.status }}</span></td>
+          <td>{{ approval.requested_by }}</td>
+          <td>{{ approval.reason or "" }}</td>
+          <td>
+            {% if approval.status == "pending" %}
+            <form method="post" action="/ui/approvals/{{ approval.id }}/approve">
+              <input name="reason" type="text" placeholder="Reason (optional)">
+              <button class="btn-approve" type="submit">Approve</button>
+            </form>
+            <form method="post" action="/ui/approvals/{{ approval.id }}/deny">
+              <input name="reason" type="text" placeholder="Reason (optional)">
+              <button class="btn-deny" type="submit">Deny</button>
+            </form>
+            {% else %}
+            <span class="badge" data-status="{{ approval.status }}">{{ approval.status }}</span><br>
+            <span class="muted">by {{ approval.decided_by or "unknown" }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No approval requests yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="loops">
+  <div class="card-head">
+    <h2>Loop runs</h2>
+    <span class="muted mono">{{ loop_runs | length }} run(s)</span>
+  </div>
+  {% if loop_runs %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Run</th>
+          <th>Status</th>
+          <th>Iterations</th>
+          <th>Stop reason</th>
+          <th>LLM</th>
+          <th>Requested by</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for loop_run in loop_runs %}
+        <tr>
+          <td><a href="/loops/{{ loop_run.id }}"><code>{{ loop_run.id[:8] }}</code></a></td>
+          <td><span class="badge" data-status="{{ loop_run.status }}">{{ loop_run.status }}</span></td>
+          <td>{{ loop_run.iterations }} / {{ loop_run.max_iterations }}</td>
+          <td>{{ loop_run.stop_reason or "" }}</td>
+          <td>{{ loop_run.llm_calls }} calls / {{ loop_run.llm_total_tokens }} tok</td>
+          <td>{{ loop_run.requested_by }}</td>
+          <td class="muted">{{ loop_run.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No loop runs yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="findings">
+  <div class="card-head">
+    <h2>Findings</h2>
+    <span class="muted mono">{{ findings | length }} total</span>
+  </div>
+  {% if findings %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Finding</th><th>Severity / Priority</th><th>Validation</th><th>Asset</th><th>CWE / CVE / CVSS</th><th>Evidence</th><th>Review</th></tr></thead>
+      <tbody>
+        {% for finding in findings %}
+        <tr>
+          <td><strong>{{ finding.title }}</strong><br><span class="dim mono">{{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</span></td>
+          <td>
+            <span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span>
+            {% if finding.risk_assessment %}
+            <br><span class="badge" data-priority="{{ finding.risk_assessment.computed_priority }}">{{ finding.risk_assessment.computed_priority }}</span>
+            <span class="mono">{{ "%.2f"|format(finding.risk_assessment.computed_score) }}</span>
+            {% if finding.risk_assessment.llm_rationale %}<br><span class="muted">{{ finding.risk_assessment.llm_rationale }}</span>{% endif %}
+            {% endif %}
+          </td>
+          <td><span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span></td>
+          <td><code>{{ finding.asset_identifier or "unspecified" }}</code>{% if finding.port %}:{{ finding.port }}{% endif %}</td>
+          <td>
+            {% if finding.cwe %}<span class="badge">{{ finding.cwe }}</span>{% endif %}
+            {% if finding.cve_refs %}<br><span class="mono">{{ finding.cve_refs | join(", ") }}</span>{% endif %}
+            {% if finding.cvss_score is not none %}<br>CVSS <strong>{{ finding.cvss_score }}</strong>{% endif %}
+          </td>
+          <td>{{ finding.evidence_ids | length }}</td>
+          <td>
+            <form method="post" action="/ui/findings/{{ finding.id }}/validation">
+              <select name="validation_status">
+                {% for status in ["unverified", "supported", "needs_review", "verified", "rejected"] %}
+                <option value="{{ status }}" {% if finding.validation_status == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+              </select>
+              <input name="note" type="text" placeholder="Review note">
+              <button class="btn-secondary btn-small" type="submit">Update validation</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No findings yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="evidence">
+  <div class="card-head">
+    <h2>Evidence</h2>
+    <span class="muted mono">{{ evidences | length }} artifact(s)</span>
+  </div>
+  {% if evidences %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kind</th><th>Filename</th><th>SHA-256</th><th>Validation</th><th>Review</th></tr></thead>
+      <tbody>
+        {% for evidence in evidences %}
+        <tr>
+          <td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td>
+          <td>{{ evidence.filename }}<br><span class="dim mono">{{ evidence.id }}</span></td>
+          <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
+          <td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td>
+          <td>
+            <form method="post" action="/ui/evidence/{{ evidence.id }}/validation">
+              <select name="validation_status">
+                {% for status in ["unvalidated", "supported", "contradictory", "verified", "rejected"] %}
+                <option value="{{ status }}" {% if evidence.validation_status == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+              </select>
+              <input name="note" type="text" placeholder="Review note">
+              <button class="btn-secondary btn-small" type="submit">Update validation</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No evidence yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="risk">
+  <div class="card-head">
+    <h2>Risk overview</h2>
+    <span class="muted mono">deterministic priority</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Priority</th><th>Findings</th></tr></thead>
+      <tbody>
+        {% for priority in ["critical", "high", "medium", "low", "info"] %}
+        <tr>
+          <td><span class="badge" data-priority="{{ priority }}">{{ priority }}</span></td>
+          <td><strong>{{ priority_counts.get(priority, 0) }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="reports">
+  <div class="card-head">
+    <h2>Reports</h2>
+    <span class="muted mono">{{ reports | length }} generated</span>
+  </div>
+  <form method="post" action="/ui/projects/{{ project.id }}/reports">
+    <label for="report_type">Report type</label>
+    <select id="report_type" name="report_type">
+      <option value="technical">Technical penetration testing report</option>
+      <option value="executive">Executive summary</option>
+      <option value="attack_surface">Attack surface summary</option>
+      <option value="risk">Risk assessment</option>
+      <option value="remediation">Remediation report</option>
+    </select>
+    <div class="form-actions"><button type="submit">Generate report</button></div>
+  </form>
+  {% if reports %}
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <thead><tr><th>Report</th><th>Type</th><th>Status</th><th>Generated by</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for report in reports %}
+        <tr>
+          <td><a href="/reports/{{ report.id }}">{{ report.title }}</a></td>
+          <td><span class="badge">{{ report.report_type }}</span></td>
+          <td><span class="badge" data-status="{{ report.status }}">{{ report.status }}</span></td>
+          <td>{{ report.generated_by }}</td>
+          <td class="muted">{{ report.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No reports yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="audit">
+  <div class="card-head">
+    <h2>Audit log</h2>
+    <span class="badge" data-status="active">append-only</span>
+  </div>
+  {% if audit_events %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Entity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in audit_events %}
+        <tr>
+          <td class="muted">{{ event.created_at }}</td>
+          <td>{{ event.actor_id }}</td>
+          <td><code>{{ event.action }}</code></td>
+          <td><span class="muted">{{ event.entity_type }}:{{ event.entity_id }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No audit events yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

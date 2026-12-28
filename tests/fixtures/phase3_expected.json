@@ -1,0 +1,66 @@
+{
+  "records_total": 6,
+  "unique_findings": 4,
+  "findings_created": 4,
+  "findings_deduplicated": 2,
+  "min_field_accuracy": 1.0,
+  "min_evidence_completeness": 1.0,
+  "findings": [
+    {
+      "title": "SQL Injection in login",
+      "severity": "high",
+      "cwe": "CWE-89",
+      "cve_refs": ["CVE-2024-12345"],
+      "cvss_score": 8.8,
+      "dedupe_count": 2,
+      "validation_status": "needs_review",
+      "asset_identifier": "10.10.10.5",
+      "port": 443,
+      "protocol": "tcp",
+      "service": "https",
+      "computed_priority": "high"
+    },
+    {
+      "title": "Reflected XSS",
+      "severity": "medium",
+      "cwe": "CWE-79",
+      "cve_refs": [],
+      "cvss_score": 6.1,
+      "dedupe_count": 2,
+      "validation_status": "supported",
+      "asset_identifier": "app.example.com",
+      "port": 80,
+      "protocol": "tcp",
+      "service": "http",
+      "computed_priority": "medium"
+    },
+    {
+      "title": "Open SSH service",
+      "severity": "low",
+      "cwe": null,
+      "cve_refs": [],
+      "cvss_score": null,
+      "dedupe_count": 1,
+      "validation_status": "supported",
+      "asset_identifier": "10.10.10.5",
+      "port": 22,
+      "protocol": "tcp",
+      "service": "ssh",
+      "computed_priority": "low"
+    },
+    {
+      "title": "Server header disclosure",
+      "severity": "info",
+      "cwe": null,
+      "cve_refs": [],
+      "cvss_score": null,
+      "dedupe_count": 1,
+      "validation_status": "supported",
+      "asset_identifier": "10.10.10.5",
+      "port": 80,
+      "protocol": "tcp",
+      "service": "http",
+      "computed_priority": "info"
+    }
+  ]
+}

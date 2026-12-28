@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Projects — Broski AI{% endblock %}
+{% block content %}
+<section class="hero-panel">
+  <p class="eyebrow">// assessment console</p>
+  <h1>Projects</h1>
+  <p class="subtitle">Create an authorized assessment workspace, define scope, then run recon, ingest reports, triage findings, and publish approved reports.</p>
+  <div class="status-row" style="margin-top: 0.85rem;">
+    <span class="badge" data-status="active">Scope-gated execution</span>
+    <span class="badge" data-status="queued">Evidence hashed</span>
+    <span class="badge" data-status="approved">Human-approved reports</span>
+    <span class="badge">{{ projects | length }} project(s)</span>
+  </div>
+</section>
+
+<section class="card" id="create-project">
+  <div class="card-head">
+    <h2>Create project</h2>
+    <span class="muted mono">new engagement workspace</span>
+  </div>
+  <form method="post" action="/ui/projects">
+    <div class="form-grid">
+      <div class="field">
+        <label for="name">Name</label>
+        <input id="name" name="name" type="text" required maxlength="200" placeholder="Internal Lab / Client Assessment">
+      </div>
+      <div class="field">
+        <label for="client">Client (optional)</label>
+        <input id="client" name="client" type="text" maxlength="200" placeholder="Client or team name">
+      </div>
+    </div>
+    <div class="form-actions"><button type="submit">Create project</button></div>
+  </form>
+</section>
+
+{% if projects %}
+<section class="card">
+  <div class="card-head">
+    <h2>Assessment workspaces</h2>
+    <span class="muted mono">{{ projects | length }} total</span>
+  </div>
+  <div class="project-grid">
+    {% for project in projects %}
+    <article class="project-card">
+      <h3><a href="/projects/{{ project.id }}">{{ project.name }}</a></h3>
+      <div class="project-meta">
+        <span class="badge" data-status="{{ project.status }}">{{ project.status }}</span>
+        <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "no authorization" }}</span>
+      </div>
+      <div class="muted">{{ project.client or "Internal / no client set" }}</div>
+      <div class="project-stats">
+        <span><strong>{{ project.scope_rules | length }}</strong> scope rules</span>
+        <span>created {{ project.created_at }}</span>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<div class="empty-state">No projects yet. Create a workspace above to establish an authorized assessment scope.</div>
+{% endif %}
+{% endblock %}

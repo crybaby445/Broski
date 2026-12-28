@@ -1,0 +1,7 @@
+title,description,severity,cve_id,cwe,cvss_score,cvss_vector,asset,port,protocol,service,source,evidence,asset_criticality,exposure,business_impact
+SQL Injection in login,Login form concatenates user input,high,CVE-2024-12345,CWE-89,8.8,CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,10.10.10.5,443,tcp,https,scanner-a,Payload returned SQL error,high,external,high
+SQL Injection in login,Duplicate report with lower severity,medium,CVE-2024-12345,CWE-89,7.5,,10.10.10.5,443,tcp,https,scanner-b,Second scanner confirmed,high,external,high
+Reflected XSS,Search parameter reflects input,medium,,CWE-79,6.1,,app.example.com,80,tcp,http,scanner-a,input reflected unescaped,medium,external,medium
+Open SSH service,SSH exposed,low,,,,,10.10.10.5,22,tcp,ssh,scanner-a,port open,low,internal,low
+Server header disclosure,X-Powered-By present,info,,,,,10.10.10.5,80,tcp,http,scanner-a,,low,internal,
+Reflected XSS,Duplicate XSS report,medium,,CWE-79,6.1,,app.example.com,80,tcp,http,scanner-b,confirmed reflected,medium,external,medium

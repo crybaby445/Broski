@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Broski AI{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path>
+          </svg>
+        </span>
+        <span class="brand-text">BROSKI<span class="brand-accent">//AI</span></span>
+      </a>
+      <span class="topbar-sub">Offensive Security Assessment Console</span>
+      <nav class="topnav" aria-label="Primary">
+        <a href="/">Projects</a>
+        <a href="/docs">API Docs</a>
+        <span class="status-chip"><span class="dot"></span> Local Operator</span>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <span>Authorized testing only · deterministic scope enforcement · audit trail enabled</span>
+    <span>BROSKI AI // LOCAL-FIRST</span>
+  </footer>
+</body>
+</html>

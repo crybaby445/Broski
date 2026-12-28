@@ -1,0 +1,9 @@
+# Safe local lab target for integration testing.
+# Binds only to 127.0.0.1; do not expose publicly.
+services:
+  lab-http:
+    image: python:3.12-alpine
+    command: ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: "no"

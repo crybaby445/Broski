@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Loop {{ loop_run.id[:8] }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}">← Back to {{ project.name }}</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// bounded recon loop · {{ loop_run.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>Loop run {{ loop_run.id[:8] }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Requested by {{ loop_run.requested_by }}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ loop_run.status }}">{{ loop_run.status }}</span>
+      {% if loop_run.stop_reason %}<span class="badge">{{ loop_run.stop_reason }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="stats-grid">
+    <div class="stat" data-tone="cyan">
+      <div class="stat-value">{{ loop_run.iterations }} / {{ loop_run.max_iterations }}</div>
+      <div class="stat-label">Iterations</div>
+    </div>
+    <div class="stat" data-tone="ok">
+      <div class="stat-value">{{ loop_run.llm_calls }}</div>
+      <div class="stat-label">LLM calls</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">{{ loop_run.llm_total_tokens }}</div>
+      <div class="stat-label">LLM tokens</div>
+    </div>
+    <div class="stat" data-tone="{{ 'warn' if loop_run.pending_job_id else 'ok' }}">
+      <div class="stat-value">{{ (loop_run.pending_job_id[:8]) if loop_run.pending_job_id else "-" }}</div>
+      <div class="stat-label">Pending job</div>
+    </div>
+  </div>
+  <div class="form-actions">
+    {% if loop_run.status == "awaiting_approval" %}
+    <form method="post" action="/ui/loops/{{ loop_run.id }}/resume">
+      <button type="submit">Resume loop</button>
+    </form>
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#jobs">Review approvals</a>
+    {% endif %}
+    {% if loop_run.status not in ["completed", "blocked", "cancelled", "failed"] %}
+    <form method="post" action="/ui/loops/{{ loop_run.id }}/cancel">
+      <button class="btn-danger" type="submit">Cancel loop</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}">Back to project</a>
+  </div>
+  <nav class="quicknav" aria-label="Loop sections">
+    <a href="#steps">Steps</a>
+    <a href="#metadata">Metadata</a>
+  </nav>
+</section>
+
+{% if loop_run.status == "awaiting_approval" %}
+<div class="notice">
+  <strong>Paused for approval:</strong> approve or deny the pending job in
+  <a href="/projects/{{ project.id }}#jobs">Jobs and approvals</a>, then click
+  <strong>Resume loop</strong>. Approving the job also queues the loop for worker auto-resume.
+</div>
+{% endif %}
+{% if loop_run.error %}<div class="alert error">{{ loop_run.error }}</div>{% endif %}
+{% if loop_run.llm_errors %}
+<div class="notice"><strong>LLM notes:</strong> {{ loop_run.llm_errors | join("; ") }}</div>
+{% endif %}
+
+<section class="card" id="steps">
+  <div class="card-head">
+    <h2>Loop steps</h2>
+    <span class="muted mono">{{ steps | length }} step(s)</span>
+  </div>
+  {% if steps %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Method</th>
+          <th>Target</th>
+          <th>Outcome</th>
+          <th>Job</th>
+          <th>Policy / Error</th>
+          <th>LLM reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for step in steps %}
+        <tr>
+          <td>{{ step.iteration }}</td>
+          <td><code>{{ step.method }}</code></td>
+          <td><code>{{ step.target }}</code>{% if step.port %}:{{ step.port }}{% endif %}{% if step.protocol %} <span class="muted">({{ step.protocol }})</span>{% endif %}</td>
+          <td><span class="badge" data-status="{{ step.outcome }}">{{ step.outcome }}</span></td>
+          <td>{% if step.job_id %}<code>{{ step.job_id[:8] }}</code>{% endif %}</td>
+          <td>{{ step.policy_code or "" }}{% if step.error %}<br><span class="muted">{{ step.error }}</span>{% endif %}</td>
+          <td>{{ step.llm_reason or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No steps recorded yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="metadata">
+  <div class="card-head">
+    <h2>Run metadata</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Created</th><td>{{ loop_run.created_at }}</td></tr>
+      <tr><th>Started</th><td>{{ loop_run.started_at or "-" }}</td></tr>
+      <tr><th>Finished</th><td>{{ loop_run.finished_at or "-" }}</td></tr>
+      <tr><th>LLM used</th><td>{{ "yes" if loop_run.llm_used else "no" }}</td></tr>
+      <tr><th>LLM calls / tokens</th><td>{{ loop_run.llm_calls }} / {{ loop_run.llm_total_tokens }}</td></tr>
+      <tr><th>Pending job</th><td>{% if loop_run.pending_job_id %}<code>{{ loop_run.pending_job_id }}</code>{% else %}-{% endif %}</td></tr>
+      <tr><th>Result summary</th><td><code>{{ loop_run.result_summary }}</code></td></tr>
+    </table>
+  </div>
+</section>
+{% endblock %}
