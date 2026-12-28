@@ -10,6 +10,7 @@ llm:
   model: "deepseek-chat"
   base_url: "https://api.deepseek.com/v1"
   api_key_env: "DEEPSEEK_API_KEY"
+  region: null
   max_tokens: 4096
   timeout_seconds: 30
   max_calls_per_analysis: 8
@@ -35,7 +36,7 @@ tools:
   katana_concurrency: 2
   nuclei_path: "nuclei"
   nuclei_expected_version: null
-  nuclei_templates_dir: "nuclei-templates/safe"
+  nuclei_templates_dir: "nuclei-templates"
   nuclei_rate_limit: 5
   nuclei_concurrency: 2
   ffuf_path: "ffuf"
@@ -54,6 +55,25 @@ tools:
   naabu_top_ports: 100
   subfinder_path: "subfinder"
   subfinder_expected_version: null
+  whatweb_path: "whatweb"
+  whatweb_expected_version: null
+  amass_path: "amass"
+  amass_expected_version: null
+  feroxbuster_path: "feroxbuster"
+  feroxbuster_expected_version: null
+  feroxbuster_wordlist: "wordlists/common.txt"
+  feroxbuster_rate_limit: 10
+  feroxbuster_concurrency: 2
+  gobuster_path: "gobuster"
+  gobuster_expected_version: null
+  gobuster_wordlist: "wordlists/common.txt"
+  gobuster_concurrency: 2
+  wpscan_path: "wpscan"
+  wpscan_expected_version: null
+  wpscan_max_threads: 2
+  nikto_path: "nikto"
+  nikto_expected_version: null
+  nikto_maxtime_seconds: 300
 
 worker:
   inline: true

@@ -1,0 +1,19 @@
+id: recon-correlation
+version: "1.0.0"
+title: Recon Correlation and Coverage Review
+description: Correlate assets, services, endpoints, technologies, coverage, and gaps.
+applies_to:
+  - recon_correlate
+triggers:
+  - attack surface correlation
+  - recon coverage
+allowed_methods: []
+required_evidence:
+  - evidence references
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Read-only correlation; no tool execution.
+enabled: true

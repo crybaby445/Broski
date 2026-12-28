@@ -1,0 +1,21 @@
+id: recon-port-service
+version: "1.0.0"
+title: Port and Service Discovery Review
+description: Review recorded services, ports, products, and assets lacking service coverage.
+applies_to:
+  - recon_ports
+triggers:
+  - port scan
+  - service discovery
+allowed_methods:
+  - nmap
+  - naabu
+required_evidence:
+  - service observations
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Passive analysis; active scans remain gateway/policy controlled.
+enabled: true

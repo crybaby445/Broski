@@ -160,7 +160,6 @@ class AuthorizationRecord(Base):
     authorizer: Mapped[str] = mapped_column(String(200), nullable=False)
     approval_reference: Mapped[str] = mapped_column(String(200), nullable=False)
     authorized_targets: Mapped[list[str]] = mapped_column(JSON, nullable=False)
-    allowed_methods: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     document_filename: Mapped[str | None] = mapped_column(String(255))
     document_path: Mapped[str | None] = mapped_column(String(500))
     document_sha256: Mapped[str | None] = mapped_column(String(64))
@@ -373,6 +372,145 @@ class Service(Base):
     details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
     asset: Mapped[Asset] = relationship(back_populates="services")
+
+
+class ReconEndpoint(Base):
+    __tablename__ = "recon_endpoints"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "url", name="uq_recon_endpoints_project_url"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    asset_id: Mapped[str | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="SET NULL"), index=True
+    )
+    url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    path: Mapped[str | None] = mapped_column(String(1024))
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str | None] = mapped_column(String(512))
+    content_type: Mapped[str | None] = mapped_column(String(255))
+    technology: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    source: Mapped[str | None] = mapped_column(String(64))
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    first_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class ReconLead(Base):
+    __tablename__ = "recon_leads"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "kind", "value", name="uq_recon_leads_project_kind_value"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="subdomain")
+    value: Mapped[str] = mapped_column(String(512), nullable=False)
+    source: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="lead")
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    first_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class ReconCoverage(Base):
+    __tablename__ = "recon_coverage"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    method: Mapped[str] = mapped_column(String(32), nullable=False)
+    target: Mapped[str] = mapped_column(String(512), nullable=False)
+    port: Mapped[int | None] = mapped_column(Integer)
+    protocol: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="attempted")
+    job_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    loop_run_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    result_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    first_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class ResearchItem(Base):
+    __tablename__ = "research_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "dedupe_fingerprint",
+            name="uq_research_items_project_fingerprint",
+        ),
+        CheckConstraint(
+            "confidence IN ('low', 'medium', 'high')",
+            name="ck_research_items_confidence",
+        ),
+        CheckConstraint(
+            "validation_status IN ('candidate', 'needs_review', 'supported', 'rejected')",
+            name="ck_research_items_validation_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    asset_id: Mapped[str | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="SET NULL"), index=True
+    )
+    asset_identifier: Mapped[str | None] = mapped_column(String(255), index=True)
+    port: Mapped[int | None] = mapped_column(Integer)
+    protocol: Mapped[str | None] = mapped_column(String(16))
+    service: Mapped[str | None] = mapped_column(String(100))
+    product: Mapped[str | None] = mapped_column(String(200))
+    version: Mapped[str | None] = mapped_column(String(100))
+    research_type: Mapped[str] = mapped_column(String(32), nullable=False, default="vulnerability")
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    cve_refs: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    cwe_refs: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    severity: Mapped[str | None] = mapped_column(String(16))
+    cvss_score: Mapped[float | None] = mapped_column(Float)
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
+    known_exploitation: Mapped[str | None] = mapped_column(String(32))
+    validation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="needs_review"
+    )
+    source: Mapped[str | None] = mapped_column(String(64))
+    references: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    finding_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    dedupe_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    first_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    last_seen: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
 
 
 class Finding(Base):
@@ -622,6 +760,9 @@ class AssessmentPlan(Base):
     objective: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
     stop_reason: Mapped[str | None] = mapped_column(String(64))
+    orchestration_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="standard"
+    )
     workflow_version: Mapped[str] = mapped_column(String(16), nullable=False, default="1")
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

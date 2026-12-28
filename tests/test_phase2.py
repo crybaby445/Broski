@@ -27,7 +27,6 @@ AUTH_BASE: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-200",
     "authorized_targets": ["127.0.0.1/32"],
-    "allowed_methods": ["http_get"],
 }
 
 LAB_ROUTES: dict[str, Route] = {
@@ -162,7 +161,6 @@ def _setup_project(
         f"/api/projects/{project_id}/authorization",
         json={
             **AUTH_BASE,
-            "allowed_methods": methods or AUTH_BASE["allowed_methods"],
             "authorized_targets": targets or AUTH_BASE["authorized_targets"],
         },
     )
@@ -173,6 +171,7 @@ def _setup_project(
             "target_type": "cidr",
             "target_value": "127.0.0.1/32",
             "protocols": ["tcp"],
+            **({"methods": methods} if methods else {}),
         }
     ]
     for rule in rules if rules is not None else default_rules:

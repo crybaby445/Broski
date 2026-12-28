@@ -50,6 +50,7 @@ def plan_snapshot(plan: AssessmentPlan) -> dict[str, Any]:
         "objective": plan.objective,
         "status": plan.status,
         "stop_reason": plan.stop_reason,
+        "orchestration_mode": plan.orchestration_mode,
         "workflow_version": plan.workflow_version,
         "finalized_at": plan.finalized_at.isoformat() if plan.finalized_at else None,
         "archived_at": plan.archived_at.isoformat() if plan.archived_at else None,
@@ -122,6 +123,7 @@ def create_plan(
     max_replans: int = 2,
     max_task_retries: int = 1,
     require_evidence_validation: bool = True,
+    orchestration_mode: str = "standard",
     deadline_at: datetime | None = None,
     preflight: dict[str, Any] | None = None,
 ) -> AssessmentPlan:
@@ -129,6 +131,7 @@ def create_plan(
         project_id=project_id,
         objective=objective,
         status=status,
+        orchestration_mode=orchestration_mode,
         workflow_version="1",
         requested_by=requested_by,
         max_tasks=max_tasks,

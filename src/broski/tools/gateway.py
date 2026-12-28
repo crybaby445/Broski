@@ -16,6 +16,7 @@ from broski.core.errors import BroskiError, ValidationError
 from broski.db.models import ApprovalRequest, Finding, Job, utcnow
 from broski.domain import jobs as job_service
 from broski.domain import projects as project_service
+from broski.domain import recon as recon_service
 from broski.domain.audit import record_audit_event
 from broski.domain.evidence import create_evidence
 from broski.domain.inventory import upsert_asset, upsert_service
@@ -518,6 +519,19 @@ def _persist_result(
     job.status = "succeeded"
     job.error = None
     job.finished_at = utcnow()
+    session.flush()
+    recon_endpoints = recon_service.record_job_recon_result(
+        session,
+        project_id=context.project_id,
+        job=job,
+        summary=result.summary,
+        evidence_id=evidence.id,
+    )
+    if recon_endpoints:
+        job.result_summary = {
+            **job.result_summary,
+            "endpoint_ids": [endpoint.id for endpoint in recon_endpoints],
+        }
     session.flush()
     record_audit_event(
         session,

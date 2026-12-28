@@ -28,6 +28,19 @@
     });
   }
 
+  function setupNucleiTemplateSearch() {
+    var input = document.querySelector("[data-nuclei-template-search]");
+    var select = document.getElementById("nuclei_templates");
+    if (!input || !select) return;
+    input.addEventListener("input", function () {
+      var term = input.value.trim().toLowerCase();
+      Array.prototype.slice.call(select.options).forEach(function (option) {
+        var haystack = (option.dataset.search || option.textContent || "").toLowerCase();
+        option.style.display = !term || haystack.indexOf(term) !== -1 ? "" : "none";
+      });
+    });
+  }
+
   function setupLivePolling() {
     var host = document.querySelector("[data-live-project]");
     if (!host || !window.fetch) return;
@@ -71,6 +84,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     setupFilters();
+    setupNucleiTemplateSearch();
     setupLivePolling();
   });
 })();

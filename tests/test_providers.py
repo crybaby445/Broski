@@ -9,6 +9,7 @@ import pytest
 
 from broski.agents.providers import (
     AnthropicProvider,
+    BedrockProvider,
     CLIBridgeProvider,
     LLMConfigurationError,
     LLMMessage,
@@ -30,13 +31,56 @@ def test_provider_factory_defaults_and_aliases() -> None:
     assert litellm.name == "litellm"
     assert litellm.require_api_key is False
 
+    openai = build_provider(
+        Settings(llm=LLMSettings(provider="openai", model="gpt-4o-mini"))
+    )
+    assert isinstance(openai, OpenAICompatibleProvider)
+    assert openai.name == "openai"
+    assert openai.base_url == "https://api.openai.com/v1"
+    assert openai.api_key_env == "OPENAI_API_KEY"
+    assert openai.require_api_key is True
+
+    openrouter = build_provider(
+        Settings(llm=LLMSettings(provider="openrouter", model="openai/gpt-4o-mini"))
+    )
+    assert isinstance(openrouter, OpenAICompatibleProvider)
+    assert openrouter.name == "openrouter"
+    assert openrouter.base_url == "https://openrouter.ai/api/v1"
+    assert openrouter.api_key_env == "OPENROUTER_API_KEY"
+
     claude = build_provider(Settings(llm=LLMSettings(provider="claude", model="c")))
     assert isinstance(claude, AnthropicProvider)
+    assert claude.api_key_env == "ANTHROPIC_API_KEY"
 
     anthropic_alias = build_provider(
         Settings(llm=LLMSettings(provider="anthropic", model="c"))
     )
     assert isinstance(anthropic_alias, AnthropicProvider)
+
+    bedrock = build_provider(
+        Settings(
+            llm=LLMSettings(
+                provider="bedrock",
+                model="anthropic.claude-3-5-sonnet-20241022-v2:0",
+                region="us-east-1",
+            )
+        )
+    )
+    assert isinstance(bedrock, BedrockProvider)
+    assert bedrock.region == "us-east-1"
+
+    custom_openai = build_provider(
+        Settings(
+            llm=LLMSettings(
+                provider="openai",
+                model="my-model",
+                base_url="https://proxy.example/v1",
+                api_key_env="MY_KEY",
+            )
+        )
+    )
+    assert custom_openai.base_url == "https://proxy.example/v1"
+    assert custom_openai.api_key_env == "MY_KEY"
 
     codex = build_provider(Settings(llm=LLMSettings(provider="codex", model="x")))
     assert isinstance(codex, CLIBridgeProvider)
@@ -45,6 +89,23 @@ def test_provider_factory_defaults_and_aliases() -> None:
     opencode = build_provider(Settings(llm=LLMSettings(provider="opencode", model="o")))
     assert isinstance(opencode, CLIBridgeProvider)
     assert opencode.command == ["opencode", "run"]
+
+    opencode_http = build_provider(
+        Settings(
+            llm=LLMSettings(
+                provider="OpenCode",
+                model="deepseek-v4.1-flash",
+                base_url="https://opencode.ai/inference/openai/v1",
+                api_key_env="DEEPSEEK_API_KEY",
+            )
+        )
+    )
+    assert isinstance(opencode_http, OpenAICompatibleProvider)
+    assert opencode_http.name == "opencode"
+    assert opencode_http.base_url == "https://opencode.ai/inference/openai/v1"
+    assert opencode_http.api_key_env == "DEEPSEEK_API_KEY"
+    assert opencode_http.extra_headers["User-Agent"] == "broski-ai/0.1.0"
+    assert opencode_http.extra_headers["x-opencode-session"].startswith("broski-")
 
     with pytest.raises(LLMConfigurationError):
         build_provider(Settings(llm=LLMSettings(provider="unsupported", model="x")))
@@ -110,6 +171,24 @@ def test_openai_compatible_provider_missing_key_fails_fast(
         api_key_env="MISSING_PROVIDER_KEY",
         require_api_key=True,
     )
+    with pytest.raises(LLMConfigurationError):
+        provider.chat([LLMMessage(role="user", content="ping")])
+
+
+def test_bedrock_provider_handles_missing_dependency(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    provider = BedrockProvider(model="test-model")
+    original_import = importlib.import_module
+
+    def fake_import(name: str, package: str | None = None) -> Any:
+        if name in ("boto3", "botocore.config"):
+            raise ImportError(name)
+        return original_import(name, package)
+
+    monkeypatch.setattr("broski.agents.providers.bedrock.importlib.import_module", fake_import)
     with pytest.raises(LLMConfigurationError):
         provider.chat([LLMMessage(role="user", content="ping")])
 

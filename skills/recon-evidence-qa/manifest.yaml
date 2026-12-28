@@ -1,0 +1,18 @@
+id: recon-evidence-qa
+version: "1.0.0"
+title: Recon Evidence Quality Review
+description: Check recon endpoints/coverage for missing evidence references or metadata.
+applies_to:
+  - recon_validate
+triggers:
+  - recon QA
+  - evidence completeness
+allowed_methods: []
+required_evidence: []
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Passive quality review; never executes tools or changes scope.
+enabled: true

@@ -22,7 +22,6 @@ AUTH_PAYLOAD: dict[str, Any] = {
         "app.example.com",
         "*.example.com",
     ],
-    "allowed_methods": ["http_get", "vuln_scan"],
 }
 
 
@@ -72,7 +71,7 @@ def _configure_scope(
 ) -> None:
     auth = client.put(
         f"/api/projects/{project_id}/authorization",
-        json={**AUTH_PAYLOAD, "allowed_methods": methods or AUTH_PAYLOAD["allowed_methods"]},
+        json=AUTH_PAYLOAD,
     )
     assert auth.status_code == 200
     default_rules = [
@@ -81,6 +80,7 @@ def _configure_scope(
             "target_type": "cidr",
             "target_value": "127.0.0.1/32",
             "protocols": ["tcp"],
+            **({"methods": methods} if methods else {}),
         }
     ]
     for rule in rules if rules is not None else default_rules:

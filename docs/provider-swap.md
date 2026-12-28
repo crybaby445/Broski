@@ -18,11 +18,20 @@ export DEEPSEEK_API_KEY="sk-..."
 
 | `llm.provider` | Implementation | Other config | Notes |
 |---|---|---|---|
-| `deepseek` | OpenAI-compatible HTTP | `model`, `base_url`, `api_key_env` (`DEEPSEEK_API_KEY`) | Default; requires API key |
+| `deepseek` | OpenAI-compatible HTTP | `model`, `base_url` (default `https://api.deepseek.com/v1`), `api_key_env` (`DEEPSEEK_API_KEY`) | Default; requires API key |
+| `openai` | OpenAI-compatible HTTP | `model`, `base_url` (default `https://api.openai.com/v1`), `api_key_env` (`OPENAI_API_KEY`) | Requires API key |
+| `openrouter` | OpenAI-compatible HTTP | `model`, `base_url` (default `https://openrouter.ai/api/v1`), `api_key_env` (`OPENROUTER_API_KEY`) | Requires API key |
 | `litellm` | OpenAI-compatible HTTP | `model`, `base_url` (default `http://localhost:4000/v1`), `api_key_env` (`LITELLM_API_KEY`) | Key optional for local gateways |
 | `claude` / `anthropic` | Anthropic SDK (optional extra) | `model`, `api_key_env` (`ANTHROPIC_API_KEY`) | Install with `uv sync --extra anthropic` |
+| `bedrock` | AWS Bedrock Converse API (optional boto3) | `model` (Bedrock model ID), `region`/`AWS_REGION`, AWS credentials/profile/IAM | Install with `uv sync --extra bedrock` |
 | `codex` | CLI bridge | `command` (default `["codex", "exec"]`), `model` label | Prompt sent via stdin |
-| `opencode` | CLI bridge | `command` (default `["opencode", "run"]`), `model` label | Prompt sent via stdin |
+| `opencode` | CLI bridge or OpenAI-compatible HTTP | `command` (default `["opencode", "run"]`) for CLI; custom `base_url` (e.g. `https://opencode.ai/inference/go/v1`) uses HTTP with `api_key_env` and automatic `x-opencode-session`/User-Agent headers | Prompt sent via stdin for CLI; OpenAI chat completions for HTTP |
+
+Copy `.env.example` to `.env` for ready-to-edit templates covering these providers.
+`BROSKI_LLM__API_KEY_ENV` names the key variable; the key itself stays in the
+environment/`.env`. When switching away from DeepSeek, leave `base_url`/`api_key_env`
+at defaults or set provider-specific values; the factory uses provider defaults for
+unset/default DeepSeek values.
 
 Example `config/local.yaml` for LiteLLM:
 

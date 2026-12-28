@@ -137,7 +137,6 @@ def _setup_loop_project(client: TestClient, host: str, port: int) -> str:
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-900",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": ["http_get", "vuln_scan"],
         },
     )
     assert auth.status_code == 200
@@ -149,6 +148,7 @@ def _setup_loop_project(client: TestClient, host: str, port: int) -> str:
             "target_value": host,
             "ports": [port],
             "protocols": ["tcp"],
+            "methods": ["http_get", "vuln_scan"],
             "confirm": True,
         },
     )
@@ -163,6 +163,15 @@ def test_plan_task_catalog_and_validation() -> None:
         "analysis_vuln",
         "analysis_evidence",
         "analysis_risk",
+        "recon_intake",
+        "recon_dns",
+        "recon_web",
+        "recon_ports",
+        "recon_content",
+        "recon_correlate",
+        "recon_plan",
+        "recon_validate",
+        "recon_suite",
         "recon_loop",
         "report_generate",
     } == set(catalog)

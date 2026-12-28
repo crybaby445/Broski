@@ -17,6 +17,7 @@ from broski.agents.loop import resume_recon_loop, run_recon_loop
 from broski.agents.prompts import PLAN_PLANNER_SYSTEM_PROMPT
 from broski.agents.providers.base import LLMMessage, LLMProvider
 from broski.agents.providers.budget import BudgetedProvider
+from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.registry import AGENT_REGISTRY
 from broski.agents.results import TaskResult
 from broski.agents.skills import Skill, build_system_prompt, get_skill
@@ -38,6 +39,7 @@ from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
 from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
+from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
 from broski.domain.audit import record_audit_event
 
@@ -48,6 +50,20 @@ ANALYSIS_TASK_TYPES = (
     "analysis_vuln",
     "analysis_evidence",
     "analysis_risk",
+)
+RECON_AGENT_TASK_TYPES = (
+    "recon_intake",
+    "recon_dns",
+    "recon_web",
+    "recon_ports",
+    "recon_content",
+    "recon_correlate",
+    "recon_plan",
+    "recon_validate",
+)
+RECON_SUITE_TASK_TYPES = ("recon_suite",)
+PASSIVE_AGENT_TASK_TYPES = (
+    ANALYSIS_TASK_TYPES + RECON_AGENT_TASK_TYPES + RECON_SUITE_TASK_TYPES
 )
 TASK_SPECS: dict[str, dict[str, Any]] = {
     spec.task_type: spec.to_task_spec()
@@ -69,7 +85,7 @@ def validate_plan_task(task_type: str, parameters: Any) -> dict[str, Any]:
         raise ValidationError(
             "Plan task parameters must be an object", code="invalid_plan_task"
         )
-    if task_type in ANALYSIS_TASK_TYPES:
+    if task_type in PASSIVE_AGENT_TASK_TYPES:
         if parameters:
             raise ValidationError(
                 f"Task '{task_type}' does not accept parameters",
@@ -109,10 +125,29 @@ def validate_plan_task(task_type: str, parameters: Any) -> dict[str, Any]:
     return {"report_type": report_type}
 
 
-def _default_tasks(allow_recon_loop: bool, max_tasks: int) -> list[dict[str, Any]]:
+def _default_tasks(
+    allow_recon_loop: bool,
+    max_tasks: int,
+    *,
+    autonomous: bool = False,
+) -> list[dict[str, Any]]:
     tasks: list[dict[str, Any]] = []
     if allow_recon_loop:
         tasks.append({"task_type": "recon_loop", "parameters": {"max_iterations": 3}})
+    if autonomous:
+        tasks.append({"task_type": "recon_suite", "parameters": {}})
+        tasks.extend(
+            [
+                {"task_type": "analysis_vuln", "parameters": {}},
+                {"task_type": "analysis_evidence", "parameters": {}},
+                {"task_type": "analysis_risk", "parameters": {}},
+                {
+                    "task_type": "report_generate",
+                    "parameters": {"report_type": "technical"},
+                },
+            ]
+        )
+        return tasks[:max_tasks]
     tasks.extend(
         [
             {"task_type": "analysis_recon", "parameters": {}},
@@ -241,9 +276,6 @@ def _build_plan_preflight(
         "authorization_present": authorization_present,
         "authorized_targets": (
             list(authorization.authorized_targets) if authorization is not None else []
-        ),
-        "allowed_methods": (
-            list(authorization.allowed_methods) if authorization is not None else []
         ),
         "scope_rule_count": len(scope_rules),
         "allow_scope_rule_count": len(allow_rules),
@@ -603,8 +635,12 @@ def _request_replan_tasks(
         ]
         payload = {
             "mode": "replan",
+            "orchestration_mode": plan.orchestration_mode,
             "objective": plan.objective,
             "project_snapshot": _project_snapshot(
+                session, project_service.get_project(session, plan.project_id)
+            ),
+            "recon": recon_service.recon_planning_context(
                 session, project_service.get_project(session, plan.project_id)
             ),
             "preflight": plan.preflight,
@@ -772,6 +808,7 @@ def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str,
         ),
         "reports": len(reports_service.list_reports(session, project_id=project.id)),
         "has_authorization": project.authorization is not None,
+        "recon": recon_service.recon_planning_context(session, project),
     }
 
 
@@ -971,6 +1008,7 @@ def _finalize_cycle(
         "objective": plan.objective,
         "status": plan.status,
         "stop_reason": plan.stop_reason,
+        "orchestration_mode": plan.orchestration_mode,
         "workflow_version": plan.workflow_version,
         "finalized_at": plan.finalized_at.isoformat() if plan.finalized_at else None,
         "planner_mode": planner_mode,
@@ -1107,7 +1145,22 @@ def _run_plan_task_in_thread(
                 "retryable": False,
             }
         project = project_service.get_project(task_session, project_id)
-        if task_type in ANALYSIS_TASK_TYPES:
+        if task_type == "recon_suite":
+            suite = run_recon_analysis_suite(
+                task_session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+                provider=provider,
+            )
+            ok = suite.status in ("succeeded", "partial")
+            return {
+                "status": "completed" if ok else "failed",
+                "output_summary": {"recon_suite": suite.model_dump()},
+                "error": None if ok else "Recon suite failed",
+                "retryable": False,
+            }
+        if task_type in PASSIVE_AGENT_TASK_TYPES:
             outcome = _run_analysis_task(
                 task_type,
                 AgentContext(
@@ -1362,14 +1415,25 @@ def _execute_plan_cycle(
                 llm_errors.append("planner: No LLM provider configured")
             else:
                 llm_errors.append("planner: LLM call/token budget exhausted")
-            planned_tasks = _default_tasks(plan.allow_recon_loop, plan.max_tasks)
+            planned_tasks = _default_tasks(
+                plan.allow_recon_loop,
+                plan.max_tasks,
+                autonomous=plan.orchestration_mode == "autonomous",
+            )
         else:
             payload = {
+                "orchestration_mode": plan.orchestration_mode,
                 "project_snapshot": _project_snapshot(session, project),
+                "recon": recon_service.recon_planning_context(session, project),
                 "objective": plan.objective,
                 "max_tasks": plan.max_tasks,
                 "allow_recon_loop": plan.allow_recon_loop,
                 "allowed_task_types": list_plan_task_types(),
+                "instructions": (
+                    "Use authoritative tools only through allowlisted tasks; passive recon "
+                    "agents before active recon_loop; use recon gaps/coverage to prioritize "
+                    "and replan within limits. Never expand scope or self-approve."
+                ),
             }
             try:
                 response = budgeted.chat(
@@ -1384,7 +1448,11 @@ def _execute_plan_cycle(
                 )
             except Exception as exc:
                 llm_errors.append(f"planner: {type(exc).__name__}: {exc}")
-                planned_tasks = _default_tasks(plan.allow_recon_loop, plan.max_tasks)
+                planned_tasks = _default_tasks(
+                    plan.allow_recon_loop,
+                    plan.max_tasks,
+                    autonomous=plan.orchestration_mode == "autonomous",
+                )
             else:
                 try:
                     parsed = extract_json(response.text)
@@ -1397,7 +1465,9 @@ def _execute_plan_cycle(
                 except ValidationError as exc:
                     llm_errors.append(f"planner response rejected: {exc.message}")
                     planned_tasks = _default_tasks(
-                        plan.allow_recon_loop, plan.max_tasks
+                        plan.allow_recon_loop,
+                        plan.max_tasks,
+                        autonomous=plan.orchestration_mode == "autonomous",
                     )
                 else:
                     planner_mode = "llm"
@@ -2037,6 +2107,7 @@ def create_assessment_plan(
     allow_recon_loop: bool = False,
     background: bool = False,
     scheduled_for: datetime | None = None,
+    orchestration_mode: str = "standard",
     provider: LLMProvider | None = None,
 ) -> AssessmentPlan:
     if (
@@ -2046,6 +2117,11 @@ def create_assessment_plan(
     ):
         raise ValidationError(
             f"max_tasks must be between 1 and {MAX_PLAN_TASKS}",
+            code="invalid_plan_config",
+        )
+    if orchestration_mode not in ("standard", "autonomous"):
+        raise ValidationError(
+            "orchestration_mode must be 'standard' or 'autonomous'",
             code="invalid_plan_config",
         )
     scheduled_utc: datetime | None = None
@@ -2095,6 +2171,7 @@ def create_assessment_plan(
         max_replans=settings.plans.max_replans,
         max_task_retries=settings.plans.max_task_retries,
         require_evidence_validation=settings.plans.require_evidence_validation,
+        orchestration_mode=orchestration_mode,
         deadline_at=deadline_at,
         preflight=preflight,
     )
@@ -2104,6 +2181,7 @@ def create_assessment_plan(
         node="preflight",
         state={
             "preflight": preflight,
+            "orchestration_mode": plan.orchestration_mode,
             "workflow_version": plan.workflow_version,
             "limits": {
                 "max_tasks": plan.max_tasks,

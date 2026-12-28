@@ -61,7 +61,6 @@ def _setup_project(
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-1200",
             "authorized_targets": authorized_targets or ["127.0.0.1/32"],
-            "allowed_methods": methods,
         },
     )
     assert auth.status_code == 200
@@ -73,6 +72,7 @@ def _setup_project(
             "target_value": target_value,
             "ports": [PORT] if ports is None else ports,
             "protocols": protocols or ["tcp"],
+            "methods": methods,
             "confirm": True,
         },
     )

@@ -1,0 +1,24 @@
+id: recon-content-discovery
+version: "1.0.0"
+title: Content and Endpoint Discovery Review
+description: Review recorded web endpoints, paths, sources, and discovery gaps.
+applies_to:
+  - recon_content
+triggers:
+  - endpoint discovery
+  - content discovery
+allowed_methods:
+  - dir_enum
+  - ffuf
+  - katana
+  - feroxbuster
+  - gobuster
+required_evidence:
+  - endpoint evidence references
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Passive analysis of recorded discovery results; no new requests.
+enabled: true

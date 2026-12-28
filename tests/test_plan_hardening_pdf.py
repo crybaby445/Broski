@@ -62,7 +62,6 @@ def _setup_loop_project(client: TestClient, host: str, port: int) -> str:
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-1100",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": ["http_get", "vuln_scan"],
         },
     )
     assert auth.status_code == 200
@@ -74,6 +73,7 @@ def _setup_loop_project(client: TestClient, host: str, port: int) -> str:
             "target_value": host,
             "ports": [port],
             "protocols": ["tcp"],
+            "methods": ["http_get", "vuln_scan"],
             "confirm": True,
         },
     )

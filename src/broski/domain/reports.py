@@ -23,6 +23,7 @@ from broski.domain import findings as findings_service
 from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
 from broski.domain import projects as project_service
+from broski.domain import recon as recon_service
 from broski.domain.audit import record_audit_event
 
 REPORT_TYPES = ("technical", "executive", "attack_surface", "risk", "remediation")
@@ -161,9 +162,6 @@ def _authorization_lines(project: Any) -> list[str]:
         lines.append(
             f"- **Authorized targets:** {', '.join(authorization.authorized_targets or [])}"
         )
-        lines.append(
-            f"- **Allowed methods:** {', '.join(authorization.allowed_methods or [])}"
-        )
         if authorization.document_filename:
             lines.append(
                 f"- **Authorization document:** {authorization.document_filename} "
@@ -283,6 +281,64 @@ def _evidence_lines(evidences: list[Evidence]) -> list[str]:
     return lines
 
 
+def _recon_lines(recon_data: dict[str, Any]) -> list[str]:
+    lines = ["## Reconnaissance summary", ""]
+    endpoints = recon_data.get("endpoints", [])
+    coverage = recon_data.get("coverage", [])
+    leads = recon_data.get("leads", [])
+    gaps = recon_data.get("gaps", [])
+    lines.append(f"- **Endpoints recorded:** {len(endpoints)}")
+    lines.append(f"- **Discovery leads:** {len(leads)}")
+    lines.append(f"- **Coverage rows:** {len(coverage)}")
+    lines.append("")
+    if coverage:
+        rows = [
+            [
+                item.get("method", ""),
+                item.get("target", ""),
+                item.get("port") if item.get("port") is not None else "-",
+                item.get("status", ""),
+                item.get("result_count", 0),
+            ]
+            for item in coverage[:50]
+        ]
+        lines.extend(_markdown_table(["Method", "Target", "Port", "Status", "Results"], rows))
+        lines.append("")
+    if endpoints:
+        rows = [
+            [
+                item.get("url", ""),
+                item.get("status_code") if item.get("status_code") is not None else "-",
+                item.get("title") or "",
+                ", ".join(item.get("technology", []) or []),
+            ]
+            for item in endpoints[:50]
+        ]
+        lines.extend(_markdown_table(["Endpoint", "Status", "Title", "Technology"], rows))
+        lines.append("")
+    if leads:
+        rows = [
+            [
+                lead.get("kind", ""),
+                lead.get("value", ""),
+                lead.get("source") or "",
+                lead.get("status", ""),
+            ]
+            for lead in leads[:50]
+        ]
+        lines.extend(_markdown_table(["Lead kind", "Value", "Source", "Status"], rows))
+        lines.append("")
+    if gaps:
+        lines.append("### Recon gaps")
+        lines.append("")
+        for gap in gaps:
+            lines.append(f"- **{gap.get('code', 'gap')}:** {gap.get('message', '')}")
+        lines.append("")
+    else:
+        lines.extend(["No recon coverage gaps identified.", ""])
+    return lines
+
+
 def _build_technical(
     *,
     header: list[str],
@@ -292,8 +348,11 @@ def _build_technical(
     findings: list[Finding],
     evidences: list[Evidence],
     flagged: list[Finding],
+    recon_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
+    if recon_data is not None:
+        lines.extend(_recon_lines(recon_data))
     lines.extend(["## Findings", ""])
     if not findings:
         lines.extend(["No findings recorded.", ""])
@@ -408,8 +467,11 @@ def _build_attack_surface(
     services: list[Any],
     findings: list[Finding],
     evidence_count: int,
+    recon_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
+    if recon_data is not None:
+        lines.extend(_recon_lines(recon_data))
     lines.extend(["## Findings by asset", ""])
     if findings:
         grouped: Counter[str] = Counter(
@@ -664,6 +726,41 @@ def generate_report(
     findings = findings_service.list_findings(session, project_id=project.id)
     evidences = evidence_service.list_evidence(session, project_id=project.id)
     jobs = job_service.list_jobs(session, project_id=project.id)
+    recon_endpoints = recon_service.list_endpoints(session, project_id=project.id)
+    recon_coverage = recon_service.list_coverage(session, project_id=project.id)
+    recon_leads = recon_service.list_leads(session, project_id=project.id)
+    recon_gaps = recon_service.derive_recon_gaps(session, project)
+    recon_data: dict[str, Any] = {
+        "endpoints": [
+            {
+                "url": endpoint.url,
+                "status_code": endpoint.status_code,
+                "title": endpoint.title,
+                "technology": endpoint.technology or [],
+            }
+            for endpoint in recon_endpoints[:100]
+        ],
+        "coverage": [
+            {
+                "method": item.method,
+                "target": item.target,
+                "port": item.port,
+                "status": item.status,
+                "result_count": item.result_count,
+            }
+            for item in recon_coverage[:100]
+        ],
+        "leads": [
+            {
+                "kind": lead.kind,
+                "value": lead.value,
+                "source": lead.source,
+                "status": lead.status,
+            }
+            for lead in recon_leads[:100]
+        ],
+        "gaps": recon_gaps,
+    }
     sorted_findings = _sort_findings(findings)
     flagged = _flagged_findings(findings)
     priority_counts: Counter[str] = Counter()
@@ -693,6 +790,7 @@ def generate_report(
             findings=findings,
             evidences=evidences,
             flagged=flagged,
+            recon_data=recon_data,
         )
     elif report_type == "executive":
         content = _build_executive(
@@ -711,6 +809,7 @@ def generate_report(
             services=services,
             findings=findings,
             evidence_count=len(evidences),
+            recon_data=recon_data,
         )
     elif report_type == "risk":
         content = _build_risk(
@@ -736,6 +835,18 @@ def generate_report(
             "findings": len(findings),
             "evidence": len(evidences),
             "jobs": len(jobs),
+            "recon_endpoints": len(recon_endpoints),
+            "recon_coverage": len(recon_coverage),
+            "recon_leads": len(recon_leads),
+        },
+        "recon": {
+            "coverage_by_method": recon_service.recon_snapshot(
+                session, project
+            )["coverage_by_method"],
+            "gap_codes": [gap.get("code") for gap in recon_gaps],
+            "coverage": recon_data["coverage"],
+            "leads": recon_data["leads"],
+            "endpoints": recon_data["endpoints"],
         },
         "priority_counts": dict(sorted(priority_counts.items())),
         "severity_counts": dict(sorted(severity_counts.items())),

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Evidence {{ evidence.filename }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}#evidence">← Back to {{ project.name }} evidence</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// evidence artifact · {{ evidence.kind }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ evidence.filename }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · {{ evidence.size_bytes }} bytes</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/evidence/{{ evidence.id }}/download">Download raw artifact</a>
+    {% if evidence.job_id %}<a class="btn btn-secondary" href="/jobs/{{ evidence.job_id }}">View job result</a>{% endif %}
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#evidence">Back to project</a>
+  </div>
+</section>
+
+{% if preview_unavailable %}
+<div class="alert error">Evidence artifact file is unavailable on disk.</div>
+{% else %}
+<section class="card" id="preview">
+  <div class="card-head">
+    <h2>Raw output preview</h2>
+    {% if preview_truncated %}<span class="badge" data-status="pending">truncated to 100 KB</span>{% endif %}
+  </div>
+  <pre class="result-json result-json-full">{{ preview }}</pre>
+</section>
+{% endif %}
+
+<section class="card" id="metadata">
+  <div class="card-head">
+    <h2>Artifact metadata</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Evidence ID</th><td><code>{{ evidence.id }}</code></td></tr>
+      <tr><th>Kind</th><td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td></tr>
+      <tr><th>Filename</th><td>{{ evidence.filename }}</td></tr>
+      <tr><th>SHA-256</th><td><code class="hash">{{ evidence.sha256 }}</code></td></tr>
+      <tr><th>Size</th><td>{{ evidence.size_bytes }} bytes</td></tr>
+      <tr><th>Validation</th><td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td></tr>
+      <tr><th>Job</th><td>{% if evidence.job_id %}<a href="/jobs/{{ evidence.job_id }}"><code>{{ evidence.job_id }}</code></a>{% else %}-{% endif %}</td></tr>
+      <tr><th>Created</th><td>{{ evidence.created_at }}</td></tr>
+      <tr><th>Details</th><td><pre class="result-json">{{ evidence.details | prettyjson }}</pre></td></tr>
+    </table>
+  </div>
+</section>
+{% endblock %}

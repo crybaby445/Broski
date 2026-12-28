@@ -20,6 +20,7 @@ from broski.core.errors import BroskiError
 from broski.core.logging import configure_logging
 from broski.db.session import create_db_engine, create_session_factory, init_db
 from broski.domain import acl
+from broski.domain import nav as nav_service
 from broski.domain import users as users_service
 from broski.domain.scope import ScopeError
 from broski.tools.worker import JobWorker
@@ -90,16 +91,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = request.url.path
         if not resolved.auth.enabled:
             actor = (request.headers.get("x-actor-id") or "").strip()[:128] or "local-operator"
-            request.state.auth = users_service.AuthContext(
+            local_context = users_service.AuthContext(
                 actor_id=actor,
                 role="admin",
                 auth_enabled=False,
                 authenticated=False,
             )
+            request.state.auth = local_context
+            if not path.startswith(("/api/", "/static/", "/healthz")):
+                with session_factory() as nav_session:
+                    request.state.sidebar_counts = nav_service.sidebar_counts(
+                        nav_session, local_context
+                    )
+            else:
+                request.state.sidebar_counts = {}
             return await call_next(request)
 
         if path in ("/healthz", "/login", "/logout") or path.startswith("/static/"):
             request.state.auth = None
+            request.state.sidebar_counts = {}
             return await call_next(request)
 
         key = request.headers.get("x-api-key") or request.cookies.get(
@@ -191,6 +201,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     return HTMLResponse(
                         "Forbidden: viewer role is read-only", status_code=403
                     )
+            if not path.startswith("/api/"):
+                request.state.sidebar_counts = nav_service.sidebar_counts(
+                    scope_session, context
+                )
+            else:
+                request.state.sidebar_counts = {}
 
         request.state.auth = context
         return await call_next(request)

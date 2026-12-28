@@ -13,6 +13,11 @@ from broski.db.session import create_db_engine, create_session_factory, init_db
 from broski.tools.worker import JobWorker
 
 
+@pytest.fixture(autouse=True)
+def _disable_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BROSKI_DISABLE_DOTENV", "1")
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(

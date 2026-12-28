@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Job {{ job.id[:8] }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}#jobs">← Back to {{ project.name }} jobs</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// tool execution · {{ job.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1><code>{{ job.method }}</code> on <code>{{ job.target }}</code>{% if job.port %}:{{ job.port }}{% endif %}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Requested by {{ job.requested_by }}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ job.status }}">{{ job.status }}</span>
+      {% if job.risk_tier is not none %}<span class="badge">Tier {{ job.risk_tier }}</span>{% endif %}
+      {% if job.requires_approval %}<span class="badge" data-status="pending_approval">approval required</span>{% endif %}
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#jobs">Project jobs</a>
+    <a class="btn btn-secondary" href="/evidence">All evidence</a>
+  </div>
+  <nav class="quicknav" aria-label="Job sections">
+    <a href="#result">Result</a>
+    <a href="#evidence">Evidence</a>
+    <a href="#metadata">Metadata</a>
+  </nav>
+</section>
+
+{% if job.error %}<div class="alert error"><strong>Error:</strong> {{ job.error }}</div>{% endif %}
+
+<section class="card" id="result">
+  <div class="card-head">
+    <h2>Tool result</h2>
+    <span class="badge" data-status="{{ job.status }}">{{ job.status }}</span>
+  </div>
+  {% if job.result_summary %}
+  {% set result_payload = job.result_summary.get("summary", job.result_summary) %}
+  <div class="result-meta">
+    <span class="muted mono">Evidence: {{ job.evidences | length }}</span>
+    {% if job.result_summary.get("asset_ids") %}<span class="muted mono">Assets: {{ job.result_summary.get("asset_ids") | length }}</span>{% endif %}
+    {% if job.result_summary.get("service_ids") %}<span class="muted mono">Services: {{ job.result_summary.get("service_ids") | length }}</span>{% endif %}
+    {% if job.result_summary.get("finding_ids") %}<span class="muted mono">Findings: {{ job.result_summary.get("finding_ids") | length }}</span>{% endif %}
+    {% if job.result_summary.get("endpoint_ids") %}<span class="muted mono">Endpoints: {{ job.result_summary.get("endpoint_ids") | length }}</span>{% endif %}
+  </div>
+  <pre class="result-json result-json-full">{{ result_payload | prettyjson }}</pre>
+  {% if job.result_summary.get("summary") is not none %}
+  <details class="result-details">
+    <summary>Full result metadata (IDs and evidence references)</summary>
+    <pre class="result-json">{{ job.result_summary | prettyjson }}</pre>
+  </details>
+  {% endif %}
+  {% else %}
+  <p class="muted">No result recorded for this job yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="evidence">
+  <div class="card-head">
+    <h2>Evidence artifacts</h2>
+    <span class="muted mono">{{ evidences | length }} artifact(s)</span>
+  </div>
+  {% if evidences %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kind</th><th>Filename</th><th>SHA-256</th><th>Size</th><th>Validation</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for evidence in evidences %}
+        <tr>
+          <td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td>
+          <td>
+            <a href="/evidence/{{ evidence.id }}">{{ evidence.filename }}</a>
+            · <a href="/evidence/{{ evidence.id }}/download">Download</a>
+            <br><span class="dim mono">{{ evidence.id }}</span>
+          </td>
+          <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
+          <td class="mono">{{ evidence.size_bytes }} B</td>
+          <td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td>
+          <td class="muted">{{ evidence.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No evidence artifacts were created by this job.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="metadata">
+  <div class="card-head">
+    <h2>Job metadata</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Job ID</th><td><code>{{ job.id }}</code></td></tr>
+      <tr><th>Project</th><td><a href="/projects/{{ project.id }}">{{ project.name }}</a></td></tr>
+      <tr><th>Method</th><td><code>{{ job.method }}</code></td></tr>
+      <tr><th>Target</th><td><code>{{ job.target }}</code>{% if job.port %}:{{ job.port }}{% endif %}{% if job.protocol %} ({{ job.protocol }}){% endif %}</td></tr>
+      <tr><th>Status</th><td><span class="badge" data-status="{{ job.status }}">{{ job.status }}</span></td></tr>
+      <tr><th>Requested by</th><td>{{ job.requested_by }}</td></tr>
+      <tr><th>Risk tier</th><td>{{ job.risk_tier if job.risk_tier is not none else "-" }}</td></tr>
+      <tr><th>Approval required</th><td>{{ "yes" if job.requires_approval else "no" }}</td></tr>
+      <tr><th>Created</th><td>{{ job.created_at }}</td></tr>
+      <tr><th>Started</th><td>{{ job.started_at or "-" }}</td></tr>
+      <tr><th>Finished</th><td>{{ job.finished_at or "-" }}</td></tr>
+      <tr><th>Parameters</th><td><pre class="result-json">{{ job.parameters | prettyjson }}</pre></td></tr>
+    </table>
+  </div>
+</section>
+{% endblock %}

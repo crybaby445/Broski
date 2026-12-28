@@ -110,7 +110,13 @@
           <td class="mono">{{ task.attempt_count }}</td>
           <td>
             {% if task.loop_run_id %}<a href="/loops/{{ task.loop_run_id }}">loop {{ task.loop_run_id[:8] }}</a><br>{% endif %}
-            {% if task.report_id %}<a href="/reports/{{ task.report_id }}">report {{ task.report_id[:8] }}</a>{% endif %}
+            {% if task.report_id %}<a href="/reports/{{ task.report_id }}">report {{ task.report_id[:8] }}</a><br>{% endif %}
+            {% if task.output_summary %}
+            <details class="result-details">
+              <summary>View result</summary>
+              <pre class="result-json">{{ task.output_summary | prettyjson }}</pre>
+            </details>
+            {% endif %}
           </td>
           <td>{{ task.error or "" }}</td>
         </tr>
@@ -155,6 +161,7 @@
   </div>
   <div class="table-wrap">
     <table>
+      <tr><th>Orchestration mode</th><td>{{ plan.orchestration_mode }}</td></tr>
       <tr><th>Workflow version</th><td>{{ plan.workflow_version }}</td></tr>
       <tr><th>Created</th><td>{{ plan.created_at }}</td></tr>
       <tr><th>Started</th><td>{{ plan.started_at or "-" }}</td></tr>

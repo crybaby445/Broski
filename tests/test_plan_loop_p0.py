@@ -128,7 +128,6 @@ def _scope_client(client: TestClient, project_id: str) -> Iterator[None]:
             "authorizer": "Jane Doe",
             "approval_reference": "P0-1",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": ["http_get", "vuln_scan"],
         },
     )
     assert auth.status_code == 200

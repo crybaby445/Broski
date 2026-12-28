@@ -37,7 +37,6 @@ class AuthorizationUpsert(BaseModel):
     authorizer: str = Field(min_length=1, max_length=200)
     approval_reference: str = Field(min_length=1, max_length=200)
     authorized_targets: list[str] = Field(min_length=1)
-    allowed_methods: list[str] = Field(min_length=1)
     confirm: bool = False
 
 
@@ -74,7 +73,6 @@ class AuthorizationResponse(ORMResponse):
     authorizer: str
     approval_reference: str
     authorized_targets: list[str]
-    allowed_methods: list[str]
     document_filename: str | None
     document_sha256: str | None
     created_at: datetime
@@ -130,6 +128,22 @@ class ToolSpecResponse(BaseModel):
     requires_approval: bool
     implemented: bool
     description: str
+
+
+class NucleiTemplateResponse(BaseModel):
+    id: str
+    name: str
+    severity: str
+    tags: list[str] = Field(default_factory=list)
+    description: str = ""
+    path: str = ""
+
+
+class NucleiTemplateCatalogResponse(BaseModel):
+    templates_dir: str
+    count: int
+    templates: list[NucleiTemplateResponse] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ToolJobRequest(BaseModel):
@@ -406,6 +420,74 @@ class LLMConfigResponse(BaseModel):
     max_total_tokens_per_analysis: int
 
 
+class ReconEndpointResponse(ORMResponse):
+    id: str
+    project_id: str
+    asset_id: str | None
+    url: str
+    path: str | None
+    status_code: int | None
+    title: str | None
+    content_type: str | None
+    technology: list[str]
+    source: str | None
+    evidence_ids: list[str]
+    details: dict[str, Any]
+    first_seen: datetime
+    last_seen: datetime
+
+
+class ReconLeadResponse(ORMResponse):
+    id: str
+    project_id: str
+    kind: str
+    value: str
+    source: str | None
+    status: str
+    evidence_ids: list[str]
+    details: dict[str, Any]
+    first_seen: datetime
+    last_seen: datetime
+
+
+class AutonomousReconRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str | None = Field(default=None, max_length=2000)
+    max_tasks: int = Field(default=8, ge=1, le=12)
+    allow_recon_loop: bool = True
+    background: bool = True
+    scheduled_for: datetime | None = None
+
+
+class ReconCoverageResponse(ORMResponse):
+    id: str
+    project_id: str
+    method: str
+    target: str
+    port: int | None
+    protocol: str | None
+    status: str
+    job_id: str | None
+    loop_run_id: str | None
+    result_count: int
+    details: dict[str, Any]
+    first_seen: datetime
+    last_seen: datetime
+
+
+class ReconSuiteResponse(BaseModel):
+    project_id: str
+    status: str
+    agents: list[str]
+    agent_run_ids: list[str]
+    llm_used: bool
+    llm_calls: int
+    llm_total_tokens: int
+    llm_errors: list[str]
+    outputs: list[dict[str, Any]]
+
+
 class IngestResponse(BaseModel):
     evidence_id: str
     report_format: str
@@ -486,6 +568,7 @@ class PlanCreateRequest(BaseModel):
     allow_recon_loop: bool = False
     background: bool = False
     scheduled_for: datetime | None = None
+    orchestration_mode: Literal["standard", "autonomous"] = "standard"
 
 
 class PlanTaskResponse(ORMResponse):
@@ -515,6 +598,7 @@ class PlanResponse(ORMResponse):
     objective: str | None
     status: str
     stop_reason: str | None
+    orchestration_mode: str
     workflow_version: str
     finalized_at: datetime | None
     archived_at: datetime | None

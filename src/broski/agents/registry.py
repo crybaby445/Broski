@@ -9,6 +9,16 @@ from typing import Any
 from broski.agents.base import BaseAgent
 from broski.agents.evidence_validator import EvidenceValidatorAgent
 from broski.agents.recon import ReconAgent
+from broski.agents.recon_specialists import (
+    ContentDiscoveryAgent,
+    DnsSubdomainAgent,
+    PortServiceAgent,
+    ReconCorrelationAgent,
+    ReconIntakeAgent,
+    ReconQAAgent,
+    ReconStrategyAgent,
+    WebSurfaceAgent,
+)
 from broski.agents.risk_analyst import RiskAnalystAgent
 from broski.agents.vuln_analyst import VulnAnalystAgent
 from broski.domain import reports as reports_service
@@ -76,6 +86,96 @@ AGENT_REGISTRY.register(
         factory=ReconAgent,
     )
 )
+for _recon_spec in (
+    (
+        "recon_intake",
+        "recon_intake",
+        "ReconIntakeAgent",
+        "Review authorization, scope roots, and initial recon gaps.",
+        ReconIntakeAgent,
+    ),
+    (
+        "recon_dns",
+        "recon_dns",
+        "DnsSubdomainAgent",
+        "Analyze domain assets, DNS coverage, and subdomain discovery leads.",
+        DnsSubdomainAgent,
+    ),
+    (
+        "recon_web",
+        "recon_web",
+        "WebSurfaceAgent",
+        "Analyze HTTP/TLS services, endpoints, technologies, and fingerprints.",
+        WebSurfaceAgent,
+    ),
+    (
+        "recon_ports",
+        "recon_ports",
+        "PortServiceAgent",
+        "Analyze services, open ports, products, and assets without service coverage.",
+        PortServiceAgent,
+    ),
+    (
+        "recon_content",
+        "recon_content",
+        "ContentDiscoveryAgent",
+        "Analyze recorded endpoints, paths, and content discovery sources.",
+        ContentDiscoveryAgent,
+    ),
+    (
+        "recon_correlate",
+        "recon_correlate",
+        "ReconCorrelationAgent",
+        "Correlate assets, services, endpoints, technologies, coverage, and gaps.",
+        ReconCorrelationAgent,
+    ),
+    (
+        "recon_plan",
+        "recon_plan",
+        "ReconStrategyAgent",
+        "Prioritize next recon actions from deterministic gaps without executing tools.",
+        ReconStrategyAgent,
+    ),
+    (
+        "recon_validate",
+        "recon_validate",
+        "ReconQAAgent",
+        "Review recon evidence references, coverage provenance, and asset metadata.",
+        ReconQAAgent,
+    ),
+):
+    _agent_id, _task_type, _label, _description, _factory = _recon_spec
+    AGENT_REGISTRY.register(
+        AgentSpec(
+            agent_id=_agent_id,
+            task_type=_task_type,
+            description=f"{_description} ({_label})",
+            parameters={
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            },
+            factory=_factory,
+        )
+    )
+
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="recon_suite",
+        task_type="recon_suite",
+        description=(
+            "Run the passive recon analysis suite (intake, DNS, web, ports, content, "
+            "correlation, strategy, QA) over stored inventory/evidence."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=None,
+    )
+)
+
 AGENT_REGISTRY.register(
     AgentSpec(
         agent_id="vulnerability_analysis",

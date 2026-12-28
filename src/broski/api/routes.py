@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, Response
@@ -16,6 +17,7 @@ from broski.agents.master import (
 )
 from broski.agents.orchestrator import AnalysisSummary, run_project_analysis
 from broski.agents.providers import LLMProvider
+from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.skills import list_skill_summaries
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.api.schemas import (
@@ -27,6 +29,7 @@ from broski.api.schemas import (
     AuditEventResponse,
     AuthorizationResponse,
     AuthorizationUpsert,
+    AutonomousReconRequest,
     EvidenceResponse,
     EvidenceValidationUpdate,
     FindingResponse,
@@ -35,6 +38,8 @@ from broski.api.schemas import (
     JobResponse,
     LLMConfigResponse,
     LoopRunResponse,
+    NucleiTemplateCatalogResponse,
+    NucleiTemplateResponse,
     PlanCheckpointResponse,
     PlanCreateRequest,
     PlanResponse,
@@ -47,7 +52,11 @@ from broski.api.schemas import (
     ProjectResponse,
     ProjectSummaryResponse,
     ProjectUpdate,
+    ReconCoverageResponse,
+    ReconEndpointResponse,
+    ReconLeadResponse,
     ReconLoopRequest,
+    ReconSuiteResponse,
     ReportApproveRequest,
     ReportCreateRequest,
     ReportPublishRequest,
@@ -91,13 +100,16 @@ from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
 from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
+from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
 from broski.domain import summary as summary_service
 from broski.domain import users as users_service
 from broski.domain.audit import list_audit_events
+from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.pdf import markdown_to_pdf
 from broski.domain.policy import TOOL_SPECS, PolicyDecision, PolicyEngine
 from broski.tools import gateway
+from broski.tools.adapters.external import resolve_repo_path
 
 router = APIRouter(prefix="/api")
 
@@ -114,6 +126,53 @@ def list_methods() -> list[ToolSpecResponse]:
         )
         for spec in TOOL_SPECS.values()
     ]
+
+
+@router.get("/nuclei/templates", response_model=NucleiTemplateCatalogResponse)
+def list_nuclei_templates(
+    tag: str | None = Query(default=None),
+    severity: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    settings: Settings = Depends(get_settings),
+) -> NucleiTemplateCatalogResponse:
+    catalog = discover_nuclei_templates(
+        resolve_repo_path(settings.tools.nuclei_templates_dir)
+    )
+    templates = catalog.templates
+    if tag is not None and tag.strip():
+        tag_filter = tag.strip().lower()
+        templates = [item for item in templates if tag_filter in item.tags]
+    if severity is not None and severity.strip():
+        severity_filter = severity.strip().lower()
+        templates = [
+            item for item in templates if item.severity == severity_filter
+        ]
+    if q is not None and q.strip():
+        needle = q.strip().lower()
+        templates = [
+            item
+            for item in templates
+            if needle in item.id.lower()
+            or needle in item.name.lower()
+            or needle in item.description.lower()
+            or any(needle in item_tag for item_tag in item.tags)
+        ]
+    return NucleiTemplateCatalogResponse(
+        templates_dir=catalog.templates_dir,
+        count=len(templates),
+        templates=[
+            NucleiTemplateResponse(
+                id=item.id,
+                name=item.name,
+                severity=item.severity,
+                tags=item.tags,
+                description=item.description,
+                path=item.path,
+            )
+            for item in templates
+        ],
+        warnings=catalog.warnings,
+    )
 
 
 @router.get("/users", response_model=list[UserResponse])
@@ -223,6 +282,7 @@ def create_plan_endpoint(
         allow_recon_loop=payload.allow_recon_loop,
         background=payload.background,
         scheduled_for=payload.scheduled_for,
+        orchestration_mode=payload.orchestration_mode,
         provider=provider,
     )
 
@@ -405,7 +465,6 @@ def upsert_authorization(
         authorizer=payload.authorizer,
         approval_reference=payload.approval_reference,
         authorized_targets=payload.authorized_targets,
-        allowed_methods=payload.allowed_methods,
         confirm=payload.confirm,
     )
 
@@ -890,6 +949,135 @@ def get_project_agent_runs(
 ) -> list[AgentRun]:
     project_service.get_project(session, project_id)
     return findings_service.list_agent_runs(session, project_id=project_id)
+
+
+@router.post(
+    "/projects/{project_id}/recon/run",
+    response_model=PlanResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def run_autonomous_recon_endpoint(
+    project_id: str,
+    payload: AutonomousReconRequest | None = None,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> AssessmentPlan:
+    request_data = payload or AutonomousReconRequest()
+    objective = request_data.objective or (
+        "Perform autonomous reconnaissance using passive recon agents and bounded active "
+        "discovery, then correlate gaps and draft a report."
+    )
+    return create_assessment_plan(
+        session,
+        settings=settings,
+        project_id=project_id,
+        actor_id=actor_id,
+        objective=objective,
+        max_tasks=request_data.max_tasks,
+        allow_recon_loop=request_data.allow_recon_loop,
+        background=request_data.background,
+        scheduled_for=request_data.scheduled_for,
+        orchestration_mode="autonomous",
+        provider=provider,
+    )
+
+
+@router.post("/projects/{project_id}/recon/analyze", response_model=ReconSuiteResponse)
+def analyze_recon_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Any:
+    return run_recon_analysis_suite(
+        session,
+        settings=settings,
+        project_id=project_id,
+        actor_id=actor_id,
+        provider=provider,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/recon/endpoints",
+    response_model=list[ReconEndpointResponse],
+)
+def list_recon_endpoints_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[ReconEndpointResponse]:
+    project_service.get_project(session, project_id)
+    return [
+        ReconEndpointResponse.model_validate(item)
+        for item in recon_service.list_endpoints(
+            session, project_id=project_id
+        )
+    ]
+
+
+@router.get(
+    "/projects/{project_id}/recon/leads",
+    response_model=list[ReconLeadResponse],
+)
+def list_recon_leads_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[ReconLeadResponse]:
+    project_service.get_project(session, project_id)
+    return [
+        ReconLeadResponse.model_validate(item)
+        for item in recon_service.list_leads(session, project_id=project_id)
+    ]
+
+
+@router.get(
+    "/projects/{project_id}/recon/coverage",
+    response_model=list[ReconCoverageResponse],
+)
+def list_recon_coverage_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[ReconCoverageResponse]:
+    project_service.get_project(session, project_id)
+    return [
+        ReconCoverageResponse.model_validate(item)
+        for item in recon_service.list_coverage(
+            session, project_id=project_id
+        )
+    ]
+
+
+@router.get("/projects/{project_id}/recon")
+def get_recon_overview(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    project = project_service.get_project(session, project_id)
+    return {
+        "snapshot": recon_service.recon_snapshot(session, project),
+        "correlation": recon_service.correlate_recon(session, project),
+        "endpoints": [
+            ReconEndpointResponse.model_validate(item).model_dump()
+            for item in recon_service.list_endpoints(
+                session, project_id=project_id
+            )
+        ],
+        "coverage": [
+            ReconCoverageResponse.model_validate(item).model_dump()
+            for item in recon_service.list_coverage(
+                session, project_id=project_id
+            )
+        ],
+        "leads": [
+            ReconLeadResponse.model_validate(item).model_dump()
+            for item in recon_service.list_leads(
+                session, project_id=project_id
+            )
+        ],
+    }
 
 
 @router.post("/projects/{project_id}/loops/recon", response_model=LoopSummary)

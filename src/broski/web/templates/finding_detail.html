@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}{{ finding.title }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}#findings">← Back to {{ project.name }} findings</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// finding detail · {{ finding.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ finding.title }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Source: {{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span>
+      {% if risk %}<span class="badge" data-priority="{{ risk.computed_priority }}">{{ risk.computed_priority }} · {{ "%.2f"|format(risk.computed_score) }}</span>{% endif %}
+      <span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/findings">All findings</a>
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#findings">Project findings</a>
+    {% if source_job_id %}<a class="btn btn-secondary" href="/jobs/{{ source_job_id }}">View source job</a>{% endif %}
+  </div>
+  <nav class="quicknav" aria-label="Finding sections">
+    <a href="#summary">Summary</a>
+    <a href="#risk">Risk</a>
+    <a href="#evidence">Evidence</a>
+    <a href="#details">Details</a>
+    <a href="#validation">Validation</a>
+  </nav>
+</section>
+
+<section class="card" id="summary">
+  <div class="card-head">
+    <h2>Description</h2>
+    <span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span>
+  </div>
+  {% if finding.description %}
+  <p>{{ finding.description }}</p>
+  {% else %}
+  <p class="muted">No description recorded.</p>
+  {% endif %}
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <tr><th>Asset</th><td><code>{{ finding.asset_identifier or "unspecified" }}</code>{% if finding.port %}:{{ finding.port }}{% endif %}{% if finding.protocol %} ({{ finding.protocol }}){% endif %}{% if finding.service %} · {{ finding.service }}{% endif %}</td></tr>
+      <tr><th>CWE</th><td>{% if finding.cwe %}<span class="badge">{{ finding.cwe }}</span>{% else %}-{% endif %}</td></tr>
+      <tr><th>CVE references</th><td>{% if finding.cve_refs %}<span class="mono">{{ finding.cve_refs | join(", ") }}</span>{% else %}-{% endif %}</td></tr>
+      <tr><th>CVSS score / vector</th><td>{% if finding.cvss_score is not none %}<strong>{{ finding.cvss_score }}</strong>{% else %}-{% endif %}{% if finding.cvss_vector %} · <code>{{ finding.cvss_vector }}</code>{% endif %}</td></tr>
+      <tr><th>Source</th><td>{{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</td></tr>
+      <tr><th>Deduplication</th><td>{{ finding.dedupe_count }} observation(s) · <code class="hash">{{ finding.dedupe_fingerprint }}</code></td></tr>
+      <tr><th>First seen</th><td>{{ finding.created_at }}</td></tr>
+      <tr><th>Last updated</th><td>{{ finding.updated_at }}</td></tr>
+      <tr><th>Finding ID</th><td><code>{{ finding.id }}</code></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="risk">
+  <div class="card-head">
+    <h2>Risk assessment</h2>
+    {% if risk %}<span class="badge" data-priority="{{ risk.computed_priority }}">{{ risk.computed_priority }}</span>{% endif %}
+  </div>
+  {% if risk %}
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.computed_score) }}</div><div class="stat-label">Computed score</div></div>
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.severity_score) }}</div><div class="stat-label">Severity</div></div>
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.exploitability_score) }}</div><div class="stat-label">Exploitability</div></div>
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.asset_criticality_score) }}</div><div class="stat-label">Asset criticality</div></div>
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.business_impact_score) }}</div><div class="stat-label">Business impact</div></div>
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.exposure_score) }}</div><div class="stat-label">Exposure</div></div>
+    <div class="stat"><div class="stat-value">{{ "%.2f"|format(risk.evidence_quality_score) }}</div><div class="stat-label">Evidence quality</div></div>
+  </div>
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <tr><th>Rationale</th><td>{{ risk.rationale }}</td></tr>
+      {% if risk.llm_rationale %}<tr><th>LLM rationale</th><td>{{ risk.llm_rationale }}</td></tr>{% endif %}
+      {% if risk.llm_provider or risk.llm_model %}<tr><th>LLM provider / model</th><td>{{ risk.llm_provider or "-" }} / {{ risk.llm_model or "-" }}</td></tr>{% endif %}
+      <tr><th>Assessed</th><td>{{ risk.created_at }} (updated {{ risk.updated_at }})</td></tr>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No risk assessment has been computed for this finding yet. Run project analysis or a plan task.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="evidence">
+  <div class="card-head">
+    <h2>Evidence</h2>
+    <span class="muted mono">{{ linked_evidence | length }} linked artifact(s)</span>
+  </div>
+  {% if linked_evidence %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kind</th><th>Filename</th><th>SHA-256</th><th>Validation</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for evidence in linked_evidence %}
+        <tr>
+          <td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td>
+          <td>
+            <a href="/evidence/{{ evidence.id }}">{{ evidence.filename }}</a>
+            · <a href="/evidence/{{ evidence.id }}/download">Download</a>
+            <br><span class="dim mono">{{ evidence.id }}</span>
+          </td>
+          <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
+          <td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td>
+          <td class="muted">{{ evidence.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif finding.evidence_ids %}
+  <p class="muted">No evidence records found for linked IDs.</p>
+  {% else %}
+  <p class="muted">No evidence linked to this finding.</p>
+  {% endif %}
+  {% if missing_evidence_ids %}
+  <p class="muted">Missing evidence IDs: <code>{{ missing_evidence_ids | join(", ") }}</code></p>
+  {% endif %}
+</section>
+
+<section class="card" id="details">
+  <div class="card-head">
+    <h2>Finding details</h2>
+    <span class="muted mono">structured payload</span>
+  </div>
+  {% if finding.details %}
+  <pre class="result-json result-json-full">{{ finding.details | prettyjson }}</pre>
+  {% else %}
+  <p class="muted">No structured details recorded.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="validation">
+  <div class="card-head">
+    <h2>Review and validate</h2>
+    <span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span>
+  </div>
+  <form method="post" action="/ui/findings/{{ finding.id }}/validation">
+    <input type="hidden" name="next" value="/findings/{{ finding.id }}">
+    <div class="form-grid">
+      <div class="field">
+        <label for="validation_status">Validation status</label>
+        <select id="validation_status" name="validation_status">
+          {% for status in ["unverified", "supported", "needs_review", "verified", "rejected"] %}
+          <option value="{{ status }}" {% if finding.validation_status == status %}selected{% endif %}>{{ status }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="note">Review note</label>
+        <input id="note" name="note" type="text" placeholder="Review note">
+      </div>
+    </div>
+    <div class="form-actions"><button type="submit">Update validation</button></div>
+  </form>
+</section>
+{% endblock %}

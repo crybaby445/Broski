@@ -8,6 +8,12 @@ triggers:
   - next recon action
   - bounded loop planning
 allowed_methods:
+  - nikto
+  - wpscan
+  - gobuster
+  - feroxbuster
+  - amass
+  - whatweb
   - http_get
   - httpx
   - subfinder

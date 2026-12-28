@@ -1,0 +1,22 @@
+id: recon-dns-subdomain
+version: "1.0.0"
+title: DNS and Subdomain Recon Review
+description: Review domain assets, resolved IPs, DNS coverage, and uncovered domains.
+applies_to:
+  - recon_dns
+triggers:
+  - dns recon
+  - subdomain coverage
+allowed_methods:
+  - dns_lookup
+  - subfinder
+  - amass
+required_evidence:
+  - DNS evidence references
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Passive analysis of existing evidence; subdomains remain leads until authorized.
+enabled: true

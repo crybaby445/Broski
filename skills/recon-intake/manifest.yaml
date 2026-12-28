@@ -1,0 +1,18 @@
+id: recon-intake
+version: "1.0.0"
+title: Recon Intake and Seed Scope Review
+description: Review authorization, scope roots, allowed methods, and initial recon gaps.
+applies_to:
+  - recon_intake
+triggers:
+  - recon intake
+  - seed normalization
+allowed_methods: []
+required_evidence: []
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Passive analysis only; never adds targets or capabilities.
+enabled: true

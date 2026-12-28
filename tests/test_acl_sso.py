@@ -226,6 +226,37 @@ def test_audit_and_approvals_are_filtered_by_project_access(
         assert client.get("/api/approvals", headers=other_headers).json() == []
 
 
+def test_global_collection_pages_filter_by_project_acl(
+    settings: Settings,
+) -> None:
+    with _auth_setup(settings) as (client, keys):
+        op1 = {"X-API-Key": keys["operator1"]}
+        op2 = {"X-API-Key": keys["operator2"]}
+        admin = {"X-API-Key": keys["admin1"]}
+        project_a = _create_project(client, op1, "Global ACL A")
+        project_b = _create_project(client, op2, "Global ACL B")
+        for project_id, headers in ((project_a, op1), (project_b, op2)):
+            plan = client.post(
+                f"/api/projects/{project_id}/plans",
+                json={"max_tasks": 1, "background": True},
+                headers=headers,
+            )
+            assert plan.status_code == 201
+
+        page_a = client.get("/plans", headers=op1)
+        assert page_a.status_code == 200
+        assert "Global ACL A" in page_a.text
+        assert "Global ACL B" not in page_a.text
+        page_b = client.get("/plans", headers=op2)
+        assert page_b.status_code == 200
+        assert "Global ACL B" in page_b.text
+        assert "Global ACL A" not in page_b.text
+        page_admin = client.get("/plans", headers=admin)
+        assert page_admin.status_code == 200
+        assert "Global ACL A" in page_admin.text
+        assert "Global ACL B" in page_admin.text
+
+
 def test_reverse_proxy_sso_header_auth(settings: Settings) -> None:
     with _auth_setup(settings, sso_header="X-Remote-User") as (client, keys):
         sso_headers = {"X-Remote-User": "operator1"}

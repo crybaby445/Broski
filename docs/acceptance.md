@@ -10,7 +10,7 @@ uv run ruff check .
 uv run mypy
 ```
 
-Results: 153 tests passed, ruff clean, mypy clean (78 source files), fresh Alembic
+Results: 171 tests passed, ruff clean, mypy clean (88 source files), fresh Alembic
 upgrade through all revisions verified.
 
 ## Intent success criteria mapping
@@ -98,6 +98,54 @@ upgrade through all revisions verified.
 - Authorization records no longer carry validity dates (`valid_from`/`valid_until`):
   API/UI/report/schema/domain/model removal, policy presence check only, migration
   `0ca769c02b2f`; tests updated for missing-authorization preflight/runtime revocation.
+- `.env` auto-loading plus provider templates: DeepSeek, OpenAI, OpenRouter, LiteLLM,
+  Anthropic/Claude, Bedrock (optional boto3 extra), Codex/OpenCode CLI bridges; provider
+  factory defaults avoid DeepSeek base URL/key env leaking to other providers.
+- Sidebar navigation + global collection pages (findings/assets/evidence/jobs/plans/
+  loops/reports/audit) with ACL filtering (`tests/test_ui_sidebar.py`,
+  `tests/test_acl_sso.py`), plus sidebar count badges, filters, pagination, inline/bulk
+  validation.
+- Reconnaissance expansion: 8 specialized passive recon agents/skills, recon suite
+  API/UI, structured endpoint/coverage ledger (`recon_endpoints`/`recon_coverage`,
+  migration `0bd19eb2a488`), gateway endpoint/coverage extraction, and expanded loop
+  candidates (`tests/test_recon_agents.py`).
+- Additional recon adapters: whatweb (passive JSON fingerprint), amass (passive
+  subdomains), feroxbuster/gobuster (active content discovery with safe wordlist),
+  wpscan/nikto (approval-gated web scanners with fixed flags); fake-binary contract tests
+  + catalog/policy tiers (`tests/test_external_recon_tools.py`), live loopback validation
+  for whatweb/feroxbuster/gobuster/nikto.
+- Autonomous-first recon orchestration: planner/replanner payloads include recon
+  snapshot/coverage/leads/gaps and orchestration mode; `recon_suite` composite task;
+  recon-aware deterministic fallback; `/recon/run` trigger + UI form; persisted recon
+  leads, loop-linked coverage, and report recon summaries (`tests/test_autonomous_recon.py`,
+  migration `d92fd6799dc5`).
+- Authorization method allowlist removed: models, migration `02cb2c6a6aed`, API schemas/
+  routes, domain snapshots, UI form/table, reports, planner preflight, and loop planning
+  no longer read `allowed_methods` from authorization records; orchestrator/loop method
+  choices are bounded by registered capabilities, scope-rule methods, project denied
+  methods, tiers/approvals, and prohibited methods, with derived scope-permitted methods
+  exposed in recon snapshots/plans (`tests/test_api.py`, `test_policy.py`,
+  `test_autonomous_recon.py`).
+- Nuclei template catalog UI/API: `GET /api/nuclei/templates` discovers recursive YAML
+  metadata (id/name/severity/tags/description/path) with `tag`/`severity`/`q` filters;
+  project job form renders searchable template ID multi-select plus tag/severity
+  checkboxes and merges selections into job parameters (conflicts with parameters JSON
+  rejected) (`tests/test_external_adapters.py`).
+- Nuclei template capability: default configured directory is now `nuclei-templates`
+  scanned recursively (no runtime `safe-` allowlist), with per-job `templates` (template
+  IDs), `tags`, and `severity` filters validated against the discovered directory;
+  unknown IDs fail closed at execution and arbitrary paths/CLI flags remain rejected.
+  Starter `safe/` pack remains as examples only (`tests/test_external_adapters.py`).
+- Finding detail UI: finding titles link to `/findings/{id}` showing description, asset/
+  CWE/CVE/CVSS metadata, deduplication info, risk scores/rationale/LLM rationale, linked
+  evidence preview/download links, source job link, structured details JSON, and
+  validation review form with note; validation redirects back to the detail page
+  (`tests/test_web.py`).
+- Tool result UI: job list tables (project and global) show expandable tool result JSON
+  and evidence links; job detail pages show full result summaries, evidence metadata,
+  parameters, and errors; loop steps link to job results with inline result previews;
+  evidence detail pages render safe raw-output previews with download links
+  (`tests/test_web.py`).
 - Multi-user auth/RBAC, external job queue, object storage, and container sandboxing are
   documented as future work in `docs/future-multi-user.md` and not implemented in v1.
 - LLM calls are optional enrichment; live provider calls require API keys. Protocol

@@ -35,8 +35,8 @@ plans, and opt-in multi-user auth/RBAC/ACL support.
 ## Status
 
 - Version `0.1.0` (Python 3.11+).
-- Verification at last update: **153 tests collected/passed**, `ruff` clean, `mypy` clean
-  (78 source files), fresh Alembic upgrade through all migrations verified on SQLite.
+- Verification at last update: **171 tests collected/passed**, `ruff` clean, `mypy` clean
+  (88 source files), fresh Alembic upgrade through all migrations verified on SQLite.
 - Default mode: single operator on `127.0.0.1:8000`, SQLite, local artifacts, inline worker
   thread.
 - Optional mode: multi-user API keys/RBAC/per-project ACLs, reverse-proxy SSO header,
@@ -88,9 +88,10 @@ Key design boundaries:
 ### Projects, authorization, and scope
 
 - Create/update/delete projects; deletion requires explicit confirmation.
-- Structured authorization record: authorizer, approval reference, authorized targets,
-  allowed methods; replacing requires confirmation. Optional authorization document
-  upload is hashed with SHA-256.
+- Structured authorization record: authorizer, approval reference, authorized targets;
+  replacing requires confirmation. Assessment methods are chosen dynamically by the
+  planner/orchestrator within registered capabilities, scope rules, and restrictions.
+  Optional authorization document upload is hashed with SHA-256.
 - Confirmed allow/exclude scope rules with target type (`cidr`, `ip`, `domain`), ports,
   protocols, methods, rate, and concurrency limits.
 - Project restrictions: denied methods, step/job budgets, runtime/rate/concurrency caps,
@@ -134,19 +135,49 @@ Key design boundaries:
   `verified`, `rejected`) and evidence validation (`unvalidated`, `supported`,
   `contradictory`, `verified`, `rejected`).
 
-### Recon loops
+### Reconnaissance capabilities
 
-- `POST /api/projects/{id}/loops/recon` (or dashboard form): bounded
-  planner/observe/act loop (`max_iterations` 1-10).
-- Candidates are derived deterministically from authorized targets, inventory, and scope
-  allow rules; actions already present in project jobs are suppressed.
-- Optional LLM planner may only select an index from the precomputed candidate list;
-  failures fall back deterministically.
-- Every action goes through the gateway; approval-gated jobs pause the loop
-  (`awaiting_approval`) and never auto-approve. Approval/deny queues, resumes, or blocks
-  the loop.
-- Supports background execution, cancellation, persisted `LoopRun`/`LoopStep` history,
-  resume, pending-job cleanup, and loop detail page `/loops/{id}`.
+- **Specialized passive recon agents** (`agents/recon_specialists.py`, registered tasks):
+  `recon_intake` (scope roots/seed matrix/gaps), `recon_dns` (domain/DNS coverage and
+  resolution relationships), `recon_web` (HTTP/TLS services, endpoints, technologies),
+  `recon_ports` (services/open ports/products and uncovered assets), `recon_content`
+  (recorded endpoints/paths/sources), `recon_correlate` (asset/service/endpoint/coverage
+  correlation), `recon_plan` (gap-driven next-action suggestions only), and
+  `recon_validate` (evidence/coverage/metadata QA). These are passive analyzers over
+  stored inventory/evidence; they never execute tools or expand scope.
+- **Recon skills:** `recon-intake`, `recon-dns-subdomain`, `recon-web-fingerprint`,
+  `recon-port-service`, `recon-content-discovery`, `recon-correlation`, `recon-strategy`,
+  and `recon-evidence-qa`, alongside existing `recon-inventory` and
+  `recon-loop-planning`.
+- **Structured recon data:** `recon_endpoints` (URL/path/status/title/content-type/
+  technology/source/evidence refs) and `recon_coverage` (method/target/port/protocol/
+  status/job/result counts) tables; gateway job results extract endpoint/coverage records
+  and project UI shows a **Reconnaissance surface** section (gaps, endpoints, coverage
+  ledger, **Run recon agents**).
+- **Recon suite API/UI:** `POST /api/projects/{id}/recon/analyze` runs the passive recon
+  agent suite; `GET /api/projects/{id}/recon`, `/recon/endpoints`, `/recon/coverage`,
+  `/recon/leads` return snapshot/coverage/lead data. UI form posts to
+  `/ui/projects/{id}/recon/analyze`.
+- **Autonomous recon orchestration:** `POST /api/projects/{id}/recon/run` (UI form
+  **Run autonomous recon**) creates an `orchestration_mode="autonomous"` plan. Planner
+  and replanner payloads include recon snapshot/gaps/coverage/leads and remaining
+  limits; LLM planning/replanning is primary, with a recon-aware deterministic fallback
+  (`recon_loop` when allowed → `recon_suite` composite task → analysis_vuln/evidence/risk
+  → draft report). Standard mode preserves the legacy fallback. `recon_suite` is a
+  registered composite task running all eight passive recon agents; leads from
+  subfinder/amass are persisted in `recon_leads`; coverage rows are linked to loop runs;
+  technical/attack-surface reports include a Reconnaissance summary (coverage, endpoints,
+  leads, gaps). Migration `d92fd6799dc5`.
+- **Recon loop:** `POST /api/projects/{id}/loops/recon` (or dashboard form) runs a bounded
+  planner/observe/act loop (`max_iterations` 1-10); candidates are derived
+  deterministically from authorized targets/inventory/scope rules, including
+  `dns_lookup`, `subfinder`, `amass`, `http_get`, `httpx`, `whatweb`, `tls_check`,
+  `nmap`, `naabu`, `dir_enum`, `ffuf`, `feroxbuster`, `gobuster`, `katana`, `wpscan`,
+  `nikto`, `vuln_scan`, `nuclei` (pending installed/configured binaries); duplicate jobs
+  are suppressed. Optional LLM planner only selects a candidate index; failures fall
+  back deterministically. Every action goes through the gateway; approval-gated jobs
+  pause the loop; supports background, cancel, resume, persisted `LoopRun`/`LoopStep`
+  history, and loop detail page `/loops/{id}`.
 
 ### Master assessment plans
 
@@ -183,9 +214,11 @@ Key design boundaries:
 
 ### Skills and external adapters
 
-- Six declarative skill packs under `skills/<id>/` (`manifest.yaml` + `SKILL.md`):
-  `assessment-orchestration`, `recon-inventory`, `vuln-triage`, `evidence-validation`,
-  `risk-analysis`, `recon-loop-planning`.
+- Declarative skill packs under `skills/<id>/` (`manifest.yaml` + `SKILL.md`):
+  `assessment-orchestration`, `recon-inventory`, `recon-intake`, `recon-dns-subdomain`,
+  `recon-web-fingerprint`, `recon-port-service`, `recon-content-discovery`,
+  `recon-correlation`, `recon-strategy`, `recon-evidence-qa`, `recon-loop-planning`,
+  `vuln-triage`, `evidence-validation`, `risk-analysis`.
 - Manifests are validated (unknown fields, ID/semver, agents, methods, schemas, files);
   config allowlist supported; disabled/invalid skills are reported by API/UI and excluded.
 - Skills shape prompts/methodology only; they never grant methods, change scope, bypass
@@ -197,6 +230,19 @@ Key design boundaries:
 
 ### Dashboard and operator experience
 
+- Persistent **left navigation sidebar** (responsive horizontal bar on small screens) with
+  a **+ New assessment** action and links grouped as Workspace (Projects, Findings, Assets
+  & services, Evidence), Operations (Jobs & approvals, Assessment plans, Recon loops,
+  Reports), and Governance (Audit log, Skills, API docs). Active page highlighting uses
+  `aria-current="page"`.
+- **Sidebar count badges** (ACL-aware): accessible project/finding/asset/evidence counts,
+  pending approvals/active jobs, active plans/loops, and draft reports via
+  `domain/nav.py` in middleware.
+- **Global collection pages** across all accessible projects (ACL-filtered): `/findings`,
+  `/assets`, `/evidence`, `/jobs`, `/plans`, `/loops`, `/reports`, `/audit`; each row links
+  back to the relevant project section/detail page. Collections include client-side
+  search/status filters, server-side pagination (`page`/`per_page`, up to 200), safe
+  inline review/approval forms, and bulk validation actions on Findings and Evidence.
 - Offensive-security dark console UI with mission stats, status badges, quick navigation,
   tables, forms, and validation.
 - Project detail sections: authorization, scope, members, assets/services, ingestion,
@@ -204,7 +250,8 @@ Key design boundaries:
 - Risk priority bar chart; client-side search/status filters for jobs, findings, and
   evidence; live polling via `GET /api/projects/{id}/summary` every 5 seconds
   (`/static/app.js`), active/idle indicator and reload on state-hash change.
-- Pages: `/` projects, `/projects/{id}`, `/plans/{id}`, `/loops/{id}`, `/reports/{id}`,
+- Pages: `/` projects, `/findings`, `/assets`, `/evidence`, `/jobs`, `/plans`, `/loops`,
+  `/reports`, `/audit`, `/projects/{id}`, `/plans/{id}`, `/loops/{id}`, `/reports/{id}`,
   `/skills`, `/login`; docs at `/docs`; health at `/healthz`.
 - No frontend build step or CDN dependency; static assets are `app.css` and `app.js`.
 - Optional demo seed: `make seed-demo` / `scripts/seed_demo.py` creates a local
@@ -217,28 +264,41 @@ Key design boundaries:
 |---|---|---|---|
 | `dns_lookup` | 1 passive | no | Built-in DNS lookup/resolution checks |
 | `subfinder` | 1 passive | no | External fixed argv; JSONL subdomain discovery leads; only authorized target asset upserted |
+| `amass` | 1 passive | no | Fixed `enum -passive -d <domain>`; text subdomain leads; domain-only target; no arbitrary flags |
 | `http_get` | 1 passive | no | Built-in HTTP GET; connects to policy-resolved IP with Host/SNI checks; redirects rechecked |
 | `httpx` | 1 passive | no | ProjectDiscovery-style flags; JSONL URL/status/title/webserver/tech parsing + scope filter |
+| `whatweb` | 1 passive | no | Fixed aggression-1 WhatWeb JSON log; technology/plugin fingerprint parsing + scope filter |
 | `tls_check` | 1 passive | no | Built-in TLS handshake/certificate summary |
 | `nmap` | 2 active | no | Fixed-argv port/service discovery within scope limits |
 | `dir_enum` | 2 active | no | Built-in allowlisted path discovery with rate limiting |
 | `ffuf` | 2 active | no | Fixed argv with configured safe wordlist (`wordlists/common.txt`), JSONL, base64 `FUZZ` decoding |
+| `feroxbuster` | 2 active | no | Fixed argv JSON mode, no recursion/state, configured safe wordlist, scope filtering |
+| `gobuster` | 2 active | no | Fixed `dir` mode, expanded URLs, configured safe wordlist, status-code allowlist, scope filtering |
 | `naabu` | 2 active | no | Fixed argv host/port discovery; explicit scoped port or configured top-ports; JSONL service observations |
 | `katana` | 2 active | no | Fixed-argv scoped crawl; JSONL endpoints filtered to target host/port |
+| `wpscan` | 3 consequential | yes | Approval-gated fixed stealthy JSON mode, no update, configured max threads; WordPress surface metadata |
+| `nikto` | 3 consequential | yes | Approval-gated fixed tuning `123b`/timeout/maxtime, non-interactive text parsing; info findings persisted unverified |
 | `vuln_scan` | 3 consequential | yes | Built-in allowlisted read-only templates only |
-| `nuclei` | 3 consequential | yes | Fixed argv, pinned safe templates (`nuclei-templates/safe`), `-no-interactsh -duc`; JSONL findings persisted |
+| `nuclei` | 3 consequential | yes | Fixed argv, full configured templates dir (`nuclei-templates` by default), optional per-job `templates`/`tags`/`severity` filters, `-no-interactsh -duc`; JSONL findings persisted |
 
 - No arbitrary command runner, shell interpolation, caller-provided wordlists/template
   paths, or targets. Prohibited methods (`exploit`, `shell`, `credential_attack`,
   `brute_force`, `persistence`, `evasion`, `pivot`, `data_exfiltration`, etc.) are blocked
   in policy and have no adapters.
-- Live validation in the development environment: **Nuclei v3.8.0** and **ffuf 2.1.0-dev**
-  validated against loopback lab targets. `katana`, `naabu`, `subfinder`, and
-  ProjectDiscovery `httpx` were not installed and are contract-tested with fake binaries
-  until installed and validated. The `httpx` binary must be ProjectDiscovery's CLI, not
-  the Python `httpx` package CLI.
-- Safe template review rules: [nuclei-templates/safe/README.md](nuclei-templates/safe/README.md).
-  Wordlist notes: [wordlists/README.md](wordlists/README.md).
+- Live validation in the development environment: **Nuclei v3.8.0**, **ffuf 2.1.0-dev**,
+  **WhatWeb 0.6.4**, **feroxbuster 2.13.1**, **gobuster 3.8.2**, and **Nikto 2.6.0** were
+  validated against loopback lab targets. `amass` is wrapped by a host script requiring
+  system libpostal data (not live-validated here); `wpscan` is contract-tested only;
+  `katana`, `naabu`, `subfinder`, and ProjectDiscovery `httpx` were not installed and are
+  contract-tested with fake binaries until installed and validated. The `httpx` binary
+  must be ProjectDiscovery's CLI, not the Python `httpx` package CLI.
+- Nuclei templates: see [nuclei-templates/README.md](nuclei-templates/README.md). The
+  adapter runs every template under `tools.nuclei_templates_dir` by default; approved
+  jobs can narrow with `parameters.templates` (template IDs), `tags`, or `severity`.
+  Catalog discovery is available at `GET /api/nuclei/templates` (`tag`, `severity`, `q`
+  filters) and in the project job form as searchable template IDs/tag/severity selectors.
+  The existing `safe/` pack is a starter set, not a runtime restriction. Wordlist notes:
+  [wordlists/README.md](wordlists/README.md).
 
 ## Quick start
 
@@ -282,15 +342,21 @@ uv run broski --create-user alice --role admin --display-name "Alice"
 `--role` choices for `--create-user`: `admin`, `operator` (default), `viewer`.
 
 Runtime data lives under `data/` (SQLite database, `artifacts/`, logs, tmp) and is
-gitignored, along with `config/local.yaml`, `.env`, and `docs/build-log/`. The app
-initializes its schema on startup; use `alembic upgrade head` for managed schema changes.
-The app does **not** load `.env` automatically; export variables or use config YAML.
-`.env.example` is a reference for provider/cost/app overrides.
+gitignored, along with `config/local.yaml`, `.env`, `.env.*` (except `.env.example`), and
+`docs/build-log/`. The app initializes its schema on startup; use `alembic upgrade head`
+for managed schema changes.
+
+Create `.env` from `.env.example` for secrets/provider settings (for example
+`DEEPSEEK_API_KEY=...`); `.env` is loaded automatically from the repo/config root and is
+gitignored. Existing shell environment variables take precedence over `.env` values, and
+`BROSKI_ENV_FILE=/path/to/file` can point to an explicit env file. `config/local.yaml` is
+an alternative for non-secret overrides.
 
 Optional extras:
 
 ```bash
 uv sync --extra anthropic    # Anthropic provider
+uv sync --extra bedrock      # AWS Bedrock provider (boto3)
 uv sync --extra postgres     # PostgreSQL driver (psycopg)
 ```
 
@@ -306,9 +372,22 @@ scope, executing jobs/plans, and producing a report. Replace `$BASE` with
 
 ### 1. Configure the LLM (optional but recommended)
 
-The default provider is DeepSeek via an OpenAI-compatible API. Export the key in the
-shell that starts Broski (the app does not auto-load `.env`; use `config/local.yaml` or
-exported env vars):
+The default provider is DeepSeek via an OpenAI-compatible API. The easiest way to keep
+secrets out of git is a local `.env` file (already gitignored; copy `.env.example`,
+which contains templates for DeepSeek, OpenAI, Anthropic/Claude, OpenCode, Codex,
+OpenRouter, LiteLLM, and AWS Bedrock):
+
+```bash
+cp .env.example .env
+# edit .env (keep ONE provider section active):
+# DEEPSEEK_API_KEY=sk-your-key-here
+# BROSKI_LLM__PROVIDER=deepseek
+# BROSKI_LLM__MODEL=deepseek-chat
+```
+
+Broski loads `.env` automatically from the repo/config root when settings are loaded; the
+key itself stays in `.env` (never in YAML). Shell variables override `.env` values, and
+`BROSKI_ENV_FILE=/path/to/env` can select another file:
 
 ```bash
 export DEEPSEEK_API_KEY="sk-your-key-here"
@@ -329,8 +408,11 @@ llm:
   api_key_env: LITELLM_API_KEY
 ```
 
-Other supported providers: `claude`/`anthropic` (`uv sync --extra anthropic`,
-`ANTHROPIC_API_KEY`), `codex`, and `opencode` (fixed-argv CLI bridges; see
+Other supported providers and `.env` templates include `openai` (`OPENAI_API_KEY`),
+`openrouter` (`OPENROUTER_API_KEY`), LiteLLM/local gateways (`LITELLM_API_KEY` optional),
+`claude`/`anthropic` (`uv sync --extra anthropic`, `ANTHROPIC_API_KEY`), `bedrock`
+(`uv sync --extra bedrock`, AWS credentials/`BROSKI_LLM__REGION` or `AWS_REGION`), and
+`codex`/`opencode` (fixed-argv CLI bridges; see
 [docs/provider-swap.md](docs/provider-swap.md)). **No LLM key is required to run the
 platform**: analysis, risk scoring, plans, and reports still work deterministically and
 record `llm_errors`/partial LLM status.
@@ -364,10 +446,11 @@ Copy the returned `id` into `PROJECT_ID`. In the UI, use the **New project** for
 
 ### 3. Add the authorization record
 
-Authorization records identify the authorizer and approved targets/methods. There are no
-validity dates; removing the record or its required content stops active work at policy
-check time. For a first record, `confirm` is optional; replacing requires
-`"confirm": true`.
+Authorization records identify the authorizer and approved targets. There are no validity
+dates or method allowlist; removing the record or its required content stops active work
+at policy check time. The model selects assessment methods within registered capabilities,
+scope-rule restrictions, project `denied_methods`, tier approvals, and prohibited-method
+policy. For a first record, `confirm` is optional; replacing requires `"confirm": true`.
 
 ```bash
 curl -s -X PUT "$BASE/api/projects/$PROJECT_ID/authorization" \
@@ -375,13 +458,12 @@ curl -s -X PUT "$BASE/api/projects/$PROJECT_ID/authorization" \
   -d '{
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-2026-001",
-    "authorized_targets": ["10.10.10.0/24", "app.example.com"],
-    "allowed_methods": ["dns_lookup", "http_get", "tls_check", "nmap", "dir_enum", "vuln_scan"]
+    "authorized_targets": ["10.10.10.0/24", "app.example.com"]
   }'
 ```
 
 In the UI, fill the **Authorization** form and optionally upload the signed approval
-document (stored with SHA-256). Allowed methods must include each method you plan to run.
+document (stored with SHA-256).
 
 ### 4. Add scope rules and project limits
 
@@ -560,7 +642,8 @@ Key defaults:
   `allow_authorization_document_upload=true`.
 - `tools`: binary paths, optional expected version pins, timeouts/output/body caps,
   redirect/dir limits, rate/concurrency settings, safe wordlist/template dirs; specific
-  keys for `katana`, `nuclei`, `ffuf`, `httpx`, `naabu`, `subfinder`, `nmap`.
+  keys for `katana`, `nuclei`, `ffuf`, `httpx`, `naabu`, `subfinder`, `whatweb`, `amass`,
+  `feroxbuster`, `gobuster`, `wpscan`, `nikto`, `nmap`.
 - `worker`: `inline=true`, `poll_interval_seconds=0.5`, `lease_seconds=60`,
   `heartbeat_interval_seconds=5`.
 - `skills`: `dir=skills`, `enabled=null` (all valid skills; set a list to allowlist IDs).
@@ -573,11 +656,14 @@ LLM providers (`docs/provider-swap.md`):
 
 | `llm.provider` | Implementation | Notes |
 |---|---|---|
-| `deepseek` | OpenAI-compatible HTTP | Default; requires `DEEPSEEK_API_KEY` |
+| `deepseek` | OpenAI-compatible HTTP | Default; `DEEPSEEK_API_KEY`; default base `https://api.deepseek.com/v1` |
+| `openai` | OpenAI-compatible HTTP | `OPENAI_API_KEY`; default base `https://api.openai.com/v1` |
+| `openrouter` | OpenAI-compatible HTTP | `OPENROUTER_API_KEY`; default base `https://openrouter.ai/api/v1` |
 | `litellm` | OpenAI-compatible HTTP | Default base `http://localhost:4000/v1`, `LITELLM_API_KEY` optional |
 | `claude` / `anthropic` | Anthropic SDK | Requires `uv sync --extra anthropic` and `ANTHROPIC_API_KEY` |
+| `bedrock` | AWS Bedrock Converse API | Requires `uv sync --extra bedrock`; model ID + AWS region/credentials (`BROSKI_LLM__REGION` or `AWS_REGION`) |
 | `codex` | CLI bridge | Fixed argv (default `["codex","exec"]`), prompt via stdin |
-| `opencode` | CLI bridge | Fixed argv (default `["opencode","run"]`), prompt via stdin |
+| `opencode` | CLI bridge or OpenAI-compatible HTTP | CLI (`["opencode","run"]`) by default; a custom `base_url` (e.g. `https://opencode.ai/inference/go/v1`) uses HTTP with automatic `x-opencode-session`/User-Agent headers |
 
 Per-analysis call/token budgets are enforced by `BudgetedProvider`; budget exhaustion or
 provider errors yield deterministic fallback and recorded `llm_errors`. Inspect effective
@@ -643,7 +729,8 @@ examples.
 ## Assessment workflow
 
 1. **Create a project** and fill in an **authorization record** (authorizer, approval
-   reference, authorized targets, allowed methods) plus confirmed **scope rules**.
+   reference, authorized targets) plus confirmed **scope rules**. Assessment methods are
+   selected dynamically within registered capabilities and policy constraints.
 2. **Run active tools** via **Jobs** (or let a recon loop/plan submit them). Approved
    methods run synchronously/worker; approval-gated methods pause for operator decision.
 3. **Ingest scanner reports** (CSV/JSON) or live findings; analysis agents enrich findings
@@ -661,7 +748,7 @@ missing authorization/scope, cancellations, and errors; each is persisted and au
 Implemented master-loop controls (P0–P2):
 
 - **Preflight (`preflight`):** snapshot at plan creation of authorization presence,
-  authorized targets, allowed methods, scope rule counts, issues, passive-only/
+  authorized targets, scope-permitted methods, scope rule counts, issues, passive-only/
   active-required flags. Passive analysis/report plans can proceed without active scope;
   any plan allowing `recon_loop` fails closed with 422 `plan_preflight_failed` and audited
   `plan.preflight_failed` unless an authorization record and an allow scope rule exist.
@@ -735,9 +822,9 @@ Implemented master-loop controls (P0–P2):
   `authorization_records`, `scope_rules`, `audit_events`, `jobs`, `approval_requests`,
   `evidence`, `assets`, `services`, `findings`, `risk_assessments`, `agent_runs`,
   `reports`, `loop_runs`, `loop_steps`, `assessment_plans`, `plan_tasks`,
-  `plan_checkpoints`.
-- 18 Alembic migrations in `alembic/versions/` (SQLite/PostgreSQL dialector branch for
-  audit triggers; latest revision `0ca769c02b2f`).
+  `plan_checkpoints`, `recon_endpoints`, `recon_coverage`, `recon_leads`.
+- 20 Alembic migrations in `alembic/versions/` (SQLite/PostgreSQL dialector branch for
+  audit triggers; latest revision `d92fd6799dc5`).
 - Evidence files are stored relative to `data/` (`artifacts/...`) with SHA-256 recorded in
   DB; report/authorization downloads and exports are served through API/UI routes.
 - Audit events are append-only at the ORM layer (`before_update`/`before_delete` raise) and
@@ -763,27 +850,31 @@ API root `/api`; interactive schema at `/docs`, health at `/healthz`. Major grou
 - **Ingestion/analysis/findings:** `POST /api/projects/{id}/ingest|analyze`,
   `GET /api/projects/{id}/findings`, `GET /api/findings/{id}`, validation endpoints,
   `GET /api/projects/{id}/risk-assessments|agent-runs`.
-- **Loops/plans:** `POST /api/projects/{id}/loops/recon`, `GET /api/projects/{id}/loops`,
-  `GET /api/loops/{id}`, `POST /api/loops/{id}/resume|cancel`, `POST/GET
-  /api/projects/{id}/plans`, `GET /api/plans/{id}`, `POST /api/plans/{id}/resume|cancel|
-  archive`, `GET /api/plans/{id}/checkpoints`.
+- **Recon/loops/plans:** `POST /api/projects/{id}/recon/analyze`, `POST
+  /api/projects/{id}/recon/run`, `GET /api/projects/{id}/recon`,
+  `/recon/endpoints`, `/recon/coverage`, `/recon/leads`, `POST
+  /api/projects/{id}/loops/recon`, `GET /api/projects/{id}/loops`, `GET /api/loops/{id}`,
+  `POST /api/loops/{id}/resume|cancel`, `POST/GET /api/projects/{id}/plans`, `GET
+  /api/plans/{id}`, `POST /api/plans/{id}/resume|cancel|archive`, `GET
+  /api/plans/{id}/checkpoints`.
 - **Reports:** `POST/GET /api/projects/{id}/reports`, `GET /api/reports/{id}`,
   `POST /api/reports/{id}/approve|publish`, `GET
   /api/reports/{id}/export?format=markdown|html|pdf`.
 - **Audit/users:** `GET /api/projects/{id}/audit`, `GET /api/audit`, `GET/POST
   /api/users`, `GET/PATCH /api/users/{id}`, `POST /api/users/{id}/rotate-key`.
-- **Web pages/routes:** projects `/`, project detail `/projects/{id}`, loop detail
-  `/loops/{id}`, plan detail `/plans/{id}`, report detail `/reports/{id}`, skills
-  `/skills`, login `/login`, logout `/logout`; `/ui/...` form handlers mirror project,
-  authorization, scope, members, ingest, jobs, approvals, validation, loops, plans, and
-  reports.
+- **Web pages/routes:** projects `/`, global collections `/findings`, `/assets`,
+  `/evidence`, `/jobs`, `/plans`, `/loops`, `/reports`, `/audit`, project detail
+  `/projects/{id}`, loop detail `/loops/{id}`, plan detail `/plans/{id}`, report detail
+  `/reports/{id}`, skills `/skills`, login `/login`, logout `/logout`; `/ui/...` form
+  handlers mirror project, authorization, scope, members, ingest, jobs, approvals,
+  validation, loops, plans, and reports.
 
 ## Testing and verification
 
 ```bash
-uv run pytest          # 153 tests collected (30 test files)
+uv run pytest          # 171 tests collected (34 test files)
 uv run ruff check .    # lint (line length 100, py311, strict rules)
-uv run mypy            # strict type check of src (78 source files)
+uv run mypy            # strict type check of src (88 source files)
 make check             # lint + typecheck + pytest
 ```
 
@@ -828,7 +919,7 @@ src/broski/
 alembic/        Database migrations
 config/         default.yaml (local.yaml is gitignored)
 skills/         Six declarative skill packs
-nuclei-templates/safe/  Reviewed safe templates
+nuclei-templates/      Configured Nuclei template directory (safe/ starter pack)
 wordlists/      Safe fixed ffuf wordlist
 scripts/        Optional demo seeder
 docs/           Deployment, provider swap, acceptance, design notes
@@ -845,8 +936,8 @@ tests/          Pytest suite (27 files)
 - [docs/future-multi-user.md](docs/future-multi-user.md) — earlier multi-user design
   notes (some items since implemented: auth/RBAC/ACLs, PostgreSQL triggers).
 - [skills/README.md](skills/README.md) — skill manifest format and adding packs.
-- [nuclei-templates/safe/README.md](nuclei-templates/safe/README.md) — template review
-  rules.
+- [nuclei-templates/README.md](nuclei-templates/README.md) — Nuclei template directory and
+  per-job filter usage.
 - [wordlists/README.md](wordlists/README.md) — safe ffuf wordlist notes.
 
 ## Known limitations

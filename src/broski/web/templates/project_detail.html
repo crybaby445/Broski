@@ -89,6 +89,7 @@
     <a href="#scope">Scope</a>
     <a href="#members">Members</a>
     <a href="#assets">Assets</a>
+    <a href="#recon">Recon</a>
     <a href="#ingest">Ingest</a>
     <a href="#jobs">Jobs</a>
     <a href="#loops">Loops</a>
@@ -112,7 +113,6 @@
       <tr><th>Authorizer</th><td>{{ project.authorization.authorizer }}</td></tr>
       <tr><th>Approval reference</th><td>{{ project.authorization.approval_reference }}</td></tr>
       <tr><th>Authorized targets</th><td>{{ project.authorization.authorized_targets | join(", ") }}</td></tr>
-      <tr><th>Allowed methods</th><td>{{ project.authorization.allowed_methods | join(", ") }}</td></tr>
       <tr>
         <th>Document</th>
         <td>
@@ -144,13 +144,7 @@
     </div>
     <label for="authorized_targets">Authorized targets (comma or newline separated)</label>
     <textarea id="authorized_targets" name="authorized_targets" required placeholder="10.10.10.0/24, *.example.com"></textarea>
-    <label>Allowed methods (select at least one)</label>
-    {% for method in methods %}
-    <label class="check">
-      <input type="checkbox" name="allowed_methods" value="{{ method.name }}" {% if loop.first %}required{% endif %}>
-      <span><code>{{ method.name }}</code> (tier {{ method.tier }}{% if method.requires_approval %}, approval required{% endif %}) — {{ method.description }}</span>
-    </label>
-    {% endfor %}
+    <p class="muted">Methods are selected by the orchestrator/model within registered capabilities and scope rules; tier/approval policy and project denied-method restrictions remain enforced.</p>
     <label class="check">
       <input type="checkbox" name="confirm" value="true" required>
       <span>I confirm this authorization record is accurate and approved.</span>
@@ -374,6 +368,110 @@
   {% endif %}
 </section>
 
+<section class="card" id="recon">
+  <div class="card-head">
+    <h2>Reconnaissance surface</h2>
+    <span class="muted mono">{{ recon_endpoints | length }} endpoint(s) · {{ recon_coverage | length }} coverage row(s)</span>
+  </div>
+  <form method="post" action="/ui/projects/{{ project.id }}/recon/analyze">
+    <p class="muted">Run the specialized passive recon agents (intake, DNS, web surface, ports/services, content endpoints, correlation, strategy, QA) over existing inventory/evidence. They do not execute tools or expand scope.</p>
+    <div class="form-actions"><button type="submit">Run recon agents</button></div>
+  </form>
+  <h3>Autonomous recon workflow</h3>
+  <p class="muted">LLM-primary autonomous plan with deterministic fallback: passive recon suite → bounded recon loop (if enabled) → evidence/risk analysis → correlated draft report. Active execution requires authorization/scope and obeys approvals/limits.</p>
+  <form method="post" action="/ui/projects/{{ project.id }}/recon/run">
+    <div class="form-grid">
+      <div class="field">
+        <label for="recon_objective">Objective (optional)</label>
+        <input id="recon_objective" name="objective" type="text" placeholder="Perform autonomous reconnaissance of the authorized application surface">
+      </div>
+      <div class="field">
+        <label for="recon_max_tasks">Max tasks (1-12)</label>
+        <input id="recon_max_tasks" name="max_tasks" type="number" min="1" max="12" value="8">
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="allow_recon_loop" value="true" checked>
+      <span>Allow bounded active recon loop (requires valid authorization + allow scope)</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="background" value="true" checked>
+      <span>Run in background via worker</span>
+    </label>
+    <div class="form-actions"><button type="submit">Run autonomous recon</button></div>
+  </form>
+  {% if recon_gaps %}
+  <h3>Coverage gaps</h3>
+  <div class="tag-list">
+    {% for gap in recon_gaps %}
+    <span class="badge" data-priority="{{ 'high' if gap.severity == 'high' else ('medium' if gap.severity == 'medium' else 'low') }}" title="{{ gap.message }}">{{ gap.code }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if recon_leads %}
+  <h3>Discovery leads</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kind</th><th>Value</th><th>Source</th><th>Status</th><th>Last seen</th></tr></thead>
+      <tbody>
+        {% for lead in recon_leads %}
+        <tr>
+          <td><span class="badge">{{ lead.kind }}</span></td>
+          <td><code>{{ lead.value }}</code></td>
+          <td><code>{{ lead.source or "" }}</code></td>
+          <td><span class="badge" data-status="{{ 'queued' if lead.status == 'lead' else 'supported' }}">{{ lead.status }}</span></td>
+          <td class="muted">{{ lead.last_seen }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if recon_endpoints %}
+  <h3>Endpoints</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>URL</th><th>Status</th><th>Title</th><th>Content type</th><th>Technology</th><th>Source</th></tr></thead>
+      <tbody>
+        {% for endpoint in recon_endpoints %}
+        <tr>
+          <td><code>{{ endpoint.url }}</code></td>
+          <td>{{ endpoint.status_code if endpoint.status_code is not none else "-" }}</td>
+          <td>{{ endpoint.title or "" }}</td>
+          <td>{{ endpoint.content_type or "" }}</td>
+          <td>{{ endpoint.technology | join(", ") }}</td>
+          <td><code>{{ endpoint.source or "" }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No structured endpoints recorded yet; run scoped web/content jobs or loops.</p>
+  {% endif %}
+  {% if recon_coverage %}
+  <h3>Coverage ledger</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Method</th><th>Target</th><th>Port</th><th>Protocol</th><th>Status</th><th>Results</th><th>Last seen</th></tr></thead>
+      <tbody>
+        {% for item in recon_coverage %}
+        <tr>
+          <td><code>{{ item.method }}</code></td>
+          <td><code>{{ item.target }}</code></td>
+          <td>{{ item.port if item.port is not none else "-" }}</td>
+          <td>{{ item.protocol or "-" }}</td>
+          <td><span class="badge" data-status="{{ 'succeeded' if item.status == 'succeeded' else 'queued' }}">{{ item.status }}</span></td>
+          <td>{{ item.result_count }}</td>
+          <td class="muted">{{ item.last_seen }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
 <section class="card" id="ingest">
   <div class="card-head">
     <h2>Report ingestion</h2>
@@ -415,6 +513,45 @@
         <input id="protocol" name="protocol" type="text" placeholder="tcp">
       </div>
     </div>
+    <details class="filter-panel" id="nuclei-template-filters" open>
+      <summary>Nuclei template filters (optional — applies when Method is nuclei)</summary>
+      <p class="muted">Leave blank to run every template under the configured Nuclei templates directory. Select template IDs, tags, or severities to narrow the scan; filters are not needed for other methods.</p>
+      {% if nuclei_template_warnings %}
+      <div class="notice"><strong>Template catalog:</strong> {{ nuclei_template_warnings | join("; ") }}</div>
+      {% endif %}
+      <div class="form-grid">
+        <div class="field">
+          <label for="nuclei_templates">Template IDs ({{ nuclei_templates | length }} available)</label>
+          <input type="search" data-nuclei-template-search placeholder="Search templates (ID, name, tag)…" aria-label="Search Nuclei templates">
+          <select id="nuclei_templates" name="nuclei_templates" multiple size="6">
+            {% for template in nuclei_templates %}
+            <option value="{{ template.id }}" data-search="{{ template.id }} {{ template.name }} {{ template.severity }} {{ template.tags | join(' ') }}" title="{{ template.description }}">{{ template.id }} — {{ template.name }} · {{ template.severity }}{% if template.tags %} · {{ template.tags | join(', ') }}{% endif %}</option>
+            {% else %}
+            <option disabled>No templates discovered in configured directory</option>
+            {% endfor %}
+          </select>
+          <span class="muted mono">Ctrl/Cmd-click to select multiple templates.</span>
+        </div>
+        <div class="field">
+          <label>Tags</label>
+          <div class="check-grid">
+            {% for tag in nuclei_tags %}
+            <label class="check"><input type="checkbox" name="nuclei_tags" value="{{ tag }}"><span>{{ tag }}</span></label>
+            {% else %}
+            <span class="muted">No tags discovered.</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="field">
+          <label>Severity</label>
+          <div class="check-grid">
+            {% for severity in nuclei_severities %}
+            <label class="check"><input type="checkbox" name="nuclei_severity" value="{{ severity }}"><span>{{ severity }}</span></label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </details>
     <label for="parameters">Parameters JSON (optional)</label>
     <textarea id="parameters" name="parameters" placeholder='{"templates": ["security_headers"]}'></textarea>
     <div class="form-actions"><button type="submit">Submit job</button></div>
@@ -455,15 +592,35 @@
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Method</th><th>Target</th><th>Status</th><th>Risk</th><th>Approval</th><th>Evidence</th><th>Error</th><th>Created</th></tr></thead>
+      <thead><tr><th>Method</th><th>Target</th><th>Status</th><th>Risk</th><th>Approval</th><th>Result</th><th>Evidence</th><th>Error</th><th>Created</th></tr></thead>
       <tbody>
         {% for job in jobs %}
         <tr data-filter-row="jobs" data-status="{{ job.status }}" data-search="{{ job.method }} {{ job.target }} {{ job.port or '' }} {{ job.protocol or '' }} {{ job.error or '' }} {{ job.status }}">
-          <td><code>{{ job.method }}</code><br><span class="dim mono">{{ job.id }}</span></td>
+          <td><code>{{ job.method }}</code><br><a class="dim mono" href="/jobs/{{ job.id }}">{{ job.id }}</a></td>
           <td><code>{{ job.target }}</code>{% if job.port %}:{{ job.port }}{% endif %}{% if job.protocol %} <span class="muted">({{ job.protocol }})</span>{% endif %}</td>
           <td><span class="badge" data-status="{{ job.status }}">{{ job.status }}</span></td>
           <td>{% if job.risk_tier is not none %}<span class="badge">T{{ job.risk_tier }}</span>{% endif %}</td>
           <td>{{ "required" if job.requires_approval else "not required" }}</td>
+          <td class="result-cell">
+            {% if job.result_summary %}
+            {% set result_payload = job.result_summary.get("summary", job.result_summary) %}
+            <details class="result-details">
+              <summary>View result</summary>
+              <pre class="result-json">{{ result_payload | prettyjson }}</pre>
+              <div class="result-links">
+                <a href="/jobs/{{ job.id }}">Open job details</a>
+                {% for evidence in job.evidences %}
+                · <a href="/evidence/{{ evidence.id }}">Preview {{ evidence.filename }}</a>
+                · <a href="/evidence/{{ evidence.id }}/download">Download</a>
+                {% endfor %}
+              </div>
+            </details>
+            {% elif job.error %}
+            <span class="muted">See error</span>
+            {% else %}
+            <span class="muted">-</span>
+            {% endif %}
+          </td>
           <td>{{ job.evidences | length }}</td>
           <td>{{ job.error or "" }}</td>
           <td class="muted">{{ job.created_at }}</td>
@@ -569,6 +726,13 @@
         <label for="plan_scheduled_for">Schedule for (optional, UTC/local)</label>
         <input id="plan_scheduled_for" name="scheduled_for" type="datetime-local">
       </div>
+      <div class="field">
+        <label for="plan_orchestration_mode">Orchestration mode</label>
+        <select id="plan_orchestration_mode" name="orchestration_mode">
+          <option value="autonomous">autonomous (LLM-primary, recon-aware fallback)</option>
+          <option value="standard">standard (legacy fallback)</option>
+        </select>
+      </div>
     </div>
     <label class="check">
       <input type="checkbox" name="allow_recon_loop" value="true">
@@ -627,7 +791,7 @@
       <tbody>
         {% for finding in findings %}
         <tr data-filter-row="findings" data-status="{{ finding.validation_status }}" data-search="{{ finding.title }} {{ finding.source }} {{ finding.source_name or '' }} {{ finding.asset_identifier or '' }} {{ finding.cwe or '' }} {{ finding.cve_refs | join(' ') }} {{ finding.severity }} {{ finding.risk_assessment.computed_priority if finding.risk_assessment else '' }} {{ finding.validation_status }}">
-          <td><strong>{{ finding.title }}</strong><br><span class="dim mono">{{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</span></td>
+          <td><a href="/findings/{{ finding.id }}"><strong>{{ finding.title }}</strong></a><br><span class="dim mono">{{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</span></td>
           <td>
             <span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span>
             {% if finding.risk_assessment %}
@@ -643,7 +807,7 @@
             {% if finding.cve_refs %}<br><span class="mono">{{ finding.cve_refs | join(", ") }}</span>{% endif %}
             {% if finding.cvss_score is not none %}<br>CVSS <strong>{{ finding.cvss_score }}</strong>{% endif %}
           </td>
-          <td>{{ finding.evidence_ids | length }}</td>
+          <td><a href="/findings/{{ finding.id }}#evidence">{{ finding.evidence_ids | length }}</a></td>
           <td>
             <form method="post" action="/ui/findings/{{ finding.id }}/validation">
               <select name="validation_status">
@@ -687,7 +851,7 @@
         {% for evidence in evidences %}
         <tr data-filter-row="evidence" data-status="{{ evidence.validation_status }}" data-search="{{ evidence.kind }} {{ evidence.filename }} {{ evidence.sha256 }} {{ evidence.validation_status }}">
           <td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td>
-          <td>{{ evidence.filename }}<br><span class="dim mono">{{ evidence.id }}</span></td>
+          <td><a href="/evidence/{{ evidence.id }}">{{ evidence.filename }}</a> · <a href="/evidence/{{ evidence.id }}/download">Download</a><br><span class="dim mono">{{ evidence.id }}</span></td>
           <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
           <td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td>
           <td>

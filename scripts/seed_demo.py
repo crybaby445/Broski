@@ -46,16 +46,6 @@ def main() -> None:
             authorizer="Demo Lab Owner",
             approval_reference="DEMO-AUTH-001",
             authorized_targets=["10.10.10.0/24"],
-            allowed_methods=[
-                "dns_lookup",
-                "http_get",
-                "httpx",
-                "nmap",
-                "dir_enum",
-                "ffuf",
-                "vuln_scan",
-                "nuclei",
-            ],
             confirm=True,
         )
         project_service.add_scope_rule(

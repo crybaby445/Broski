@@ -28,6 +28,7 @@ class OpenAICompatibleProvider(LLMProvider):
         timeout_seconds: float = 30.0,
         require_api_key: bool = False,
         http_client: httpx.Client | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self.model = model
@@ -37,6 +38,7 @@ class OpenAICompatibleProvider(LLMProvider):
         self.timeout_seconds = timeout_seconds
         self.require_api_key = require_api_key
         self._http_client = http_client
+        self.extra_headers = dict(extra_headers or {})
 
     def chat(
         self,
@@ -66,7 +68,7 @@ class OpenAICompatibleProvider(LLMProvider):
             "messages": payload_messages,
             "max_tokens": max_tokens or self.max_tokens,
         }
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", **self.extra_headers}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 

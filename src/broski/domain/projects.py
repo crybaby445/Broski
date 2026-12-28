@@ -157,24 +157,6 @@ def _normalize_authorized_targets(targets: list[str]) -> list[str]:
     return normalized
 
 
-def _normalize_allowed_methods(methods: list[str]) -> list[str]:
-    if not methods:
-        raise ValidationError(
-            "At least one allowed method is required", code="invalid_authorization"
-        )
-    normalized: list[str] = []
-    for raw in methods:
-        method = raw.strip().lower() if isinstance(raw, str) else ""
-        if method in PROHIBITED_METHODS or method not in ALLOWED_AUTHORIZED_METHODS:
-            raise ValidationError(
-                f"Method '{raw}' is not an allowed authorized method",
-                code="invalid_authorization",
-            )
-        if method not in normalized:
-            normalized.append(method)
-    return normalized
-
-
 def _normalize_ports(ports: list[int] | None) -> list[int] | None:
     if not ports:
         return None
@@ -273,7 +255,6 @@ def _authorization_snapshot(authorization: AuthorizationRecord) -> dict[str, Any
         "authorizer": authorization.authorizer,
         "approval_reference": authorization.approval_reference,
         "authorized_targets": authorization.authorized_targets,
-        "allowed_methods": authorization.allowed_methods,
         "document_filename": authorization.document_filename,
         "document_path": authorization.document_path,
         "document_sha256": authorization.document_sha256,
@@ -471,14 +452,12 @@ def set_authorization(
     authorizer: str,
     approval_reference: str,
     authorized_targets: list[str],
-    allowed_methods: list[str],
     confirm: bool = False,
 ) -> AssessmentProject:
     project = _load_project(session, project_id)
     normalized_authorizer = _clean_required(authorizer, "authorizer")
     normalized_reference = _clean_required(approval_reference, "approval_reference")
     normalized_targets = _normalize_authorized_targets(authorized_targets)
-    normalized_methods = _normalize_allowed_methods(allowed_methods)
 
     existing = project.authorization
     if existing is not None and not confirm:
@@ -491,7 +470,6 @@ def set_authorization(
             authorizer=normalized_authorizer,
             approval_reference=normalized_reference,
             authorized_targets=normalized_targets,
-            allowed_methods=normalized_methods,
         )
         project.authorization = authorization
         session.add(authorization)
@@ -501,7 +479,6 @@ def set_authorization(
         authorization.authorizer = normalized_authorizer
         authorization.approval_reference = normalized_reference
         authorization.authorized_targets = normalized_targets
-        authorization.allowed_methods = normalized_methods
         authorization.document_filename = None
         authorization.document_path = None
         authorization.document_sha256 = None

@@ -1,15 +1,12 @@
-# Safe Nuclei Template Allowlist
+# Starter Nuclei Template Pack
 
-Broski's `nuclei` adapter runs Nuclei only against this directory via a fixed `-t`
-argument. Agents/API callers cannot pass arbitrary template paths, template IDs, or tags.
+This `safe/` directory is a conservative starter set, not a runtime allowlist. The
+Nuclei adapter runs all templates under `tools.nuclei_templates_dir` (default
+`nuclei-templates`, recursively). Add your own templates or point the config at a full
+Nuclei templates checkout.
 
-Rules for adding templates:
+Per-job filters (`parameters.templates`, `parameters.tags`, `parameters.severity`) can
+narrow execution, but callers cannot pass arbitrary paths or CLI flags. Keep Tier 3
+approval, scope checks, `-no-interactsh`, rate/concurrency caps, and evidence capture
+enabled for every scan.
 
-- Must be read-only detection (no exploit payloads, auth bypass, fuzzing, default creds,
-  destructive requests, or OAST/interactsh callbacks).
-- Keep template IDs prefixed with `safe-`.
-- Review matchers and request paths carefully before adding.
-- Run Nuclei with `-no-interactsh -duc`, rate/concurrency caps, and a pinned version
-  (`tools.nuclei_expected_version`) in production.
-- Record the reviewed template set/version with evidence; raw JSONL is stored as hashed
-  evidence and detections become findings for analysis.

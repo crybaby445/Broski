@@ -40,20 +40,32 @@ from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
 from broski.domain import projects as project_service
+from broski.domain import recon as recon_service
 from broski.domain.audit import record_audit_event
+from broski.domain.policy import ALLOWED_AUTHORIZED_METHODS
 from broski.tools import gateway
 
 MAX_LOOP_ITERATIONS = 10
 DEFAULT_LOOP_ITERATIONS = 3
 _METHOD_RANK = {
-    "http_get": 0,
-    "tls_check": 1,
-    "nmap": 2,
-    "dns_lookup": 3,
-    "dir_enum": 4,
-    "katana": 5,
-    "vuln_scan": 6,
-    "nuclei": 7,
+    "dns_lookup": 0,
+    "subfinder": 1,
+    "amass": 2,
+    "http_get": 3,
+    "httpx": 4,
+    "whatweb": 5,
+    "tls_check": 6,
+    "nmap": 7,
+    "naabu": 8,
+    "dir_enum": 9,
+    "ffuf": 10,
+    "feroxbuster": 11,
+    "gobuster": 12,
+    "katana": 13,
+    "wpscan": 14,
+    "nikto": 15,
+    "vuln_scan": 16,
+    "nuclei": 17,
 }
 
 
@@ -147,7 +159,7 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
     authorization = project.authorization
     if authorization is None:
         return []
-    allowed = {method.lower() for method in (authorization.allowed_methods or [])}
+    allowed = {method.lower() for method in ALLOWED_AUTHORIZED_METHODS}
     assets = inventory_service.list_assets(session, project_id=project.id)
     services = inventory_service.list_services(session, project_id=project.id)
     jobs = job_service.list_jobs(session, project_id=project.id)
@@ -224,6 +236,14 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
                 candidate = _Candidate("http_get", identifier, port, "tcp")
                 if candidate.key() not in existing_jobs:
                     candidates.append(candidate)
+            if tcp_allowed and "httpx" in permitted_methods:
+                candidate = _Candidate("httpx", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
+            if tcp_allowed and "whatweb" in permitted_methods:
+                candidate = _Candidate("whatweb", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
             if tcp_allowed and "tls_check" in permitted_methods:
                 tls_hint = port in (443, 8443) or (
                     service_for_port is not None
@@ -244,6 +264,32 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
                 candidate = _Candidate("dir_enum", identifier, port, "tcp")
                 if candidate.key() not in existing_jobs:
                     candidates.append(candidate)
+            if (
+                tcp_allowed
+                and "ffuf" in permitted_methods
+                and (identifier, port) in successful_http
+            ):
+                candidate = _Candidate("ffuf", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
+            for _content_method in ("feroxbuster", "gobuster"):
+                if (
+                    tcp_allowed
+                    and _content_method in permitted_methods
+                    and (identifier, port) in successful_http
+                ):
+                    candidate = _Candidate(_content_method, identifier, port, "tcp")
+                    if candidate.key() not in existing_jobs:
+                        candidates.append(candidate)
+            for _scanner_method in ("wpscan", "nikto"):
+                if (
+                    tcp_allowed
+                    and _scanner_method in permitted_methods
+                    and (identifier, port) in successful_http
+                ):
+                    candidate = _Candidate(_scanner_method, identifier, port, "tcp")
+                    if candidate.key() not in existing_jobs:
+                        candidates.append(candidate)
             if (
                 tcp_allowed
                 and "katana" in permitted_methods
@@ -273,6 +319,14 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
             candidate = _Candidate("dns_lookup", identifier, None, "udp")
             if candidate.key() not in existing_jobs:
                 candidates.append(candidate)
+        if not _is_ip(identifier) and "subfinder" in permitted_methods and udp_allowed:
+            candidate = _Candidate("subfinder", identifier, None, "udp")
+            if candidate.key() not in existing_jobs:
+                candidates.append(candidate)
+        if not _is_ip(identifier) and "amass" in permitted_methods and udp_allowed:
+            candidate = _Candidate("amass", identifier, None, "udp")
+            if candidate.key() not in existing_jobs:
+                candidates.append(candidate)
 
         if (
             not service_ports
@@ -281,6 +335,15 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
             and "nmap" in permitted_methods
         ):
             candidate = _Candidate("nmap", identifier, None, "tcp")
+            if candidate.key() not in existing_jobs:
+                candidates.append(candidate)
+        if (
+            not service_ports
+            and unrestricted_ports
+            and tcp_allowed
+            and "naabu" in permitted_methods
+        ):
+            candidate = _Candidate("naabu", identifier, None, "tcp")
             if candidate.key() not in existing_jobs:
                 candidates.append(candidate)
 
@@ -349,6 +412,17 @@ def _add_step(
         error=error,
         llm_reason=llm_reason,
     )
+    if job_id:
+        recon_service.link_coverage_to_loop(
+            session,
+            project_id=loop_run.project_id,
+            method=selected.method,
+            target=selected.target,
+            port=selected.port,
+            protocol=selected.protocol,
+            loop_run_id=loop_run.id,
+            job_id=job_id,
+        )
     record_audit_event(
         session,
         actor_id=actor_id,

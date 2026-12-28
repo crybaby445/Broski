@@ -30,6 +30,7 @@ class LLMSettings(BaseModel):
     model: str = "deepseek-chat"
     base_url: str | None = "https://api.deepseek.com/v1"
     api_key_env: str = "DEEPSEEK_API_KEY"
+    region: str | None = None
     max_tokens: int = 4096
     timeout_seconds: float = Field(default=30.0, gt=0)
     max_calls_per_analysis: int = Field(default=8, ge=1, le=100)
@@ -57,7 +58,7 @@ class ToolSettings(BaseModel):
     katana_concurrency: int = Field(default=2, ge=1, le=50)
     nuclei_path: str = "nuclei"
     nuclei_expected_version: str | None = None
-    nuclei_templates_dir: str = "nuclei-templates/safe"
+    nuclei_templates_dir: str = "nuclei-templates"
     nuclei_rate_limit: int = Field(default=5, ge=1, le=100)
     nuclei_concurrency: int = Field(default=2, ge=1, le=50)
     ffuf_path: str = "ffuf"
@@ -76,6 +77,25 @@ class ToolSettings(BaseModel):
     naabu_top_ports: int = Field(default=100, ge=1, le=1000)
     subfinder_path: str = "subfinder"
     subfinder_expected_version: str | None = None
+    whatweb_path: str = "whatweb"
+    whatweb_expected_version: str | None = None
+    amass_path: str = "amass"
+    amass_expected_version: str | None = None
+    feroxbuster_path: str = "feroxbuster"
+    feroxbuster_expected_version: str | None = None
+    feroxbuster_wordlist: str = "wordlists/common.txt"
+    feroxbuster_rate_limit: int = Field(default=10, ge=1, le=200)
+    feroxbuster_concurrency: int = Field(default=2, ge=1, le=50)
+    gobuster_path: str = "gobuster"
+    gobuster_expected_version: str | None = None
+    gobuster_wordlist: str = "wordlists/common.txt"
+    gobuster_concurrency: int = Field(default=2, ge=1, le=50)
+    wpscan_path: str = "wpscan"
+    wpscan_expected_version: str | None = None
+    wpscan_max_threads: int = Field(default=2, ge=1, le=20)
+    nikto_path: str = "nikto"
+    nikto_expected_version: str | None = None
+    nikto_maxtime_seconds: int = Field(default=300, ge=30, le=3600)
 
 
 class WorkerSettings(BaseModel):
@@ -142,6 +162,48 @@ def _find_config_dir() -> Path:
     return cwd_config
 
 
+def _parse_dotenv(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, raw_value = line.split("=", 1)
+        key = key.strip()
+        if not key or not key.replace("_", "").isalnum() or key[0].isdigit():
+            continue
+        value = raw_value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def _load_dotenv(config_dir: Path) -> None:
+    if os.environ.get("BROSKI_DISABLE_DOTENV", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    ):
+        return
+    env_file = os.environ.get("BROSKI_ENV_FILE")
+    candidates: list[Path] = (
+        [Path(env_file)]
+        if env_file
+        else [config_dir / ".env", config_dir.parent / ".env"]
+    )
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        for key, value in _parse_dotenv(candidate).items():
+            os.environ.setdefault(key, value)
+        return
+
+
 def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
     merged = dict(data)
     for key, value in os.environ.items():
@@ -163,6 +225,7 @@ def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
 
 def load_settings(config_dir: Path | None = None) -> Settings:
     directory = config_dir if config_dir is not None else _find_config_dir()
+    _load_dotenv(directory)
     data: dict[str, Any] = {}
     for filename in ("default.yaml", "local.yaml"):
         path = directory / filename

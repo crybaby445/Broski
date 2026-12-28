@@ -21,8 +21,6 @@
       </a>
       <span class="topbar-sub">Offensive Security Assessment Console</span>
       <nav class="topnav" aria-label="Primary">
-        <a href="/">Projects</a>
-        <a href="/skills">Skills</a>
         <a href="/docs">API Docs</a>
         {% set auth = request.state.auth %}
         {% if auth and auth.auth_enabled %}
@@ -36,10 +34,74 @@
       </nav>
     </div>
   </header>
-  <main class="shell">
-    {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
-    {% block content %}{% endblock %}
-  </main>
+  {% set nav_path = request.url.path %}
+  {% set show_sidebar = nav_path != "/login" %}
+  <div class="{{ 'app-layout' if show_sidebar else 'login-layout' }}">
+    {% if show_sidebar %}
+    {% set counts = request.state.sidebar_counts if request.state.sidebar_counts is defined else {} %}
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-head">
+        <span class="sidebar-kicker">// workspace</span>
+        <span class="sidebar-title">Security Console</span>
+      </div>
+      <a class="sidebar-cta" href="/#create-project">+ New assessment</a>
+      <nav class="sidebar-nav" aria-label="Global navigation">
+        <div class="sidebar-group">Workspace</div>
+        <a class="sidebar-link {% if nav_path == '/' or nav_path.startswith('/projects/') %}active{% endif %}" href="/" {% if nav_path == '/' or nav_path.startswith('/projects/') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">PR</span><span>Projects</span>
+          <span class="nav-badge">{{ counts.get("projects", 0) }}</span>
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/findings') %}active{% endif %}" href="/findings" {% if nav_path.startswith('/findings') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">FN</span><span>Findings</span>
+          <span class="nav-badge">{{ counts.get("findings", 0) }}</span>
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/assets') %}active{% endif %}" href="/assets" {% if nav_path.startswith('/assets') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">AS</span><span>Assets &amp; services</span>
+          <span class="nav-badge">{{ counts.get("assets", 0) }}</span>
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/evidence') %}active{% endif %}" href="/evidence" {% if nav_path.startswith('/evidence') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">EV</span><span>Evidence</span>
+          <span class="nav-badge">{{ counts.get("evidence", 0) }}</span>
+        </a>
+        <div class="sidebar-group">Operations</div>
+        <a class="sidebar-link {% if nav_path.startswith('/jobs') %}active{% endif %}" href="/jobs" {% if nav_path.startswith('/jobs') %}aria-current="page"{% endif %} title="Pending approvals: {{ counts.get('pending_approvals', 0) }} · Active jobs: {{ counts.get('active_jobs', 0) }}">
+          <span class="nav-mark">JB</span><span>Jobs &amp; approvals</span>
+          {% if counts.get("pending_approvals", 0) %}<span class="nav-badge" data-tone="warn">{{ counts.get("pending_approvals", 0) }}</span>{% elif counts.get("active_jobs", 0) %}<span class="nav-badge">{{ counts.get("active_jobs", 0) }}</span>{% endif %}
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/plans') %}active{% endif %}" href="/plans" {% if nav_path.startswith('/plans') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">PL</span><span>Assessment plans</span>
+          {% if counts.get("active_plans", 0) %}<span class="nav-badge">{{ counts.get("active_plans", 0) }}</span>{% endif %}
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/loops') %}active{% endif %}" href="/loops" {% if nav_path.startswith('/loops') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">LP</span><span>Recon loops</span>
+          {% if counts.get("active_loops", 0) %}<span class="nav-badge">{{ counts.get("active_loops", 0) }}</span>{% endif %}
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/reports') %}active{% endif %}" href="/reports" {% if nav_path.startswith('/reports') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">RP</span><span>Reports</span>
+          {% if counts.get("draft_reports", 0) %}<span class="nav-badge">{{ counts.get("draft_reports", 0) }}</span>{% endif %}
+        </a>
+        <div class="sidebar-group">Governance</div>
+        <a class="sidebar-link {% if nav_path.startswith('/audit') %}active{% endif %}" href="/audit" {% if nav_path.startswith('/audit') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">AU</span><span>Audit log</span>
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/skills') %}active{% endif %}" href="/skills" {% if nav_path.startswith('/skills') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">SK</span><span>Skills</span>
+        </a>
+        <a class="sidebar-link" href="/docs">
+          <span class="nav-mark">API</span><span>API docs</span>
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <span>Authorized testing only</span>
+        <span class="mono">v0.1.0</span>
+      </div>
+    </aside>
+    {% endif %}
+    <main class="shell">
+      {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
   <footer class="footer">
     <span>Authorized testing only · deterministic scope enforcement · audit trail enabled</span>
     <span>BROSKI AI // LOCAL-FIRST</span>

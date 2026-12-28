@@ -11,7 +11,6 @@ AUTH_PAYLOAD: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-123",
     "authorized_targets": ["10.10.10.0/24", "*.example.com"],
-    "allowed_methods": ["http_get", "nmap"],
 }
 
 
@@ -78,7 +77,7 @@ def test_authorization_upsert_and_confirmation(client: TestClient) -> None:
     assert created.status_code == 200
     authorization = created.json()["authorization"]
     assert authorization["authorized_targets"] == ["10.10.10.0/24", "*.example.com"]
-    assert authorization["allowed_methods"] == ["http_get", "nmap"]
+    assert "allowed_methods" not in authorization
     assert "valid_from" not in authorization
     assert "valid_until" not in authorization
 
@@ -102,14 +101,6 @@ def test_authorization_upsert_and_confirmation(client: TestClient) -> None:
     )
     assert invalid_target.status_code == 422
     assert invalid_target.json()["code"] == "invalid_authorization"
-
-    prohibited_method = client.put(
-        f"/api/projects/{project_id}/authorization",
-        json={**AUTH_PAYLOAD, "allowed_methods": ["exploit"], "confirm": True},
-    )
-    assert prohibited_method.status_code == 422
-    assert prohibited_method.json()["code"] == "invalid_authorization"
-
 
 def test_scope_rules_confirm_crud_and_validation(client: TestClient) -> None:
     project_id = _create_project(client)["id"]
@@ -292,7 +283,6 @@ def test_policy_evaluate_endpoint(client: TestClient) -> None:
         f"/api/projects/{project_id}/authorization",
         json={
             **AUTH_PAYLOAD,
-            "allowed_methods": ["http_get", "vuln_scan"],
         },
     )
     client.post(

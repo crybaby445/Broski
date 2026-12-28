@@ -80,18 +80,36 @@
           <th>Target</th>
           <th>Outcome</th>
           <th>Job</th>
+          <th>Result</th>
           <th>Policy / Error</th>
           <th>LLM reason</th>
         </tr>
       </thead>
       <tbody>
         {% for step in steps %}
+        {% set step_job = jobs_by_id.get(step.job_id) if step.job_id else none %}
         <tr>
           <td>{{ step.iteration }}</td>
           <td><code>{{ step.method }}</code></td>
           <td><code>{{ step.target }}</code>{% if step.port %}:{{ step.port }}{% endif %}{% if step.protocol %} <span class="muted">({{ step.protocol }})</span>{% endif %}</td>
           <td><span class="badge" data-status="{{ step.outcome }}">{{ step.outcome }}</span></td>
-          <td>{% if step.job_id %}<code>{{ step.job_id[:8] }}</code>{% endif %}</td>
+          <td>{% if step.job_id %}<a href="/jobs/{{ step.job_id }}"><code>{{ step.job_id[:8] }}</code></a>{% endif %}</td>
+          <td class="result-cell">
+            {% if step_job and step_job.result_summary %}
+            <details class="result-details">
+              <summary>View result</summary>
+              <pre class="result-json">{{ step_job.result_summary.get("summary", step_job.result_summary) | prettyjson }}</pre>
+              <div class="result-links">
+                <a href="/jobs/{{ step_job.id }}">Open job details</a>
+                {% for evidence in step_job.evidences %}
+                · <a href="/evidence/{{ evidence.id }}">Preview {{ evidence.filename }}</a>
+                {% endfor %}
+              </div>
+            </details>
+            {% else %}
+            <span class="muted">-</span>
+            {% endif %}
+          </td>
           <td>{{ step.policy_code or "" }}{% if step.error %}<br><span class="muted">{{ step.error }}</span>{% endif %}</td>
           <td>{{ step.llm_reason or "" }}</td>
         </tr>

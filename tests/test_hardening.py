@@ -109,8 +109,7 @@ def test_report_size_limits(session: Session, settings: Settings) -> None:
         project_id=project.id,
         authorizer="Auth",
         approval_reference="REF",
-        authorized_targets=["10.0.0.0/24"],
-        allowed_methods=["http_get"],
+        authorized_targets=["10.10.0.0/24"],
     )
     with pytest.raises(ValidationError) as exc_info:
         project_service.upload_authorization_document(
@@ -138,7 +137,6 @@ def test_project_step_budget_limits_job_submission(client: TestClient) -> None:
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-500",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": ["http_get"],
         },
     )
     assert auth.status_code == 200

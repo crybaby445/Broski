@@ -28,7 +28,6 @@ def _setup_scope(client: TestClient, project_id: str) -> None:
             "authorizer": "Jane Doe",
             "approval_reference": "REC-1",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": ["http_get"],
         },
     )
     assert auth.status_code == 200
@@ -53,6 +52,15 @@ def test_agent_registry_catalog_and_registration() -> None:
         "analysis_vuln",
         "analysis_evidence",
         "analysis_risk",
+        "recon_intake",
+        "recon_dns",
+        "recon_web",
+        "recon_ports",
+        "recon_content",
+        "recon_correlate",
+        "recon_plan",
+        "recon_validate",
+        "recon_suite",
         "recon_loop",
         "report_generate",
     }

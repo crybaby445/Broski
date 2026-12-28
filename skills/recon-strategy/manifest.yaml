@@ -1,0 +1,36 @@
+id: recon-strategy
+version: "1.0.0"
+title: Recon Strategy and Next-Action Review
+description: Prioritize next recon actions from deterministic gaps and authorized methods.
+applies_to:
+  - recon_plan
+triggers:
+  - recon strategy
+  - next recon action
+allowed_methods:
+  - nikto
+  - wpscan
+  - gobuster
+  - feroxbuster
+  - amass
+  - whatweb
+  - dns_lookup
+  - subfinder
+  - http_get
+  - httpx
+  - tls_check
+  - nmap
+  - naabu
+  - dir_enum
+  - ffuf
+  - katana
+  - vuln_scan
+  - nuclei
+required_evidence: []
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Suggestions only; execution must pass policy/gateway and approvals.
+enabled: true

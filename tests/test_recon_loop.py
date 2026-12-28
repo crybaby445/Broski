@@ -102,14 +102,16 @@ def _create_loop_project(
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-321",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": methods,
         },
     )
     assert auth.status_code == 200
     for rule in rules:
+        payload = {**rule, "confirm": True}
+        if methods and not rule.get("methods"):
+            payload["methods"] = methods
         response = client.post(
             f"/api/projects/{project_id}/scope-rules",
-            json={**rule, "confirm": True},
+            json=payload,
         )
         assert response.status_code == 201
     return project_id

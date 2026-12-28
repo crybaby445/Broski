@@ -1,0 +1,23 @@
+id: recon-web-fingerprint
+version: "1.0.0"
+title: Web Surface and Fingerprint Review
+description: Review HTTP/TLS services, endpoint metadata, technologies, and surface gaps.
+applies_to:
+  - recon_web
+triggers:
+  - web fingerprint
+  - http surface
+allowed_methods:
+  - http_get
+  - httpx
+  - tls_check
+  - whatweb
+required_evidence:
+  - HTTP/TLS evidence references
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Passive analysis of recorded results; no active requests.
+enabled: true

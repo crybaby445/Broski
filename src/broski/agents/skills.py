@@ -18,6 +18,14 @@ from broski.domain.policy import PROHIBITED_METHODS, TOOL_SPECS
 ALLOWED_SKILL_AGENTS = frozenset(
     {
         "recon",
+        "recon_intake",
+        "recon_dns",
+        "recon_web",
+        "recon_ports",
+        "recon_content",
+        "recon_correlate",
+        "recon_plan",
+        "recon_validate",
         "vuln_analyst",
         "evidence_validator",
         "risk_analyst",

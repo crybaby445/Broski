@@ -11,6 +11,7 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from broski.core.errors import NotFoundError
 from broski.db.models import Evidence, utcnow
 
 
@@ -68,3 +69,10 @@ def list_evidence(session: Session, *, project_id: str | None = None) -> list[Ev
     if project_id is not None:
         stmt = stmt.where(Evidence.project_id == project_id)
     return list(session.scalars(stmt))
+
+
+def get_evidence(session: Session, evidence_id: str) -> Evidence:
+    evidence = session.get(Evidence, evidence_id)
+    if evidence is None:
+        raise NotFoundError(f"Evidence '{evidence_id}' not found")
+    return evidence

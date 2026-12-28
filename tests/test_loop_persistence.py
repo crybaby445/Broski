@@ -55,7 +55,6 @@ def _create_project(
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-777",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": methods,
         },
     )
     assert auth.status_code == 200
@@ -67,6 +66,7 @@ def _create_project(
             "target_value": host,
             "ports": [port],
             "protocols": ["tcp"],
+            "methods": methods,
             "confirm": True,
         },
     )

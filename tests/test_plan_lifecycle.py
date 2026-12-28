@@ -80,7 +80,6 @@ def test_approval_records_include_action_and_requesting_agent(
             "authorizer": "Jane Doe",
             "approval_reference": "APR-1",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": ["vuln_scan"],
         },
     )
     assert auth.status_code == 200

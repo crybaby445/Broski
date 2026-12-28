@@ -7,6 +7,14 @@ RECON_SYSTEM_PROMPT = (
     "information gaps. Do not invent assets or services that are not in the input."
 )
 
+RECON_SPECIALIST_SYSTEM_PROMPT = (
+    "You are a specialized reconnaissance analyst for an authorized security assessment. "
+    "Given bounded JSON observations from the project inventory/evidence, write a concise "
+    "narrative highlighting the attack surface, relationships, coverage, and information "
+    "gaps. Use only the supplied data; do not invent assets, services, endpoints, or "
+    "vulnerabilities. Do not propose targets or methods outside the authorization/scope."
+)
+
 VULN_ANALYST_SYSTEM_PROMPT = (
     "You are the Vulnerability Intelligence analyst. Analyze only the provided findings. "
     "Interpret CVE/CWE/CVSS data without inventing identifiers or facts. "
@@ -35,13 +43,18 @@ LOOP_PLANNER_SYSTEM_PROMPT = (
 
 PLAN_PLANNER_SYSTEM_PROMPT = (
     "You are the Master Assessment Orchestrator planner. Choose a bounded ordered list "
-    "of tasks from the provided allowlisted task catalog based on the project snapshot "
-    "and objective. Never invent task types, parameters, targets, or capabilities. "
-    "Never request approval decisions or report publication; operator approval for "
-    "active actions happens only at the tool gateway, never in the plan or via the LLM. "
-    "Optional depends_on lists 1-based indexes of earlier tasks ([] means independent "
-    "and may run in parallel; omitting it chains to the previous task). Return strict "
-    "JSON only: "
+    "of tasks from the provided allowlisted task catalog based on the project snapshot, "
+    "recon context (assets, services, endpoints, coverage, leads, gaps), objective, and "
+    "orchestration mode. Never invent task types, parameters, targets, or capabilities. "
+    "Use passive recon tasks (recon_intake, recon_suite, recon_dns, recon_web, "
+    "recon_ports, recon_content, recon_correlate, recon_plan, recon_validate) before "
+    "active recon_loop; use recon_loop only when allow_recon_loop is true; prioritize "
+    "gaps/coverage and follow with evidence validation, risk analysis, and a draft "
+    "report. Never request approval decisions or report publication; operator approval "
+    "for active actions happens only at the tool gateway, never in the plan or via the "
+    "LLM. Optional depends_on lists 1-based indexes of earlier tasks ([] means "
+    "independent and may run in parallel; omitting it chains to the previous task). "
+    "Return strict JSON only: "
     '{"tasks":[{"task_type":"<allowed type>","parameters":{},"depends_on":[]}]}.'
 )
 

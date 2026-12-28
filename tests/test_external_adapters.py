@@ -57,7 +57,6 @@ def _setup_project(
             "authorizer": "Jane Doe",
             "approval_reference": "ENG-1",
             "authorized_targets": ["127.0.0.1/32"],
-            "allowed_methods": methods,
         },
     )
     assert auth.status_code == 200
@@ -69,6 +68,7 @@ def _setup_project(
             "target_value": "127.0.0.1",
             "ports": [port],
             "protocols": ["tcp"],
+            "methods": methods,
             "confirm": True,
         },
     )
@@ -155,7 +155,7 @@ def _fake_nuclei(tmp_path: Path, port: int) -> Path:
     return script
 
 
-def test_external_tool_catalog_and_template_allowlist(settings: Settings) -> None:
+def test_external_tool_catalog_and_template_directory(settings: Settings) -> None:
     assert TOOL_SPECS["katana"].tier == RiskTier.ACTIVE
     assert TOOL_SPECS["katana"].requires_approval is False
     assert TOOL_SPECS["nuclei"].tier == RiskTier.CONSEQUENTIAL
@@ -169,9 +169,9 @@ def test_external_tool_catalog_and_template_allowlist(settings: Settings) -> Non
     if not path.is_absolute():
         path = Path(__file__).resolve().parents[1] / path
     assert path.is_dir()
-    templates = sorted([*path.glob("*.yaml"), *path.glob("*.yml")])
+    templates = sorted([*path.rglob("*.yaml"), *path.rglob("*.yml")])
     assert templates
-    assert all(item.name.startswith("safe-") for item in templates)
+    assert any(item.name.startswith("safe-") for item in templates)
 
 
 def test_katana_adapter_crawl_jsonl_scope_filter_and_evidence(
@@ -337,8 +337,9 @@ def test_nuclei_adapter_approval_jsonl_findings_and_evidence(
         assert summary["findings_count"] == 2
         assert summary["jsonl_entries"] == 3
         assert len(summary["skipped_out_of_scope"]) == 1
-        assert summary["templates"]
-        assert all(name.startswith("safe-") for name in summary["templates"])
+        assert summary["template_count"] >= 3
+        assert summary["selected_templates"] == []
+        assert summary["filters"] == {"templates": [], "tags": [], "severity": []}
         command = summary["command"]
         assert "-no-interactsh" in command
         assert "-duc" in command
@@ -416,6 +417,187 @@ def test_nuclei_missing_template_allowlist_fails_closed(
         assert worker.run_once() is True
         job = client.get(f"/api/jobs/{submitted.json()['id']}").json()
         assert job["status"] == "failed"
-        assert "template allowlist directory not found" in job["error"]
+        assert "templates directory not found" in job["error"]
         assert client.get(f"/api/projects/{project_id}/findings").json() == []
         assert client.get(f"/api/projects/{project_id}/evidence").json() == []
+
+
+def test_nuclei_template_tags_severity_filters_and_unknown_id(
+    tmp_path: Path, settings: Settings
+) -> None:
+    script = _fake_nuclei(tmp_path, TARGET_PORT)
+    test_settings = _settings_with_tools(
+        settings,
+        nuclei_path=str(script),
+        nuclei_expected_version="v3.1.0",
+    )
+    with _client_worker(test_settings) as (client, worker):
+        project_id = _setup_project(client, methods=["nuclei"])
+        for invalid_parameters in (
+            {"templates": ["/tmp/anything.yaml"]},
+            {"tags": ["bad tag"]},
+            {"severity": ["urgent"]},
+            {"unexpected": True},
+        ):
+            invalid = client.post(
+                f"/api/projects/{project_id}/jobs",
+                json={
+                    "method": "nuclei",
+                    "target": "127.0.0.1",
+                    "port": TARGET_PORT,
+                    "protocol": "tcp",
+                    "parameters": invalid_parameters,
+                },
+            )
+            assert invalid.status_code == 422
+            assert invalid.json()["code"] == "invalid_parameters"
+
+        submitted = client.post(
+            f"/api/projects/{project_id}/jobs",
+            json={
+                "method": "nuclei",
+                "target": "127.0.0.1",
+                "port": TARGET_PORT,
+                "protocol": "tcp",
+                "parameters": {
+                    "templates": ["safe-server-disclosure"],
+                    "tags": ["headers"],
+                    "severity": ["info"],
+                },
+            },
+        )
+        assert submitted.status_code == 202
+        job = submitted.json()
+        pending = client.get(
+            f"/api/approvals?project_id={project_id}&status=pending"
+        ).json()
+        assert len(pending) == 1
+        assert (
+            client.post(
+                f"/api/approvals/{pending[0]['id']}/approve",
+                json={"reason": "approved filtered nuclei scan"},
+            ).status_code
+            == 200
+        )
+        assert worker.run_once() is True
+        finished = client.get(f"/api/jobs/{job['id']}").json()
+        assert finished["status"] == "succeeded"
+        summary = finished["result_summary"]["summary"]
+        assert summary["selected_templates"] == [
+            "safe/safe-server-disclosure.yaml"
+        ]
+        assert summary["filters"] == {
+            "templates": ["safe-server-disclosure"],
+            "tags": ["headers"],
+            "severity": ["info"],
+        }
+        command = summary["command"]
+        assert command.count("-t") == 1
+        assert command[command.index("-t") + 1].endswith("safe-server-disclosure.yaml")
+        assert command[command.index("-tags") + 1] == "headers"
+        assert command[command.index("-severity") + 1] == "info"
+
+        unknown = client.post(
+            f"/api/projects/{project_id}/jobs",
+            json={
+                "method": "nuclei",
+                "target": "127.0.0.1",
+                "port": TARGET_PORT,
+                "protocol": "tcp",
+                "parameters": {"templates": ["does-not-exist"]},
+            },
+        )
+        assert unknown.status_code == 202
+        pending = client.get(
+            f"/api/approvals?project_id={project_id}&status=pending"
+        ).json()
+        assert len(pending) == 1
+        assert (
+            client.post(
+                f"/api/approvals/{pending[0]['id']}/approve",
+                json={"reason": "test unknown template failure"},
+            ).status_code
+            == 200
+        )
+        assert worker.run_once() is True
+        failed = client.get(f"/api/jobs/{unknown.json()['id']}").json()
+        assert failed["status"] == "failed"
+        assert "Unknown Nuclei template id(s)" in failed["error"]
+
+
+def test_nuclei_template_catalog_api(client: TestClient) -> None:
+    response = client.get("/api/nuclei/templates")
+    assert response.status_code == 200
+    catalog = response.json()
+    assert catalog["count"] >= 3
+    assert catalog["templates_dir"].endswith("nuclei-templates")
+    by_id = {item["id"]: item for item in catalog["templates"]}
+    assert "safe-server-disclosure" in by_id
+    disclosure = by_id["safe-server-disclosure"]
+    assert disclosure["name"] == "Server Header Disclosure"
+    assert disclosure["severity"] == "info"
+    assert "headers" in disclosure["tags"]
+    assert disclosure["path"] == "safe/safe-server-disclosure.yaml"
+    assert "Server or X-Powered-By" in disclosure["description"]
+
+    filtered = client.get(
+        "/api/nuclei/templates",
+        params={"tag": "headers", "severity": "info"},
+    )
+    assert filtered.status_code == 200
+    filtered_ids = [item["id"] for item in filtered.json()["templates"]]
+    assert filtered_ids == ["safe-server-disclosure"]
+
+    searched = client.get("/api/nuclei/templates", params={"q": "robots"})
+    assert searched.status_code == 200
+    assert [item["id"] for item in searched.json()["templates"]] == ["safe-robots-txt"]
+
+
+def test_ui_nuclei_template_filters(client: TestClient) -> None:
+    project_id = _setup_project(client, methods=["nuclei"])
+    page = client.get(f"/projects/{project_id}")
+    assert page.status_code == 200
+    assert 'name="nuclei_templates"' in page.text
+    assert 'value="safe-server-disclosure"' in page.text
+    assert 'name="nuclei_tags"' in page.text
+    assert 'name="nuclei_severity"' in page.text
+    assert "Nuclei template filters" in page.text
+
+    submitted = client.post(
+        f"/ui/projects/{project_id}/jobs",
+        data={
+            "method": "nuclei",
+            "target": "127.0.0.1",
+            "port": str(TARGET_PORT),
+            "protocol": "tcp",
+            "nuclei_templates": ["safe-server-disclosure"],
+            "nuclei_tags": ["headers"],
+            "nuclei_severity": ["info"],
+        },
+        follow_redirects=False,
+    )
+    assert submitted.status_code == 303
+    jobs = client.get(f"/api/projects/{project_id}/jobs").json()
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["status"] == "pending_approval"
+    assert job["parameters"] == {
+        "templates": ["safe-server-disclosure"],
+        "tags": ["headers"],
+        "severity": ["info"],
+    }
+
+    conflict = client.post(
+        f"/ui/projects/{project_id}/jobs",
+        data={
+            "method": "nuclei",
+            "target": "127.0.0.1",
+            "port": str(TARGET_PORT),
+            "protocol": "tcp",
+            "parameters": '{"tags": ["headers"]}',
+            "nuclei_tags": ["headers"],
+        },
+        follow_redirects=False,
+    )
+    assert conflict.status_code == 422
+    assert "not both" in conflict.text

@@ -22,6 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.52"]
+bedrock = ["boto3>=1.34"]
 postgres = ["psycopg[binary]>=3.2"]
 dev = [
     "pytest>=8.0",

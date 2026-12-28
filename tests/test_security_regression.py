@@ -12,7 +12,6 @@ AUTH_PAYLOAD: dict[str, Any] = {
     "authorizer": "Jane Doe",
     "approval_reference": "ENG-500",
     "authorized_targets": ["10.0.0.0/24", "*.example.com"],
-    "allowed_methods": ["http_get", "nmap"],
 }
 
 

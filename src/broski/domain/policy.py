@@ -104,6 +104,48 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         True,
         "Approval-gated Nuclei scan using pinned allowlisted templates only",
     ),
+    "whatweb": ToolSpec(
+        "whatweb",
+        RiskTier.PASSIVE,
+        False,
+        True,
+        "Passive web technology fingerprinting via WhatWeb",
+    ),
+    "amass": ToolSpec(
+        "amass",
+        RiskTier.PASSIVE,
+        False,
+        True,
+        "Passive subdomain discovery via Amass",
+    ),
+    "feroxbuster": ToolSpec(
+        "feroxbuster",
+        RiskTier.ACTIVE,
+        False,
+        True,
+        "Allowlisted wordlist content discovery via feroxbuster",
+    ),
+    "gobuster": ToolSpec(
+        "gobuster",
+        RiskTier.ACTIVE,
+        False,
+        True,
+        "Allowlisted wordlist content discovery via gobuster",
+    ),
+    "wpscan": ToolSpec(
+        "wpscan",
+        RiskTier.CONSEQUENTIAL,
+        True,
+        True,
+        "Approval-gated WordPress surface analysis via WPScan",
+    ),
+    "nikto": ToolSpec(
+        "nikto",
+        RiskTier.CONSEQUENTIAL,
+        True,
+        True,
+        "Approval-gated web server misconfiguration and file review via Nikto",
+    ),
 }
 
 PROHIBITED_METHODS: frozenset[str] = frozenset(
@@ -139,6 +181,12 @@ DEFAULT_PROTOCOLS: dict[str, str] = {
     "katana": "tcp",
     "vuln_scan": "tcp",
     "nuclei": "tcp",
+    "whatweb": "tcp",
+    "amass": "udp",
+    "feroxbuster": "tcp",
+    "gobuster": "tcp",
+    "wpscan": "tcp",
+    "nikto": "tcp",
 }
 
 ALLOWED_AUTHORIZED_METHODS: frozenset[str] = frozenset(TOOL_SPECS)
@@ -283,17 +331,6 @@ class PolicyEngine:
                 allowed=False,
                 code="missing_authorization",
                 reason="Project has no authorization record",
-                target=target,
-                method=method,
-                resolved_ips=resolved_ips,
-                risk_tier=int(spec.tier),
-            )
-
-        if method_key not in auth.allowed_methods:
-            return _decision(
-                allowed=False,
-                code="method_not_authorized",
-                reason=f"Method '{method}' is not included in the authorization record",
                 target=target,
                 method=method,
                 resolved_ips=resolved_ips,

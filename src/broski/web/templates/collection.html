@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — Broski AI{% endblock %}
+{% macro pager_nav(pager, path, param="page") %}
+{% if pager and pager.pages and pager.pages > 1 %}
+<div class="pagination">
+  {% if pager.has_prev %}
+  <a class="btn btn-secondary btn-small" href="{{ path }}?{{ param }}={{ pager.prev_page }}&per_page={{ pager.per_page }}">← Prev</a>
+  {% else %}
+  <span class="btn btn-secondary btn-small disabled">← Prev</span>
+  {% endif %}
+  <span class="muted mono">{{ pager.total }} total · page {{ pager.page }} / {{ pager.pages }}</span>
+  {% if pager.has_next %}
+  <a class="btn btn-secondary btn-small" href="{{ path }}?{{ param }}={{ pager.next_page }}&per_page={{ pager.per_page }}">Next →</a>
+  {% else %}
+  <span class="btn btn-secondary btn-small disabled">Next →</span>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<section class="hero-panel">
+  <p class="eyebrow">// global workspace</p>
+  <h1>{{ title }}</h1>
+  <p class="subtitle">{{ subtitle }}</p>
+  <div class="status-row" style="margin-top: 0.85rem;">
+    <span class="badge" data-status="active">Authorized testing only</span>
+    <span class="badge" data-status="queued">Scope-gated</span>
+    <a class="badge" href="/">Back to projects</a>
+  </div>
+</section>
+
+{% if page_key == "findings" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Findings</h2>
+    <span class="muted mono">{{ pagination.total if pagination else findings | length }} finding(s)</span>
+  </div>
+  {% if findings %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="findings" placeholder="Filter findings (title, asset, CWE/CVE, severity)…" aria-label="Filter findings">
+    <select data-filter-status="findings" aria-label="Filter findings by validation status">
+      <option value="">All validation statuses</option>
+      {% for status in ["unverified", "supported", "needs_review", "verified", "rejected"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+    <form id="findings-bulk-form" method="post" action="/ui/findings/bulk-validation" class="inline-form">
+      <select name="validation_status" aria-label="Bulk validation status">
+        {% for status in ["unverified", "supported", "needs_review", "verified", "rejected"] %}
+        <option value="{{ status }}">{{ status }}</option>
+        {% endfor %}
+      </select>
+      <input name="note" type="text" placeholder="Bulk review note" aria-label="Bulk review note">
+      <button class="btn-secondary btn-small" type="submit">Apply selected</button>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Select</th><th>Finding</th><th>Project</th><th>Severity / Priority</th><th>Validation</th><th>Asset</th><th>CWE / CVE</th><th>Created</th><th>Review</th></tr>
+      </thead>
+      <tbody>
+        {% for finding in findings %}
+        <tr data-filter-row="findings" data-status="{{ finding.validation_status }}" data-search="{{ finding.title }} {{ finding.source }} {{ finding.source_name or '' }} {{ finding.asset_identifier or '' }} {{ finding.cwe or '' }} {{ finding.cve_refs | join(' ') }} {{ finding.severity }} {{ finding.risk_assessment.computed_priority if finding.risk_assessment else '' }} {{ finding.validation_status }}">
+          <td><input type="checkbox" name="finding_ids" value="{{ finding.id }}" form="findings-bulk-form" aria-label="Select {{ finding.title }}"></td>
+          <td><a href="/findings/{{ finding.id }}"><strong>{{ finding.title }}</strong></a><br><span class="dim mono">{{ finding.source }}{% if finding.source_name %} · {{ finding.source_name }}{% endif %}</span></td>
+          <td><a href="/projects/{{ finding.project_id }}#findings">{{ project_names.get(finding.project_id, finding.project_id) }}</a></td>
+          <td>
+            <span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span>
+            {% if finding.risk_assessment %}
+            <br><span class="badge" data-priority="{{ finding.risk_assessment.computed_priority }}">{{ finding.risk_assessment.computed_priority }}</span>
+            <span class="mono">{{ "%.2f"|format(finding.risk_assessment.computed_score) }}</span>
+            {% endif %}
+          </td>
+          <td><span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span></td>
+          <td><code>{{ finding.asset_identifier or "unspecified" }}</code>{% if finding.port %}:{{ finding.port }}{% endif %}</td>
+          <td>{% if finding.cwe %}<span class="badge">{{ finding.cwe }}</span>{% endif %}{% if finding.cve_refs %}<br><span class="mono">{{ finding.cve_refs | join(", ") }}</span>{% endif %}</td>
+          <td class="muted">{{ finding.created_at }}</td>
+          <td>
+            <form method="post" action="/ui/findings/{{ finding.id }}/validation">
+              <input type="hidden" name="next" value="/findings">
+              <select name="validation_status">
+                {% for status in ["unverified", "supported", "needs_review", "verified", "rejected"] %}
+                <option value="{{ status }}" {% if finding.validation_status == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+              </select>
+              <input name="note" type="text" placeholder="Note">
+              <button class="btn-secondary btn-small" type="submit">Update</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/findings") }}
+  {% else %}
+  <div class="empty-state">No findings yet. Ingest a report or run a live job/plan in a project.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "assets" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Assets</h2>
+    <span class="muted mono">{{ assets_pagination.total if assets_pagination else assets | length }} asset(s)</span>
+  </div>
+  {% if assets %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="assets" placeholder="Filter assets (identifier, kind, exposure)…" aria-label="Filter assets">
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Asset</th><th>Project</th><th>Kind</th><th>Criticality</th><th>Exposure</th><th>First seen</th></tr></thead>
+      <tbody>
+        {% for asset in assets %}
+        <tr data-filter-row="assets" data-search="{{ asset.identifier }} {{ asset.kind }} {{ asset.details.get('criticality', '') }} {{ asset.details.get('exposure', '') }} {{ project_names.get(asset.project_id, '') }}">
+          <td><code>{{ asset.identifier }}</code></td>
+          <td><a href="/projects/{{ asset.project_id }}#assets">{{ project_names.get(asset.project_id, asset.project_id) }}</a></td>
+          <td><span class="badge">{{ asset.kind }}</span></td>
+          <td><span class="badge" data-priority="{{ (asset.details.get('criticality') or 'info') | lower }}">{{ asset.details.get("criticality", "unknown") }}</span></td>
+          <td>{{ asset.details.get("exposure", "unknown") }}</td>
+          <td class="muted">{{ asset.first_seen }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(assets_pagination, "/assets") }}
+  {% else %}
+  <div class="empty-state">No assets recorded yet.</div>
+  {% endif %}
+  <h3>Services</h3>
+  {% if services %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Project</th><th>Port</th><th>Protocol</th><th>Service</th><th>Product</th><th>Version</th></tr></thead>
+      <tbody>
+        {% for service in services %}
+        <tr>
+          <td><a href="/projects/{{ service.project_id }}#assets">{{ project_names.get(service.project_id, service.project_id) }}</a></td>
+          <td><code>{{ service.port }}</code></td>
+          <td>{{ service.protocol }}</td>
+          <td>{{ service.name or "" }}</td>
+          <td>{{ service.product or "" }}</td>
+          <td>{{ service.version or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(services_pagination, "/assets", "services_page") }}
+  {% else %}
+  <p class="muted">No services recorded yet.</p>
+  {% endif %}
+</section>
+
+{% elif page_key == "evidence" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Evidence</h2>
+    <span class="muted mono">{{ pagination.total if pagination else evidences | length }} artifact(s)</span>
+  </div>
+  {% if evidences %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="evidence" placeholder="Filter evidence (kind, filename, SHA-256)…" aria-label="Filter evidence">
+    <select data-filter-status="evidence" aria-label="Filter evidence by validation status">
+      <option value="">All validation statuses</option>
+      {% for status in ["unvalidated", "supported", "contradictory", "verified", "rejected"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+    <form id="evidence-bulk-form" method="post" action="/ui/evidence/bulk-validation" class="inline-form">
+      <select name="validation_status" aria-label="Bulk evidence validation status">
+        {% for status in ["unvalidated", "supported", "contradictory", "verified", "rejected"] %}
+        <option value="{{ status }}">{{ status }}</option>
+        {% endfor %}
+      </select>
+      <input name="note" type="text" placeholder="Bulk review note" aria-label="Bulk review note">
+      <button class="btn-secondary btn-small" type="submit">Apply selected</button>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Select</th><th>Kind</th><th>Filename</th><th>Project</th><th>SHA-256</th><th>Validation</th><th>Created</th><th>Review</th></tr></thead>
+      <tbody>
+        {% for evidence in evidences %}
+        <tr data-filter-row="evidence" data-status="{{ evidence.validation_status }}" data-search="{{ evidence.kind }} {{ evidence.filename }} {{ evidence.sha256 }} {{ evidence.validation_status }}">
+          <td><input type="checkbox" name="evidence_ids" value="{{ evidence.id }}" form="evidence-bulk-form" aria-label="Select {{ evidence.filename }}"></td>
+          <td><span class="badge" data-status="queued">{{ evidence.kind }}</span></td>
+          <td><a href="/evidence/{{ evidence.id }}">{{ evidence.filename }}</a> · <a href="/evidence/{{ evidence.id }}/download">Download</a><br><span class="dim mono">{{ evidence.id }}</span></td>
+          <td><a href="/projects/{{ evidence.project_id }}#evidence">{{ project_names.get(evidence.project_id, evidence.project_id) }}</a></td>
+          <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
+          <td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td>
+          <td class="muted">{{ evidence.created_at }}</td>
+          <td>
+            <form method="post" action="/ui/evidence/{{ evidence.id }}/validation">
+              <input type="hidden" name="next" value="/evidence">
+              <select name="validation_status">
+                {% for status in ["unvalidated", "supported", "contradictory", "verified", "rejected"] %}
+                <option value="{{ status }}" {% if evidence.validation_status == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+              </select>
+              <input name="note" type="text" placeholder="Note">
+              <button class="btn-secondary btn-small" type="submit">Update</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/evidence") }}
+  {% else %}
+  <div class="empty-state">No evidence artifacts yet.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "jobs" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Jobs</h2>
+    <span class="muted mono">{{ pagination.total if pagination else jobs | length }} job(s)</span>
+  </div>
+  {% if jobs %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="jobs" placeholder="Filter jobs (method, target, error)…" aria-label="Filter jobs">
+    <select data-filter-status="jobs" aria-label="Filter jobs by status">
+      <option value="">All statuses</option>
+      {% for status in ["pending", "pending_approval", "queued", "running", "succeeded", "failed", "denied", "blocked", "cancelled"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Method</th><th>Project</th><th>Target</th><th>Status</th><th>Risk</th><th>Approval</th><th>Result</th><th>Evidence</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr data-filter-row="jobs" data-status="{{ job.status }}" data-search="{{ job.method }} {{ job.target }} {{ job.port or '' }} {{ job.protocol or '' }} {{ job.error or '' }} {{ job.status }}">
+          <td><code>{{ job.method }}</code><br><a class="dim mono" href="/jobs/{{ job.id }}">{{ job.id }}</a></td>
+          <td><a href="/projects/{{ job.project_id }}#jobs">{{ project_names.get(job.project_id, job.project_id) }}</a></td>
+          <td><code>{{ job.target }}</code>{% if job.port %}:{{ job.port }}{% endif %}{% if job.protocol %} <span class="muted">({{ job.protocol }})</span>{% endif %}</td>
+          <td><span class="badge" data-status="{{ job.status }}">{{ job.status }}</span></td>
+          <td>{% if job.risk_tier is not none %}<span class="badge">T{{ job.risk_tier }}</span>{% endif %}</td>
+          <td>{{ "required" if job.requires_approval else "not required" }}</td>
+          <td class="result-cell">
+            {% if job.result_summary %}
+            {% set result_payload = job.result_summary.get("summary", job.result_summary) %}
+            <details class="result-details">
+              <summary>View result</summary>
+              <pre class="result-json">{{ result_payload | prettyjson }}</pre>
+              <div class="result-links">
+                <a href="/jobs/{{ job.id }}">Open job details</a>
+                {% for evidence in job.evidences %}
+                · <a href="/evidence/{{ evidence.id }}">Preview {{ evidence.filename }}</a>
+                · <a href="/evidence/{{ evidence.id }}/download">Download</a>
+                {% endfor %}
+              </div>
+            </details>
+            {% elif job.error %}
+            <span class="muted">See error</span>
+            {% else %}
+            <span class="muted">-</span>
+            {% endif %}
+          </td>
+          <td>{{ job.evidences | length }}</td>
+          <td class="muted">{{ job.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/jobs") }}
+  {% else %}
+  <div class="empty-state">No jobs submitted yet.</div>
+  {% endif %}
+  <h3>Approvals</h3>
+  {% if approvals %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Project</th><th>Action</th><th>Job</th><th>Status</th><th>Requested by</th><th>Reason</th><th>Decision</th></tr></thead>
+      <tbody>
+        {% for approval in approvals %}
+        <tr>
+          <td><a href="/projects/{{ approval.project_id }}#jobs">{{ project_names.get(approval.project_id, approval.project_id) }}</a></td>
+          <td><code>{{ approval.action or approval.job.method }}</code></td>
+          <td><code>{{ approval.job.target }}</code><br><span class="dim mono">{{ approval.job_id }}</span></td>
+          <td><span class="badge" data-status="{{ approval.status }}">{{ approval.status }}</span></td>
+          <td>{{ approval.requested_by }}</td>
+          <td>{{ approval.reason or "" }}</td>
+          <td>
+            {% if approval.status == "pending" %}
+            <form method="post" action="/ui/approvals/{{ approval.id }}/approve">
+              <input type="hidden" name="next" value="/jobs">
+              <input name="reason" type="text" placeholder="Reason (optional)">
+              <button class="btn-approve btn-small" type="submit">Approve</button>
+            </form>
+            <form method="post" action="/ui/approvals/{{ approval.id }}/deny">
+              <input type="hidden" name="next" value="/jobs">
+              <input name="reason" type="text" placeholder="Reason (optional)">
+              <button class="btn-deny btn-small" type="submit">Deny</button>
+            </form>
+            {% else %}
+            <span class="badge" data-status="{{ approval.status }}">{{ approval.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(approvals_pagination, "/jobs", "approvals_page") }}
+  {% else %}
+  <p class="muted">No approval requests yet.</p>
+  {% endif %}
+</section>
+
+{% elif page_key == "plans" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Assessment plans</h2>
+    <span class="muted mono">{{ pagination.total if pagination else plans | length }} plan(s)</span>
+  </div>
+  {% if plans %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="plans" placeholder="Filter plans (objective, requester)…" aria-label="Filter plans">
+    <select data-filter-status="plans" aria-label="Filter plans by status">
+      <option value="">All statuses</option>
+      {% for status in ["queued", "running", "awaiting_approval", "completed", "blocked", "failed", "cancelled"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Plan</th><th>Project</th><th>Status</th><th>Objective</th><th>Tasks</th><th>Cycles / Replans</th><th>Requested by</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for plan in plans %}
+        <tr data-filter-row="plans" data-status="{{ plan.status }}" data-search="{{ plan.objective or '' }} {{ plan.requested_by }} {{ plan.status }} {{ project_names.get(plan.project_id, '') }}">
+          <td><a href="/plans/{{ plan.id }}"><code>{{ plan.id[:8] }}</code></a></td>
+          <td><a href="/projects/{{ plan.project_id }}#plans">{{ project_names.get(plan.project_id, plan.project_id) }}</a></td>
+          <td><span class="badge" data-status="{{ plan.status }}">{{ plan.status }}</span></td>
+          <td>{{ plan.objective or "" }}</td>
+          <td>{{ plan.tasks | length }} / {{ plan.max_tasks }}</td>
+          <td class="mono">{{ plan.cycle_count }} / {{ plan.replan_count }}</td>
+          <td>{{ plan.requested_by }}</td>
+          <td class="muted">{{ plan.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/plans") }}
+  {% else %}
+  <div class="empty-state">No assessment plans yet. Create one from a project workspace.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "loops" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Recon loops</h2>
+    <span class="muted mono">{{ pagination.total if pagination else loop_runs | length }} run(s)</span>
+  </div>
+  {% if loop_runs %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="loops" placeholder="Filter loops (status, stop reason)…" aria-label="Filter loops">
+    <select data-filter-status="loops" aria-label="Filter loops by status">
+      <option value="">All statuses</option>
+      {% for status in ["queued", "running", "awaiting_approval", "completed", "max_iterations", "blocked", "failed", "cancelled"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Run</th><th>Project</th><th>Status</th><th>Iterations</th><th>Stop reason</th><th>LLM</th><th>Requested by</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for loop_run in loop_runs %}
+        <tr data-filter-row="loops" data-status="{{ loop_run.status }}" data-search="{{ loop_run.stop_reason or '' }} {{ loop_run.requested_by }} {{ loop_run.status }} {{ project_names.get(loop_run.project_id, '') }}">
+          <td><a href="/loops/{{ loop_run.id }}"><code>{{ loop_run.id[:8] }}</code></a></td>
+          <td><a href="/projects/{{ loop_run.project_id }}#loops">{{ project_names.get(loop_run.project_id, loop_run.project_id) }}</a></td>
+          <td><span class="badge" data-status="{{ loop_run.status }}">{{ loop_run.status }}</span></td>
+          <td>{{ loop_run.iterations }} / {{ loop_run.max_iterations }}</td>
+          <td>{{ loop_run.stop_reason or "" }}</td>
+          <td>{{ loop_run.llm_calls }} calls / {{ loop_run.llm_total_tokens }} tok</td>
+          <td>{{ loop_run.requested_by }}</td>
+          <td class="muted">{{ loop_run.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/loops") }}
+  {% else %}
+  <div class="empty-state">No recon loop runs yet.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "reports" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Reports</h2>
+    <span class="muted mono">{{ pagination.total if pagination else reports | length }} report(s)</span>
+  </div>
+  {% if reports %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="reports" placeholder="Filter reports (title, type, generator)…" aria-label="Filter reports">
+    <select data-filter-status="reports" aria-label="Filter reports by status">
+      <option value="">All statuses</option>
+      {% for status in ["draft", "approved", "published"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Report</th><th>Project</th><th>Type</th><th>Status</th><th>Generated by</th><th>Approved by</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for report in reports %}
+        <tr data-filter-row="reports" data-status="{{ report.status }}" data-search="{{ report.title }} {{ report.report_type }} {{ report.generated_by }} {{ report.status }} {{ project_names.get(report.project_id, '') }}">
+          <td><a href="/reports/{{ report.id }}">{{ report.title }}</a></td>
+          <td><a href="/projects/{{ report.project_id }}#reports">{{ project_names.get(report.project_id, report.project_id) }}</a></td>
+          <td><span class="badge">{{ report.report_type }}</span></td>
+          <td><span class="badge" data-status="{{ report.status }}">{{ report.status }}</span></td>
+          <td>{{ report.generated_by }}</td>
+          <td>{{ report.approved_by or "-" }}</td>
+          <td class="muted">{{ report.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/reports") }}
+  {% else %}
+  <div class="empty-state">No reports yet. Generate one from a project workspace.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "audit" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Audit events</h2>
+    <span class="badge" data-status="active">append-only</span>
+  </div>
+  {% if audit_events %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="audit" placeholder="Filter audit (actor, action, entity, project)…" aria-label="Filter audit events">
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Project</th><th>Entity</th></tr></thead>
+      <tbody>
+        {% for event in audit_events %}
+        <tr data-filter-row="audit" data-search="{{ event.actor_id }} {{ event.action }} {{ event.entity_type }} {{ event.entity_id }} {{ project_names.get(event.project_id, '') if event.project_id else '' }}">
+          <td class="muted">{{ event.created_at }}</td>
+          <td>{{ event.actor_id }}</td>
+          <td><code>{{ event.action }}</code></td>
+          <td>{% if event.project_id %}<a href="/projects/{{ event.project_id }}#audit">{{ project_names.get(event.project_id, event.project_id) }}</a>{% else %}-{% endif %}</td>
+          <td><span class="muted">{{ event.entity_type }}:{{ event.entity_id }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/audit") }}
+  {% else %}
+  <div class="empty-state">No audit events yet.</div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

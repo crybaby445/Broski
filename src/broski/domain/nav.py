@@ -1,0 +1,74 @@
+"""Sidebar count badges for accessible projects."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from broski.db.models import (
+    ApprovalRequest,
+    AssessmentPlan,
+    AssessmentProject,
+    Asset,
+    Evidence,
+    Finding,
+    Job,
+    LoopRun,
+    Report,
+)
+from broski.domain import acl
+
+ACTIVE_JOB_STATUSES = ("pending_approval", "queued", "running")
+ACTIVE_PLAN_STATUSES = ("queued", "running", "awaiting_approval")
+ACTIVE_LOOP_STATUSES = ("queued", "running", "awaiting_approval")
+
+
+def _count(
+    session: Session,
+    model: Any,
+    allowed: set[str] | None,
+    *,
+    statuses: tuple[str, ...] | None = None,
+) -> int:
+    if allowed is not None and not allowed:
+        return 0
+    stmt = select(func.count()).select_from(model)
+    if allowed is not None:
+        stmt = stmt.where(model.project_id.in_(allowed))
+    if statuses is not None:
+        stmt = stmt.where(model.status.in_(statuses))
+    return int(session.scalar(stmt) or 0)
+
+
+def sidebar_counts(session: Session, auth: Any) -> dict[str, int]:
+    allowed = acl.accessible_project_ids(session, auth)
+    if allowed is None:
+        projects = int(
+            session.scalar(select(func.count()).select_from(AssessmentProject)) or 0
+        )
+    else:
+        projects = len(allowed)
+    return {
+        "projects": projects,
+        "findings": _count(session, Finding, allowed),
+        "assets": _count(session, Asset, allowed),
+        "evidence": _count(session, Evidence, allowed),
+        "pending_approvals": _count(
+            session,
+            ApprovalRequest,
+            allowed,
+            statuses=("pending",),
+        ),
+        "active_jobs": _count(session, Job, allowed, statuses=ACTIVE_JOB_STATUSES),
+        "active_plans": _count(
+            session, AssessmentPlan, allowed, statuses=ACTIVE_PLAN_STATUSES
+        ),
+        "active_loops": _count(
+            session, LoopRun, allowed, statuses=ACTIVE_LOOP_STATUSES
+        ),
+        "draft_reports": _count(
+            session, Report, allowed, statuses=("draft",)
+        ),
+    }

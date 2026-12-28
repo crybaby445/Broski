@@ -8,7 +8,6 @@ from broski.domain.policy import PolicyEngine
 from broski.domain.scope import ScopeError
 
 NOW = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
-ALL_METHODS = ["dns_lookup", "http_get", "tls_check", "nmap", "dir_enum", "vuln_scan"]
 
 
 def _rule(
@@ -41,7 +40,6 @@ def _project(
     *,
     rules: list[ScopeRule] | None = None,
     authorized_targets: list[str] | None = None,
-    allowed_methods: list[str] | None = None,
     restrictions: dict[str, Any] | None = None,
     auth: bool = True,
 ) -> AssessmentProject:
@@ -58,7 +56,6 @@ def _project(
             authorizer="Auth",
             approval_reference="REF",
             authorized_targets=authorized_targets or ["10.0.0.0/24"],
-            allowed_methods=allowed_methods or list(ALL_METHODS),
         )
     else:
         project.authorization = None
@@ -181,22 +178,13 @@ def test_port_protocol_and_method_scope_restrictions() -> None:
     assert url_port.code == "port_not_in_scope"
 
 
-def test_authorization_presence_and_methods() -> None:
+def test_authorization_presence() -> None:
     engine = _engine()
 
     missing = engine.evaluate_target(
         _project(auth=False), target="10.0.0.5", method="http_get", port=80, protocol="tcp"
     )
     assert missing.code == "missing_authorization"
-
-    method = engine.evaluate_target(
-        _project(allowed_methods=["nmap"]),
-        target="10.0.0.5",
-        method="http_get",
-        port=80,
-        protocol="tcp",
-    )
-    assert method.code == "method_not_authorized"
 
 
 def test_prohibited_and_unknown_methods_are_denied() -> None:

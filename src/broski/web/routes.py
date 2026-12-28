@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -17,6 +18,7 @@ from broski.agents.loop import resume_recon_loop, run_recon_loop
 from broski.agents.master import create_assessment_plan, resume_assessment_plan
 from broski.agents.orchestrator import run_project_analysis
 from broski.agents.providers import LLMProvider
+from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.skills import list_skill_summaries
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.core.config import Settings
@@ -31,15 +33,29 @@ from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
 from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
+from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
 from broski.domain import users as users_service
 from broski.domain.audit import list_audit_events
+from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.policy import TOOL_SPECS
 from broski.tools import gateway
+from broski.tools.adapters.external import resolve_repo_path
 
 router = APIRouter(tags=["web"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
+
+
+def _pretty_json(value: Any) -> str:
+    if value is None:
+        return ""
+    return json.dumps(value, indent=2, sort_keys=True, default=str)
+
+
+templates.env.filters["prettyjson"] = _pretty_json
+
+_NUCLEI_SEVERITIES = ["info", "low", "medium", "high", "critical"]
 
 _METHOD_OPTIONS: list[dict[str, Any]] = [
     {
@@ -129,6 +145,95 @@ def _status_code(exc: Exception) -> int:
     return 422
 
 
+COLLECTION_META: dict[str, tuple[str, str]] = {
+    "findings": (
+        "Findings",
+        "All findings across accessible projects, with validation and risk priority.",
+    ),
+    "assets": (
+        "Assets & services",
+        "Inventory discovered or imported across accessible projects.",
+    ),
+    "evidence": (
+        "Evidence",
+        "SHA-256 hashed evidence artifacts across accessible projects.",
+    ),
+    "jobs": (
+        "Jobs & approvals",
+        "Tool execution jobs and pending operator approvals across accessible projects.",
+    ),
+    "plans": (
+        "Assessment plans",
+        "Master orchestrator plans and their workflow status across accessible projects.",
+    ),
+    "loops": (
+        "Recon loops",
+        "Bounded reconnaissance loop runs across accessible projects.",
+    ),
+    "reports": (
+        "Reports",
+        "Generated draft, approved, and published reports across accessible projects.",
+    ),
+    "audit": (
+        "Audit log",
+        "Append-only audit trail for projects you can access.",
+    ),
+}
+
+
+def _accessible_projects(
+    session: Session, request: Request
+) -> list[Any]:
+    auth = getattr(request.state, "auth", None)
+    return acl.filter_accessible_projects(
+        session, project_service.list_projects(session), auth
+    )
+
+
+def _paginate(
+    items: list[Any], *, page: int, per_page: int
+) -> tuple[list[Any], dict[str, Any]]:
+    total = len(items)
+    pages = max(1, math.ceil(total / per_page))
+    current = min(max(page, 1), pages)
+    start = (current - 1) * per_page
+    pager = {
+        "page": current,
+        "per_page": per_page,
+        "total": total,
+        "pages": pages,
+        "has_prev": current > 1,
+        "has_next": current < pages,
+        "prev_page": max(1, current - 1),
+        "next_page": min(pages, current + 1),
+    }
+    return items[start : start + per_page], pager
+
+
+def _safe_next(value: str | None, fallback: str) -> str:
+    if value and value.startswith("/") and not value.startswith("//"):
+        return value
+    return fallback
+
+
+def _render_collection(
+    request: Request,
+    page_key: str,
+    **context: Any,
+) -> Response:
+    title, subtitle = COLLECTION_META[page_key]
+    return templates.TemplateResponse(
+        request,
+        "collection.html",
+        {
+            "page_key": page_key,
+            "title": title,
+            "subtitle": subtitle,
+            **context,
+        },
+    )
+
+
 def _render_projects(
     request: Request,
     session: Session,
@@ -146,6 +251,28 @@ def _render_projects(
         {"projects": projects, "error": error},
         status_code=status_code,
     )
+
+
+def _nuclei_template_context(request: Request) -> dict[str, Any]:
+    settings = getattr(request.app.state, "settings", None)
+    if not isinstance(settings, Settings):
+        return {
+            "nuclei_templates": [],
+            "nuclei_tags": [],
+            "nuclei_severities": _NUCLEI_SEVERITIES,
+            "nuclei_template_warnings": ["Application settings unavailable"],
+        }
+    catalog = discover_nuclei_templates(
+        resolve_repo_path(settings.tools.nuclei_templates_dir)
+    )
+    return {
+        "nuclei_templates": catalog.templates,
+        "nuclei_tags": sorted(
+            {tag for template in catalog.templates for tag in template.tags}
+        ),
+        "nuclei_severities": _NUCLEI_SEVERITIES,
+        "nuclei_template_warnings": catalog.warnings,
+    }
 
 
 def _render_project_detail(
@@ -169,6 +296,10 @@ def _render_project_detail(
     loop_runs = loops_service.list_loop_runs(session, project_id=project_id)
     plans = plans_service.list_plans(session, project_id=project_id)
     members = acl.list_project_members(session, project_id)
+    recon_endpoints = recon_service.list_endpoints(session, project_id=project_id)
+    recon_coverage = recon_service.list_coverage(session, project_id=project_id)
+    recon_leads = recon_service.list_leads(session, project_id=project_id)
+    recon_gaps = recon_service.derive_recon_gaps(session, project)
     priority_counts: dict[str, int] = {}
     for finding in findings:
         priority = (
@@ -187,6 +318,7 @@ def _render_project_detail(
         }
         for priority in priority_order
     ]
+    nuclei_context = _nuclei_template_context(request)
     return templates.TemplateResponse(
         request,
         "project_detail.html",
@@ -205,8 +337,13 @@ def _render_project_detail(
             "loop_runs": loop_runs,
             "plans": plans,
             "members": members,
+            "recon_endpoints": recon_endpoints,
+            "recon_coverage": recon_coverage,
+            "recon_leads": recon_leads,
+            "recon_gaps": recon_gaps,
             "priority_counts": priority_counts,
             "priority_bars": priority_bars,
+            **nuclei_context,
             "stats": {
                 "assets": len(assets),
                 "services": len(services),
@@ -265,13 +402,131 @@ def _render_loop_detail(
 ) -> Response:
     loop_run = loops_service.get_loop_run(session, loop_run_id)
     project = project_service.get_project(session, loop_run.project_id)
+    steps = sorted(loop_run.steps, key=lambda step: step.iteration)
+    jobs_by_id: dict[str, Any] = {}
+    for step in steps:
+        if step.job_id and step.job_id not in jobs_by_id:
+            try:
+                jobs_by_id[step.job_id] = job_service.get_job(session, step.job_id)
+            except BroskiError:
+                continue
     return templates.TemplateResponse(
         request,
         "loop_detail.html",
         {
             "loop_run": loop_run,
             "project": project,
-            "steps": sorted(loop_run.steps, key=lambda step: step.iteration),
+            "steps": steps,
+            "jobs_by_id": jobs_by_id,
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _render_finding_detail(
+    request: Request,
+    session: Session,
+    finding_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    finding = findings_service.get_finding(session, finding_id)
+    project = project_service.get_project(session, finding.project_id)
+    evidence_by_id = {
+        item.id: item
+        for item in evidence_service.list_evidence(
+            session, project_id=finding.project_id
+        )
+    }
+    linked_evidence = [
+        evidence_by_id[evidence_id]
+        for evidence_id in finding.evidence_ids
+        if evidence_id in evidence_by_id
+    ]
+    missing_evidence_ids = [
+        evidence_id
+        for evidence_id in finding.evidence_ids
+        if evidence_id not in evidence_by_id
+    ]
+    return templates.TemplateResponse(
+        request,
+        "finding_detail.html",
+        {
+            "finding": finding,
+            "project": project,
+            "risk": finding.risk_assessment,
+            "linked_evidence": linked_evidence,
+            "missing_evidence_ids": missing_evidence_ids,
+            "source_job_id": (finding.details or {}).get("job_id"),
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _render_job_detail(
+    request: Request,
+    session: Session,
+    job_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    job = job_service.get_job(session, job_id)
+    project = project_service.get_project(session, job.project_id)
+    return templates.TemplateResponse(
+        request,
+        "job_detail.html",
+        {
+            "job": job,
+            "project": project,
+            "evidences": sorted(
+                job.evidences, key=lambda item: item.created_at, reverse=True
+            ),
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _evidence_artifact_path(evidence: Evidence, settings: Settings) -> Path | None:
+    data_root = settings.app.data_dir.resolve()
+    path = (data_root / evidence.artifact_path).resolve()
+    if not path.is_relative_to(data_root) or not path.is_file():
+        return None
+    return path
+
+
+def _render_evidence_detail(
+    request: Request,
+    session: Session,
+    evidence_id: str,
+    *,
+    settings: Settings,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    evidence = evidence_service.get_evidence(session, evidence_id)
+    project = project_service.get_project(session, evidence.project_id)
+    path = _evidence_artifact_path(evidence, settings)
+    preview = ""
+    preview_truncated = False
+    preview_unavailable = path is None
+    if path is not None:
+        raw = path.read_bytes()
+        preview_truncated = len(raw) > 100_000
+        preview = raw[:100_000].decode("utf-8", errors="replace")
+    return templates.TemplateResponse(
+        request,
+        "evidence_detail.html",
+        {
+            "evidence": evidence,
+            "project": project,
+            "preview": preview,
+            "preview_truncated": preview_truncated,
+            "preview_unavailable": preview_unavailable,
             "error": error,
         },
         status_code=status_code,
@@ -314,6 +569,292 @@ def ui_login(
         request,
         "login.html",
         {"error": None, "next": next},
+    )
+
+
+@router.get("/findings", response_class=HTMLResponse)
+def ui_findings(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    findings: list[Any] = []
+    for project in projects:
+        findings.extend(
+            findings_service.list_findings(session, project_id=project.id)
+        )
+    findings.sort(key=lambda item: item.created_at, reverse=True)
+    findings, pagination = _paginate(findings, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "findings",
+        findings=findings,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/findings/{finding_id}", response_class=HTMLResponse)
+def ui_finding_detail(
+    finding_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_finding_detail(request, session, finding_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.get("/assets", response_class=HTMLResponse)
+def ui_assets(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    services_page: int = Query(default=1, ge=1),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    assets: list[Any] = []
+    services: list[Any] = []
+    for project in projects:
+        assets.extend(inventory_service.list_assets(session, project_id=project.id))
+        services.extend(
+            inventory_service.list_services(session, project_id=project.id)
+        )
+    assets, assets_pagination = _paginate(assets, page=page, per_page=per_page)
+    services, services_pagination = _paginate(
+        services, page=services_page, per_page=per_page
+    )
+    return _render_collection(
+        request,
+        "assets",
+        assets=assets,
+        services=services,
+        pagination=assets_pagination,
+        services_pagination=services_pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/evidence", response_class=HTMLResponse)
+def ui_evidence(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    allowed = set(project_names)
+    evidences = [
+        item
+        for item in evidence_service.list_evidence(session)
+        if item.project_id in allowed
+    ]
+    evidences, pagination = _paginate(evidences, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "evidence",
+        evidences=evidences,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/evidence/{evidence_id}", response_class=HTMLResponse)
+def ui_evidence_detail(
+    evidence_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        return _render_evidence_detail(
+            request, session, evidence_id, settings=settings
+        )
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.get("/evidence/{evidence_id}/download")
+def ui_evidence_download(
+    evidence_id: str,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    evidence = evidence_service.get_evidence(session, evidence_id)
+    path = _evidence_artifact_path(evidence, settings)
+    if path is None:
+        raise BroskiError(
+            "Evidence artifact is unavailable",
+            code="evidence_unavailable",
+            status_code=404,
+        )
+    media_type = (
+        "application/json"
+        if evidence.filename.endswith(".json")
+        else "text/plain; charset=utf-8"
+    )
+    return Response(
+        content=path.read_bytes(),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{evidence.filename}"'
+        },
+    )
+
+
+@router.get("/jobs", response_class=HTMLResponse)
+def ui_jobs(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    approvals_page: int = Query(default=1, ge=1),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    allowed = set(project_names)
+    jobs = [
+        item for item in job_service.list_jobs(session) if item.project_id in allowed
+    ]
+    approvals = [
+        item
+        for item in job_service.list_approvals(session)
+        if item.project_id in allowed
+    ]
+    jobs, jobs_pagination = _paginate(jobs, page=page, per_page=per_page)
+    approvals, approvals_pagination = _paginate(
+        approvals, page=approvals_page, per_page=per_page
+    )
+    return _render_collection(
+        request,
+        "jobs",
+        jobs=jobs,
+        approvals=approvals,
+        pagination=jobs_pagination,
+        approvals_pagination=approvals_pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/jobs/{job_id}", response_class=HTMLResponse)
+def ui_job_detail(
+    job_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_job_detail(request, session, job_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.get("/plans", response_class=HTMLResponse)
+def ui_plans(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    plans: list[Any] = []
+    for project in projects:
+        plans.extend(plans_service.list_plans(session, project_id=project.id))
+    plans.sort(key=lambda item: item.created_at, reverse=True)
+    plans, pagination = _paginate(plans, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "plans",
+        plans=plans,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/loops", response_class=HTMLResponse)
+def ui_loops(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    loop_runs: list[Any] = []
+    for project in projects:
+        loop_runs.extend(
+            loops_service.list_loop_runs(session, project_id=project.id)
+        )
+    loop_runs.sort(key=lambda item: item.created_at, reverse=True)
+    loop_runs, pagination = _paginate(loop_runs, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "loops",
+        loop_runs=loop_runs,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/reports", response_class=HTMLResponse)
+def ui_reports(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    reports: list[Any] = []
+    for project in projects:
+        reports.extend(reports_service.list_reports(session, project_id=project.id))
+    reports.sort(key=lambda item: item.created_at, reverse=True)
+    reports, pagination = _paginate(reports, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "reports",
+        reports=reports,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/audit", response_class=HTMLResponse)
+def ui_audit(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    events = []
+    for event in list_audit_events(session, limit=500):
+        if allowed is not None and event.project_id not in allowed:
+            continue
+        events.append(event)
+    events, pagination = _paginate(events, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "audit",
+        audit_events=events,
+        pagination=pagination,
+        project_names=project_names,
     )
 
 
@@ -479,7 +1020,6 @@ def ui_upsert_authorization(
     authorizer: str = Form(...),
     approval_reference: str = Form(...),
     authorized_targets: str = Form(...),
-    allowed_methods: list[str] = Form(default=[]),
     confirm: str | None = Form(default=None),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
@@ -492,7 +1032,6 @@ def ui_upsert_authorization(
             authorizer=authorizer,
             approval_reference=approval_reference,
             authorized_targets=_split_list(authorized_targets),
-            allowed_methods=allowed_methods,
             confirm=confirm == "true",
         )
     except (BroskiError, ValueError) as exc:
@@ -633,11 +1172,37 @@ def ui_submit_job(
     port: str = Form(default=""),
     protocol: str = Form(default=""),
     parameters: str = Form(default=""),
+    nuclei_templates: list[str] = Form(default=[]),
+    nuclei_tags: list[str] = Form(default=[]),
+    nuclei_severity: list[str] = Form(default=[]),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
     settings: Settings = Depends(get_settings),
 ) -> Response:
     try:
+        parameters_payload = _parse_json_object(parameters, "parameters")
+        if method.strip().lower() == "nuclei":
+            ui_filters: dict[str, list[str]] = {}
+            selected_templates = [item.strip() for item in nuclei_templates if item.strip()]
+            selected_tags = [item.strip() for item in nuclei_tags if item.strip()]
+            selected_severities = [
+                item.strip() for item in nuclei_severity if item.strip()
+            ]
+            if selected_templates:
+                ui_filters["templates"] = selected_templates
+            if selected_tags:
+                ui_filters["tags"] = selected_tags
+            if selected_severities:
+                ui_filters["severity"] = selected_severities
+            if ui_filters:
+                conflicts = sorted(set(ui_filters) & set(parameters_payload))
+                if conflicts:
+                    raise ValidationError(
+                        "Specify Nuclei filters via the form or parameters JSON, not both: "
+                        f"{conflicts}",
+                        code="invalid_parameters",
+                    )
+                parameters_payload = {**parameters_payload, **ui_filters}
         gateway.submit_tool_job(
             session,
             settings=settings,
@@ -647,7 +1212,7 @@ def ui_submit_job(
             target=target,
             port=_parse_optional_port(port, "port"),
             protocol=protocol.strip().lower() or None,
-            parameters=_parse_json_object(parameters, "parameters"),
+            parameters=parameters_payload,
         )
     except (BroskiError, ValueError) as exc:
         return _render_project_detail(
@@ -664,6 +1229,7 @@ def _decide_approval_ui(
     approve: bool,
     actor_id: str,
     reason: str | None,
+    next_url: str = "",
 ) -> Response:
     try:
         approval = job_service.decide_approval(
@@ -686,7 +1252,8 @@ def _decide_approval_ui(
         return _render_projects(
             request, session, error=exc.message, status_code=exc.status_code
         )
-    return RedirectResponse(url=f"/projects/{approval.job.project_id}", status_code=303)
+    fallback = f"/projects/{approval.job.project_id}"
+    return RedirectResponse(url=_safe_next(next_url, fallback), status_code=303)
 
 
 @router.post("/ui/approvals/{approval_id}/approve")
@@ -694,6 +1261,7 @@ def ui_approve_approval(
     approval_id: str,
     request: Request,
     reason: str = Form(default=""),
+    next: str = Form(default=""),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
@@ -704,6 +1272,7 @@ def ui_approve_approval(
         approve=True,
         actor_id=actor_id,
         reason=reason.strip() or None,
+        next_url=next,
     )
 
 
@@ -712,6 +1281,7 @@ def ui_deny_approval(
     approval_id: str,
     request: Request,
     reason: str = Form(default=""),
+    next: str = Form(default=""),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
@@ -722,7 +1292,47 @@ def ui_deny_approval(
         approve=False,
         actor_id=actor_id,
         reason=reason.strip() or None,
+        next_url=next,
     )
+
+
+@router.post("/ui/findings/bulk-validation")
+def ui_bulk_validate_findings(
+    request: Request,
+    finding_ids: list[str] = Form(default=[]),
+    validation_status: str = Form(...),
+    note: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    try:
+        for finding_id in finding_ids:
+            finding = findings_service.get_finding(session, finding_id)
+            if allowed is not None and finding.project_id not in allowed:
+                raise BroskiError(
+                    "No access to this project",
+                    code="project_forbidden",
+                    status_code=403,
+                )
+            findings_service.update_finding_validation(
+                session,
+                actor_id=actor_id,
+                finding_id=finding_id,
+                validation_status=validation_status,
+                note=note.strip() or None,
+            )
+    except BroskiError as exc:
+        return _render_collection(
+            request,
+            "findings",
+            findings=[],
+            pagination={},
+            project_names={},
+            error=exc.message,
+        )
+    return RedirectResponse(url="/findings", status_code=303)
 
 
 @router.post("/ui/findings/{finding_id}/validation")
@@ -731,6 +1341,7 @@ def ui_validate_finding(
     request: Request,
     validation_status: str = Form(...),
     note: str = Form(default=""),
+    next: str = Form(default=""),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
@@ -745,6 +1356,14 @@ def ui_validate_finding(
     except BroskiError as exc:
         existing = session.get(Finding, finding_id)
         if existing is not None:
+            if next.startswith(f"/findings/{finding_id}"):
+                return _render_finding_detail(
+                    request,
+                    session,
+                    finding_id,
+                    error=exc.message,
+                    status_code=exc.status_code,
+                )
             return _render_project_detail(
                 request,
                 session,
@@ -755,7 +1374,49 @@ def ui_validate_finding(
         return _render_projects(
             request, session, error=exc.message, status_code=exc.status_code
         )
-    return RedirectResponse(url=f"/projects/{finding.project_id}", status_code=303)
+    fallback = f"/projects/{finding.project_id}"
+    return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
+
+
+@router.post("/ui/evidence/bulk-validation")
+def ui_bulk_validate_evidence(
+    request: Request,
+    evidence_ids: list[str] = Form(default=[]),
+    validation_status: str = Form(...),
+    note: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    try:
+        for evidence_id in evidence_ids:
+            evidence = session.get(Evidence, evidence_id)
+            if evidence is None:
+                continue
+            if allowed is not None and evidence.project_id not in allowed:
+                raise BroskiError(
+                    "No access to this project",
+                    code="project_forbidden",
+                    status_code=403,
+                )
+            findings_service.update_evidence_validation(
+                session,
+                actor_id=actor_id,
+                evidence_id=evidence_id,
+                validation_status=validation_status,
+                note=note.strip() or None,
+            )
+    except BroskiError as exc:
+        return _render_collection(
+            request,
+            "evidence",
+            evidences=[],
+            pagination={},
+            project_names={},
+            error=exc.message,
+        )
+    return RedirectResponse(url="/evidence", status_code=303)
 
 
 @router.post("/ui/evidence/{evidence_id}/validation")
@@ -764,6 +1425,7 @@ def ui_validate_evidence(
     request: Request,
     validation_status: str = Form(...),
     note: str = Form(default=""),
+    next: str = Form(default=""),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
@@ -788,7 +1450,81 @@ def ui_validate_evidence(
         return _render_projects(
             request, session, error=exc.message, status_code=exc.status_code
         )
-    return RedirectResponse(url=f"/projects/{evidence.project_id}", status_code=303)
+    fallback = f"/projects/{evidence.project_id}"
+    return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/recon/run")
+def ui_run_autonomous_recon(
+    project_id: str,
+    request: Request,
+    objective: str = Form(default=""),
+    max_tasks: str = Form(default="8"),
+    allow_recon_loop: str | None = Form(default=None),
+    background: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        try:
+            max_tasks_value = int(max_tasks.strip())
+        except ValueError as exc:
+            raise ValidationError(
+                "max_tasks must be an integer", code="invalid_plan_config"
+            ) from exc
+        plan = create_assessment_plan(
+            session,
+            settings=settings,
+            project_id=project_id,
+            actor_id=actor_id,
+            objective=objective.strip()
+            or "Perform autonomous reconnaissance using passive recon agents and "
+            "bounded active discovery, then correlate gaps and draft a report.",
+            max_tasks=max_tasks_value,
+            allow_recon_loop=allow_recon_loop == "true",
+            background=background != "false",
+            orchestration_mode="autonomous",
+            provider=provider,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/plans/{plan.id}", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/recon/analyze")
+def ui_run_recon_analysis(
+    project_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        run_recon_analysis_suite(
+            session,
+            settings=settings,
+            project_id=project_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#recon", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/loops/recon")
@@ -899,6 +1635,7 @@ def ui_create_plan(
     max_tasks: str = Form(default="8"),
     allow_recon_loop: str | None = Form(default=None),
     background: str | None = Form(default=None),
+    orchestration_mode: str = Form(default="standard"),
     scheduled_for: str = Form(default=""),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
@@ -926,6 +1663,9 @@ def ui_create_plan(
             max_tasks=max_tasks_value,
             allow_recon_loop=allow_recon_loop == "true",
             background=background == "true",
+            orchestration_mode=orchestration_mode
+            if orchestration_mode in ("standard", "autonomous")
+            else "standard",
             scheduled_for=scheduled_value,
             provider=provider,
         )
