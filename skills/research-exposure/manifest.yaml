@@ -1,0 +1,20 @@
+id: research-exposure
+version: "1.0.0"
+title: Exposure and Misconfiguration Research
+description: Analyze exposed management interfaces, default content, documentation, permissive methods, and missing security headers.
+applies_to:
+  - research_exposure
+triggers:
+  - exposure research
+  - misconfiguration analysis
+  - security headers
+allowed_methods: []
+required_evidence:
+  - research evidence/reference links
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Analysis only; no tool execution. Validation actions require explicit operator approval.
+enabled: true

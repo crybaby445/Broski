@@ -19,6 +19,7 @@ from broski.agents.providers.base import LLMMessage, LLMProvider
 from broski.agents.providers.budget import BudgetedProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.registry import AGENT_REGISTRY
+from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.results import TaskResult
 from broski.agents.skills import Skill, build_system_prompt, get_skill
 from broski.core.config import Settings
@@ -41,6 +42,7 @@ from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
+from broski.domain import research as research_service
 from broski.domain.audit import record_audit_event
 
 MAX_PLAN_TASKS = 12
@@ -62,8 +64,21 @@ RECON_AGENT_TASK_TYPES = (
     "recon_validate",
 )
 RECON_SUITE_TASK_TYPES = ("recon_suite",)
+RESEARCH_AGENT_TASK_TYPES = (
+    "research_intake",
+    "research_vuln",
+    "research_exposure",
+    "research_exploit",
+    "research_correlate",
+    "research_validate",
+)
+RESEARCH_SUITE_TASK_TYPES = ("research_suite",)
 PASSIVE_AGENT_TASK_TYPES = (
-    ANALYSIS_TASK_TYPES + RECON_AGENT_TASK_TYPES + RECON_SUITE_TASK_TYPES
+    ANALYSIS_TASK_TYPES
+    + RECON_AGENT_TASK_TYPES
+    + RECON_SUITE_TASK_TYPES
+    + RESEARCH_AGENT_TASK_TYPES
+    + RESEARCH_SUITE_TASK_TYPES
 )
 TASK_SPECS: dict[str, dict[str, Any]] = {
     spec.task_type: spec.to_task_spec()
@@ -136,6 +151,7 @@ def _default_tasks(
         tasks.append({"task_type": "recon_loop", "parameters": {"max_iterations": 3}})
     if autonomous:
         tasks.append({"task_type": "recon_suite", "parameters": {}})
+        tasks.append({"task_type": "research_suite", "parameters": {}})
         tasks.extend(
             [
                 {"task_type": "analysis_vuln", "parameters": {}},
@@ -807,8 +823,12 @@ def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str,
             loops_service.list_loop_runs(session, project_id=project.id)
         ),
         "reports": len(reports_service.list_reports(session, project_id=project.id)),
+        "research_items": len(
+            research_service.list_research_items(session, project_id=project.id)
+        ),
         "has_authorization": project.authorization is not None,
         "recon": recon_service.recon_planning_context(session, project),
+        "research": research_service.research_planning_context(session, project),
     }
 
 
@@ -1160,6 +1180,21 @@ def _run_plan_task_in_thread(
                 "error": None if ok else "Recon suite failed",
                 "retryable": False,
             }
+        if task_type == "research_suite":
+            research_suite = run_research_analysis_suite(
+                task_session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+                provider=provider,
+            )
+            research_ok = research_suite.status in ("succeeded", "partial")
+            return {
+                "status": "completed" if research_ok else "failed",
+                "output_summary": {"research_suite": research_suite.model_dump()},
+                "error": None if research_ok else "Research suite failed",
+                "retryable": False,
+            }
         if task_type in PASSIVE_AGENT_TASK_TYPES:
             outcome = _run_analysis_task(
                 task_type,
@@ -1425,14 +1460,17 @@ def _execute_plan_cycle(
                 "orchestration_mode": plan.orchestration_mode,
                 "project_snapshot": _project_snapshot(session, project),
                 "recon": recon_service.recon_planning_context(session, project),
+                "research": research_service.research_planning_context(session, project),
                 "objective": plan.objective,
                 "max_tasks": plan.max_tasks,
                 "allow_recon_loop": plan.allow_recon_loop,
                 "allowed_task_types": list_plan_task_types(),
                 "instructions": (
                     "Use authoritative tools only through allowlisted tasks; passive recon "
-                    "agents before active recon_loop; use recon gaps/coverage to prioritize "
-                    "and replan within limits. Never expand scope or self-approve."
+                    "agents before active recon_loop; run research_suite/research agents on "
+                    "recon results before vulnerability analysis and reporting; use recon/"
+                    "research gaps to prioritize and replan within limits. Never expand scope "
+                    "or self-approve."
                 ),
             }
             try:

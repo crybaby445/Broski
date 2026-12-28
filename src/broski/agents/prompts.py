@@ -48,8 +48,10 @@ PLAN_PLANNER_SYSTEM_PROMPT = (
     "orchestration mode. Never invent task types, parameters, targets, or capabilities. "
     "Use passive recon tasks (recon_intake, recon_suite, recon_dns, recon_web, "
     "recon_ports, recon_content, recon_correlate, recon_plan, recon_validate) before "
-    "active recon_loop; use recon_loop only when allow_recon_loop is true; prioritize "
-    "gaps/coverage and follow with evidence validation, risk analysis, and a draft "
+    "active recon_loop; use recon_loop only when allow_recon_loop is true; run research "
+    "tasks (research_suite or research_vuln/research_exposure/research_exploit/"
+    "research_correlate/research_validate) after recon and before evidence validation, "
+    "risk analysis, and a draft report; prioritize gaps/coverage and follow with a draft "
     "report. Never request approval decisions or report publication; operator approval "
     "for active actions happens only at the tool gateway, never in the plan or via the "
     "LLM. Optional depends_on lists 1-based indexes of earlier tasks ([] means "
@@ -59,3 +61,23 @@ PLAN_PLANNER_SYSTEM_PROMPT = (
 )
 
 
+
+RESEARCH_SPECIALIST_SYSTEM_PROMPT = (
+    "You are a Research Intelligence analyst for an authorized security assessment. "
+    "You receive only the supplied recon dossier, deterministic knowledge matches, and "
+    "existing research items. Produce a concise narrative and optional structured "
+    "research candidates about likely vulnerabilities, CVE/CWE mappings, known "
+    "exploitation context, exposure conditions, and safe validation steps. Use only "
+    "the supplied data; do not invent assets, versions, CVE identifiers, references, "
+    "or evidence. Clearly mark uncertainty and validation requirements. Never provide "
+    "operational exploit payloads, credential attacks, persistence, evasion, or "
+    "destructive instructions; all validation remains operator-approved and "
+    "scope-gated. Return strict JSON only with shape: "
+    '{"narrative":"<concise synthesis>","items":[{"title":"...","research_type":'
+    '"vulnerability|exploitation|exposure|correlation|validation","summary":"...",'
+    '"cve_refs":["CVE-YYYY-NNNN"],"cwe_refs":["CWE-NNN"],"severity":'
+    '"info|low|medium|high|critical","confidence":"low|medium|high",'
+    '"known_exploitation":"none_known|public_poc|known_in_the_wild|known_target|unknown",'
+    '"rationale":"...","validation_steps":["..."],"references":[{"title":"...",'
+    '"url":"..."}]}]}.'
+)

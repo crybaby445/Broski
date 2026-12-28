@@ -20,6 +20,7 @@ def test_sidebar_global_navigation_and_collection_pages(client: TestClient) -> N
         'href="/plans"',
         'href="/loops"',
         'href="/reports"',
+        'href="/research"',
         'href="/audit"',
         'href="/skills"',
     ):
@@ -66,6 +67,7 @@ def test_sidebar_global_navigation_and_collection_pages(client: TestClient) -> N
         "/plans": ("Assessment plans", "Sidebar Lab", plan_id[:8]),
         "/loops": ("Recon loops", "No recon loop runs yet."),
         "/reports": ("Reports", "Sidebar Lab", "technical"),
+        "/research": ("Research", "No research items yet."),
         "/audit": ("Audit log", "project.created", "Sidebar Lab"),
     }
     for path, markers in expected.items():

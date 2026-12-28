@@ -173,6 +173,13 @@ def test_plan_task_catalog_and_validation() -> None:
         "recon_validate",
         "recon_suite",
         "recon_loop",
+        "research_intake",
+        "research_vuln",
+        "research_exposure",
+        "research_exploit",
+        "research_correlate",
+        "research_validate",
+        "research_suite",
         "report_generate",
     } == set(catalog)
     assert validate_plan_task("analysis_recon", {}) == {}

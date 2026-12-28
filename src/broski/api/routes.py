@@ -18,6 +18,7 @@ from broski.agents.master import (
 from broski.agents.orchestrator import AnalysisSummary, run_project_analysis
 from broski.agents.providers import LLMProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
+from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.skills import list_skill_summaries
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.api.schemas import (
@@ -61,6 +62,8 @@ from broski.api.schemas import (
     ReportCreateRequest,
     ReportPublishRequest,
     ReportResponse,
+    ResearchItemResponse,
+    ResearchSuiteResponse,
     RiskAssessmentResponse,
     ScopeRuleCreate,
     ScopeRuleResponse,
@@ -102,6 +105,7 @@ from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
+from broski.domain import research as research_service
 from broski.domain import summary as summary_service
 from broski.domain import users as users_service
 from broski.domain.audit import list_audit_events
@@ -949,6 +953,57 @@ def get_project_agent_runs(
 ) -> list[AgentRun]:
     project_service.get_project(session, project_id)
     return findings_service.list_agent_runs(session, project_id=project_id)
+
+
+@router.post(
+    "/projects/{project_id}/research/run",
+    response_model=ResearchSuiteResponse,
+    status_code=status.HTTP_200_OK,
+)
+def run_research_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> ResearchSuiteResponse:
+    suite = run_research_analysis_suite(
+        session,
+        settings=settings,
+        project_id=project_id,
+        actor_id=actor_id,
+        provider=provider,
+    )
+    return ResearchSuiteResponse.model_validate(suite.model_dump())
+
+
+@router.get("/projects/{project_id}/research")
+def get_research_overview(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    project = project_service.get_project(session, project_id)
+    return research_service.research_snapshot(session, project)
+
+
+@router.get(
+    "/projects/{project_id}/research/items",
+    response_model=list[ResearchItemResponse],
+)
+def list_project_research_items(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[Any]:
+    project_service.get_project(session, project_id)
+    return research_service.list_research_items(session, project_id=project_id)
+
+
+@router.get("/research/{research_item_id}", response_model=ResearchItemResponse)
+def get_research_item_endpoint(
+    research_item_id: str,
+    session: Session = Depends(get_session),
+) -> Any:
+    return research_service.get_research_item(session, research_item_id)
 
 
 @router.post(

@@ -438,6 +438,61 @@
   {% endif %}
 </section>
 
+{% elif page_key == "research" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Research</h2>
+    <span class="muted mono">{{ pagination.total if pagination else research_items | length }} item(s)</span>
+  </div>
+  {% if research_items %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="research" placeholder="Filter research (title, CVE/CWE, asset, type)…" aria-label="Filter research">
+    <select data-filter-status="research" aria-label="Filter research by validation status">
+      <option value="">All validation statuses</option>
+      {% for status in ["candidate", "needs_review", "supported", "rejected"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Type</th><th>Research item</th><th>Project</th><th>Severity / Priority</th><th>CVE / CWE</th><th>Confidence / Exploitation</th><th>Validation</th><th>Asset</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for item in research_items %}
+        <tr data-filter-row="research" data-status="{{ item.validation_status }}" data-search="{{ item.title }} {{ item.summary }} {{ item.research_type }} {{ item.cve_refs | join(' ') }} {{ item.cwe_refs | join(' ') }} {{ item.asset_identifier or '' }} {{ item.product or '' }} {{ item.version or '' }} {{ item.known_exploitation or '' }} {{ item.validation_status }}">
+          <td><span class="badge">{{ item.research_type }}</span></td>
+          <td><a href="/research/{{ item.id }}"><strong>{{ item.title }}</strong></a><br><span class="dim mono">{{ item.source or "" }} · {{ item.id[:8] }}</span></td>
+          <td><a href="/projects/{{ item.project_id }}#research">{{ project_names.get(item.project_id, item.project_id) }}</a></td>
+          <td>
+            {% if item.severity %}<span class="badge" data-priority="{{ item.severity }}">{{ item.severity }}</span>{% endif %}
+            {% if item.cvss_score is not none %}<br><span class="mono">CVSS {{ item.cvss_score }}</span>{% endif %}
+          </td>
+          <td>
+            {% for cve in item.cve_refs %}<span class="badge" data-priority="high">{{ cve }}</span> {% endfor %}
+            {% for cwe in item.cwe_refs %}<span class="badge">{{ cwe }}</span> {% endfor %}
+          </td>
+          <td>
+            <span class="badge">{{ item.confidence }}</span>
+            {% if item.known_exploitation %}<br><span class="badge" data-priority="{{ 'high' if item.known_exploitation in ['public_poc', 'known_in_the_wild', 'known_target'] else 'info' }}">{{ item.known_exploitation }}</span>{% endif %}
+          </td>
+          <td><span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span></td>
+          <td>
+            {% if item.asset_identifier %}<code>{{ item.asset_identifier }}</code>{% if item.port %}:{{ item.port }}{% endif %}
+            {% if item.product %}<br><span class="muted">{{ item.product }}{% if item.version %} {{ item.version }}{% endif %}</span>{% endif %}
+            {% else %}<span class="muted">-</span>{% endif %}
+          </td>
+          <td class="muted">{{ item.first_seen }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/research") }}
+  {% else %}
+  <div class="empty-state">No research items yet. Run research agents from a project after recon.</div>
+  {% endif %}
+</section>
+
 {% elif page_key == "audit" %}
 <section class="card">
   <div class="card-head">

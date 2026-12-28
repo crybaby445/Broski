@@ -488,6 +488,51 @@ class ReconSuiteResponse(BaseModel):
     outputs: list[dict[str, Any]]
 
 
+class ResearchItemResponse(ORMResponse):
+    id: str
+    project_id: str
+    asset_id: str | None
+    asset_identifier: str | None
+    port: int | None
+    protocol: str | None
+    service: str | None
+    product: str | None
+    version: str | None
+    research_type: str
+    title: str
+    summary: str
+    cve_refs: list[str]
+    cwe_refs: list[str]
+    severity: str | None
+    cvss_score: float | None
+    confidence: str
+    known_exploitation: str | None
+    validation_status: str
+    source: str | None
+    references: list[dict[str, Any]]
+    evidence_ids: list[str]
+    finding_ids: list[str]
+    dedupe_fingerprint: str
+    details: dict[str, Any]
+    first_seen: datetime
+    last_seen: datetime
+
+
+class ResearchSuiteResponse(BaseModel):
+    project_id: str
+    status: str
+    agents: list[str]
+    agent_run_ids: list[str]
+    llm_used: bool
+    llm_calls: int
+    llm_total_tokens: int
+    llm_errors: list[str]
+    outputs: list[dict[str, Any]]
+    item_count: int
+    item_ids: list[str]
+    cve_count: int
+
+
 class IngestResponse(BaseModel):
     evidence_id: str
     report_format: str

@@ -19,6 +19,7 @@ from broski.agents.master import create_assessment_plan, resume_assessment_plan
 from broski.agents.orchestrator import run_project_analysis
 from broski.agents.providers import LLMProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
+from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.skills import list_skill_summaries
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.core.config import Settings
@@ -35,6 +36,7 @@ from broski.domain import plans as plans_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
+from broski.domain import research as research_service
 from broski.domain import users as users_service
 from broski.domain.audit import list_audit_events
 from broski.domain.nuclei_templates import discover_nuclei_templates
@@ -174,6 +176,11 @@ COLLECTION_META: dict[str, tuple[str, str]] = {
         "Reports",
         "Generated draft, approved, and published reports across accessible projects.",
     ),
+    "research": (
+        "Research",
+        "Research intelligence items, CVE/CWE mappings, and known-exploitation "
+        "context across accessible projects.",
+    ),
     "audit": (
         "Audit log",
         "Append-only audit trail for projects you can access.",
@@ -300,6 +307,10 @@ def _render_project_detail(
     recon_coverage = recon_service.list_coverage(session, project_id=project_id)
     recon_leads = recon_service.list_leads(session, project_id=project_id)
     recon_gaps = recon_service.derive_recon_gaps(session, project)
+    research_snapshot = research_service.research_snapshot(session, project)
+    research_items = research_service.list_research_items(
+        session, project_id=project_id
+    )
     priority_counts: dict[str, int] = {}
     for finding in findings:
         priority = (
@@ -341,6 +352,9 @@ def _render_project_detail(
             "recon_coverage": recon_coverage,
             "recon_leads": recon_leads,
             "recon_gaps": recon_gaps,
+            "research_snapshot": research_snapshot,
+            "research_items": research_items,
+            "research_gaps": research_snapshot.get("gaps", []),
             "priority_counts": priority_counts,
             "priority_bars": priority_bars,
             **nuclei_context,
@@ -460,6 +474,64 @@ def _render_finding_detail(
             "linked_evidence": linked_evidence,
             "missing_evidence_ids": missing_evidence_ids,
             "source_job_id": (finding.details or {}).get("job_id"),
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _render_research_detail(
+    request: Request,
+    session: Session,
+    research_item_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    item = research_service.get_research_item(session, research_item_id)
+    project = project_service.get_project(session, item.project_id)
+    evidence_by_id = {
+        evidence.id: evidence
+        for evidence in evidence_service.list_evidence(
+            session, project_id=item.project_id
+        )
+    }
+    finding_by_id = {
+        finding.id: finding
+        for finding in findings_service.list_findings(
+            session, project_id=item.project_id
+        )
+    }
+    linked_evidence = [
+        evidence_by_id[evidence_id]
+        for evidence_id in item.evidence_ids
+        if evidence_id in evidence_by_id
+    ]
+    linked_findings = [
+        finding_by_id[finding_id]
+        for finding_id in item.finding_ids
+        if finding_id in finding_by_id
+    ]
+    missing_evidence_ids = [
+        evidence_id
+        for evidence_id in item.evidence_ids
+        if evidence_id not in evidence_by_id
+    ]
+    missing_finding_ids = [
+        finding_id
+        for finding_id in item.finding_ids
+        if finding_id not in finding_by_id
+    ]
+    return templates.TemplateResponse(
+        request,
+        "research_detail.html",
+        {
+            "item": item,
+            "project": project,
+            "linked_evidence": linked_evidence,
+            "linked_findings": linked_findings,
+            "missing_evidence_ids": missing_evidence_ids,
+            "missing_finding_ids": missing_finding_ids,
             "error": error,
         },
         status_code=status_code,
@@ -605,6 +677,47 @@ def ui_finding_detail(
 ) -> Response:
     try:
         return _render_finding_detail(request, session, finding_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.get("/research", response_class=HTMLResponse)
+def ui_research(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    research_items: list[Any] = []
+    for project in projects:
+        research_items.extend(
+            research_service.list_research_items(session, project_id=project.id)
+        )
+    research_items.sort(key=lambda item: item.first_seen, reverse=True)
+    research_items, pagination = _paginate(
+        research_items, page=page, per_page=per_page
+    )
+    return _render_collection(
+        request,
+        "research",
+        research_items=research_items,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/research/{research_item_id}", response_class=HTMLResponse)
+def ui_research_detail(
+    research_item_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_research_detail(request, session, research_item_id)
     except BroskiError as exc:
         return _render_projects(
             request, session, error=exc.message, status_code=exc.status_code
@@ -1296,6 +1409,41 @@ def ui_deny_approval(
     )
 
 
+@router.post("/ui/research/{research_item_id}/validation")
+def ui_validate_research(
+    research_item_id: str,
+    request: Request,
+    validation_status: str = Form(...),
+    note: str = Form(default=""),
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        item = research_service.update_research_validation(
+            session,
+            actor_id=actor_id,
+            research_item_id=research_item_id,
+            validation_status=validation_status,
+            note=note.strip() or None,
+        )
+    except BroskiError as exc:
+        try:
+            return _render_research_detail(
+                request,
+                session,
+                research_item_id,
+                error=exc.message,
+                status_code=exc.status_code,
+            )
+        except BroskiError:
+            return _render_projects(
+                request, session, error=exc.message, status_code=exc.status_code
+            )
+    fallback = f"/research/{item.id}"
+    return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
+
+
 @router.post("/ui/findings/bulk-validation")
 def ui_bulk_validate_findings(
     request: Request,
@@ -1525,6 +1673,34 @@ def ui_run_recon_analysis(
             status_code=_status_code(exc),
         )
     return RedirectResponse(url=f"/projects/{project_id}#recon", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/research/run")
+def ui_run_research(
+    project_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        run_research_analysis_suite(
+            session,
+            settings=settings,
+            project_id=project_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#research", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/loops/recon")

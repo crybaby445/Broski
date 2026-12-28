@@ -1,0 +1,19 @@
+id: research-intake
+version: "1.0.0"
+title: Research Intake and Dossier Review
+description: Review recon results and build a bounded research dossier for vulnerability, CVE, and exploitation analysis.
+applies_to:
+  - research_intake
+triggers:
+  - research intake
+  - recon handoff
+allowed_methods: []
+required_evidence:
+  - research evidence/reference links
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Analysis only; no tool execution. Validation actions require explicit operator approval.
+enabled: true

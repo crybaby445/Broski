@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from broski.core.errors import NotFoundError
+from broski.core.errors import NotFoundError, ValidationError
 from broski.db.models import AssessmentProject, ResearchItem, utcnow
 from broski.domain import evidence as evidence_service
 from broski.domain import findings as findings_service
@@ -115,10 +115,16 @@ def _merge_references(current: Any, incoming: Any) -> list[dict[str, str]]:
         if key in seen:
             continue
         seen.add(key)
+        raw_url = str(reference.get("url") or "").strip()
+        safe_url = (
+            raw_url
+            if raw_url.startswith(("http://", "https://"))
+            else ""
+        )
         merged.append(
             {
-                "title": str(reference.get("title") or ""),
-                "url": str(reference.get("url") or ""),
+                "title": str(reference.get("title") or safe_url or raw_url),
+                "url": safe_url,
             }
         )
     return merged
@@ -504,7 +510,8 @@ def derive_research_gaps(
             {
                 "code": "cve_research_missing",
                 "severity": "medium",
-                "message": "Services have product/version fingerprints but no CVE research items exist.",
+                "message": "Services have product/version fingerprints but no CVE "
+                "research items exist.",
             }
         )
     exploitation_statuses = {"public_poc", "known_in_the_wild", "known_target"}
@@ -599,3 +606,48 @@ def research_planning_context(
         ],
         "gaps": derive_research_gaps(session, project),
     }
+
+
+def update_research_validation(
+    session: Session,
+    *,
+    actor_id: str,
+    research_item_id: str,
+    validation_status: str,
+    note: str | None = None,
+) -> ResearchItem:
+    if validation_status not in RESEARCH_VALIDATION_STATUSES:
+        raise ValidationError(
+            f"validation_status must be one of {list(RESEARCH_VALIDATION_STATUSES)}",
+            code="invalid_validation_status",
+        )
+    item = get_research_item(session, research_item_id)
+    before = {
+        "validation_status": item.validation_status,
+        "validation_review": (item.details or {}).get("validation_review"),
+    }
+    review = {
+        "status": validation_status,
+        "note": note,
+        "actor_id": actor_id,
+        "reviewed_at": utcnow().isoformat(),
+    }
+    item.validation_status = validation_status
+    details = dict(item.details or {})
+    details["validation_review"] = review
+    item.details = details
+    item.last_seen = utcnow()
+    session.flush()
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="research.validation_updated",
+        entity_type="research_item",
+        entity_id=item.id,
+        project_id=item.project_id,
+        before=before,
+        after={"validation_status": validation_status, "validation_review": review},
+        details={"note": note},
+    )
+    session.commit()
+    return item

@@ -146,6 +146,20 @@ upgrade through all revisions verified.
   parameters, and errors; loop steps link to job results with inline result previews;
   evidence detail pages render safe raw-output previews with download links
   (`tests/test_web.py`).
+- Research intelligence phase: 6 passive research agents/skills (`research_intake`,
+  `research_vuln`, `research_exposure`, `research_exploit`, `research_correlate`,
+  `research_validate`), `research_suite` task and autonomous fallback ordering after
+  recon, deterministic Tomcat/Apache/exposure knowledge matching with CVE/CWE/known
+  exploitation context, `research_items` model + migration `research_items_001`,
+  research APIs/UI/report section, and QA gating for LLM-generated candidates
+  (`tests/test_research_phase.py`).
+- Research UI integration: sidebar **Research** link with count badge, global `/research`
+  collection page with search/validation filters/pagination, dedicated
+  `/research/{id}` detail page (summary, CVEs/CWEs, exploitation context, references,
+  validation steps, linked findings/evidence, structured payload), analyst validation
+  form (`candidate`/`needs_review`/`supported`/`rejected` + note) with audit event,
+  project research cards linking to detail pages (`tests/test_research_phase.py`,
+  `test_ui_sidebar.py`).
 - Multi-user auth/RBAC, external job queue, object storage, and container sandboxing are
   documented as future work in `docs/future-multi-user.md` and not implemented in v1.
 - LLM calls are optional enrichment; live provider calls require API keys. Protocol

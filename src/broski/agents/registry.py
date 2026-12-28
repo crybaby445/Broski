@@ -19,6 +19,14 @@ from broski.agents.recon_specialists import (
     ReconStrategyAgent,
     WebSurfaceAgent,
 )
+from broski.agents.research_specialists import (
+    ResearchCorrelateAgent,
+    ResearchExploitAgent,
+    ResearchExposureAgent,
+    ResearchIntakeAgent,
+    ResearchQAAgent,
+    ResearchVulnAgent,
+)
 from broski.agents.risk_analyst import RiskAnalystAgent
 from broski.agents.vuln_analyst import VulnAnalystAgent
 from broski.domain import reports as reports_service
@@ -166,6 +174,88 @@ AGENT_REGISTRY.register(
         description=(
             "Run the passive recon analysis suite (intake, DNS, web, ports, content, "
             "correlation, strategy, QA) over stored inventory/evidence."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=None,
+    )
+)
+
+for _research_spec in (
+    (
+        "research_intake",
+        "research_intake",
+        "ResearchIntakeAgent",
+        "Review recon results and prepare the bounded research dossier.",
+        ResearchIntakeAgent,
+    ),
+    (
+        "research_vuln",
+        "research_vuln",
+        "ResearchVulnAgent",
+        "Analyze fingerprints and findings for likely vulnerabilities, CVEs, and CWEs.",
+        ResearchVulnAgent,
+    ),
+    (
+        "research_exposure",
+        "research_exposure",
+        "ResearchExposureAgent",
+        "Analyze exposed interfaces, default content, permissive methods, and missing headers.",
+        ResearchExposureAgent,
+    ),
+    (
+        "research_exploit",
+        "research_exploit",
+        "ResearchExploitAgent",
+        "Analyze known exploitation context and safe validation preconditions.",
+        ResearchExploitAgent,
+    ),
+    (
+        "research_correlate",
+        "research_correlate",
+        "ResearchCorrelateAgent",
+        "Correlate research items with assets, findings, evidence, and research gaps.",
+        ResearchCorrelateAgent,
+    ),
+    (
+        "research_validate",
+        "research_validate",
+        "ResearchQAAgent",
+        "Validate research evidence links, references, identifiers, and confidence.",
+        ResearchQAAgent,
+    ),
+):
+    (
+        _research_agent_id,
+        _research_task_type,
+        _research_label,
+        _research_description,
+        _research_factory,
+    ) = _research_spec
+    AGENT_REGISTRY.register(
+        AgentSpec(
+            agent_id=_research_agent_id,
+            task_type=_research_task_type,
+            description=f"{_research_description} ({_research_label})",
+            parameters={
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            },
+            factory=_research_factory,
+        )
+    )
+
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="research_suite",
+        task_type="research_suite",
+        description=(
+            "Run the passive research suite (intake, vulnerability/CVE, exposure, "
+            "exploitation context, correlation, evidence QA) over stored recon results."
         ),
         parameters={
             "type": "object",

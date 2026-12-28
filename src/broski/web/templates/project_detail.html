@@ -90,6 +90,7 @@
     <a href="#members">Members</a>
     <a href="#assets">Assets</a>
     <a href="#recon">Recon</a>
+    <a href="#research">Research</a>
     <a href="#ingest">Ingest</a>
     <a href="#jobs">Jobs</a>
     <a href="#loops">Loops</a>
@@ -469,6 +470,105 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
+</section>
+
+<section class="card" id="research">
+  <div class="card-head">
+    <h2>Research intelligence</h2>
+    <span class="muted mono">{{ research_snapshot.item_count }} item(s) · {{ research_snapshot.cve_count }} CVE(s)</span>
+  </div>
+  <p class="muted">Pass recon assets, services, endpoints, findings, evidence, and coverage to research agents for vulnerability, CVE, exposure, and known-exploitation analysis. Research is passive analysis only; validation actions remain policy/approval gated.</p>
+  <form method="post" action="/ui/projects/{{ project.id }}/research/run">
+    <div class="form-actions"><button type="submit">Run research agents</button></div>
+  </form>
+  {% if research_gaps %}
+  <h3>Research gaps</h3>
+  <div class="tag-list">
+    {% for gap in research_gaps %}
+    <span class="badge" data-priority="{{ 'high' if gap.severity == 'high' else ('medium' if gap.severity == 'medium' else 'low') }}" title="{{ gap.message }}">{{ gap.code }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if research_snapshot.by_type %}
+  <div class="tag-list" style="margin-top: 0.75rem;">
+    {% for research_type, count in research_snapshot.by_type.items() %}
+    <span class="badge">{{ research_type }}: {{ count }}</span>
+    {% endfor %}
+    <span class="badge" data-priority="low">needs review: {{ research_snapshot.by_validation.get("needs_review", 0) }}</span>
+  </div>
+  {% endif %}
+  {% if research_items %}
+  <h3>Research items</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Type</th><th>Research item</th><th>Severity / CVSS</th><th>CVE / CWE</th><th>Confidence / Exploitation</th><th>Validation</th><th>Asset</th></tr></thead>
+      <tbody>
+        {% for item in research_items %}
+        <tr>
+          <td><span class="badge">{{ item.research_type }}</span></td>
+          <td>
+            <a href="/research/{{ item.id }}"><strong>{{ item.title }}</strong></a>
+            <details class="result-details">
+              <summary>View research</summary>
+              <p>{{ item.summary }}</p>
+              {% if item.details.get("validation_steps") %}
+              <p class="muted mono">Validation steps</p>
+              <ul>
+                {% for step in item.details.get("validation_steps", []) %}
+                <li>{{ step }}</li>
+                {% endfor %}
+              </ul>
+              {% endif %}
+              {% if item.details.get("exploitation_context") %}
+              <p><strong>Exploitation context:</strong> {{ item.details.get("exploitation_context") }}</p>
+              {% endif %}
+              {% if item.references %}
+              <p class="muted mono">References</p>
+              <ul>
+                {% for ref in item.references %}
+                <li>{% if ref.url %}<a href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">{{ ref.title or ref.url }}</a>{% else %}{{ ref.title }}{% endif %}</li>
+                {% endfor %}
+              </ul>
+              {% endif %}
+              {% if item.finding_ids %}
+              <p class="muted">Linked findings:
+                {% for finding_id in item.finding_ids %}<a href="/findings/{{ finding_id }}"><code>{{ finding_id[:8] }}</code></a>{% if not loop.last %} · {% endif %}{% endfor %}
+              </p>
+              {% endif %}
+              {% if item.evidence_ids %}
+              <p class="muted">Linked evidence:
+                {% for evidence_id in item.evidence_ids %}<a href="/evidence/{{ evidence_id }}"><code>{{ evidence_id[:8] }}</code></a>{% if not loop.last %} · {% endif %}{% endfor %}
+              </p>
+              {% endif %}
+              <pre class="result-json">{{ item.details | prettyjson }}</pre>
+            </details>
+          </td>
+          <td>
+            {% if item.severity %}<span class="badge" data-priority="{{ item.severity }}">{{ item.severity }}</span>{% endif %}
+            {% if item.cvss_score is not none %}<br><span class="mono">CVSS {{ item.cvss_score }}</span>{% endif %}
+          </td>
+          <td>
+            {% for cve in item.cve_refs %}<span class="badge" data-priority="high">{{ cve }}</span> {% endfor %}
+            {% for cwe in item.cwe_refs %}<span class="badge">{{ cwe }}</span> {% endfor %}
+          </td>
+          <td>
+            <span class="badge">{{ item.confidence }}</span>
+            {% if item.known_exploitation %}<br><span class="badge" data-priority="{{ 'high' if item.known_exploitation in ['public_poc', 'known_in_the_wild', 'known_target'] else 'info' }}">{{ item.known_exploitation }}</span>{% endif %}
+          </td>
+          <td><span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span></td>
+          <td>
+            {% if item.asset_identifier %}<code>{{ item.asset_identifier }}</code>{% if item.port %}:{{ item.port }}{% endif %}
+            {% if item.product %}<br><span class="muted">{{ item.product }}{% if item.version %} {{ item.version }}{% endif %}</span>{% endif %}
+            {% else %}<span class="muted">-</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No research items yet. Run research agents after recon has produced assets, services, findings, or evidence.</p>
   {% endif %}
 </section>
 

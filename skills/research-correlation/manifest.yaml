@@ -1,0 +1,19 @@
+id: research-correlation
+version: "1.0.0"
+title: Research Correlation and Prioritization
+description: Correlate research items with recon assets, services, endpoints, findings, and evidence and identify research gaps.
+applies_to:
+  - research_correlate
+triggers:
+  - research correlation
+  - research gaps
+allowed_methods: []
+required_evidence:
+  - research evidence/reference links
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Analysis only; no tool execution. Validation actions require explicit operator approval.
+enabled: true

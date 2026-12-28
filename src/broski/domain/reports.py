@@ -24,6 +24,7 @@ from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
+from broski.domain import research as research_service
 from broski.domain.audit import record_audit_event
 
 REPORT_TYPES = ("technical", "executive", "attack_surface", "risk", "remediation")
@@ -339,6 +340,77 @@ def _recon_lines(recon_data: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _research_lines(research_data: dict[str, Any]) -> list[str]:
+    items = research_data.get("items", [])
+    gaps = research_data.get("gaps", [])
+    lines = ["## Research intelligence", ""]
+    lines.append(f"- **Research items:** {len(items)}")
+    cves = sorted({cve for item in items for cve in (item.get("cve_refs") or [])})
+    lines.append(f"- **CVE references:** {', '.join(cves) if cves else 'none'}")
+    exploitation_count = sum(
+        1 for item in items if item.get("research_type") == "exploitation"
+    )
+    lines.append(f"- **Exploitation context items:** {exploitation_count}")
+    lines.append("")
+    if items:
+        rows = [
+            [
+                item.get("research_type") or "",
+                item.get("title") or "",
+                item.get("severity") or "-",
+                ", ".join(item.get("cve_refs") or []) or "-",
+                ", ".join(item.get("cwe_refs") or []) or "-",
+                item.get("confidence") or "",
+                item.get("known_exploitation") or "-",
+                item.get("validation_status") or "",
+            ]
+            for item in items[:100]
+        ]
+        lines.extend(
+            _markdown_table(
+                [
+                    "Type",
+                    "Research item",
+                    "Severity",
+                    "CVEs",
+                    "CWEs",
+                    "Confidence",
+                    "Exploitation",
+                    "Validation",
+                ],
+                rows,
+            )
+        )
+        lines.append("")
+        for item in items[:50]:
+            lines.extend([f"### {item.get('title', 'Research item')}", ""])
+            if item.get("summary"):
+                lines.extend([str(item.get("summary")), ""])
+            details = item.get("details") or {}
+            steps = details.get("validation_steps") if isinstance(details, dict) else None
+            if isinstance(steps, list) and steps:
+                lines.append("**Validation steps:**")
+                for step in steps:
+                    lines.append(f"- {step}")
+                lines.append("")
+            context_text = (
+                details.get("exploitation_context")
+                if isinstance(details, dict)
+                else None
+            )
+            if isinstance(context_text, str) and context_text:
+                lines.extend([f"**Exploitation context:** {context_text}", ""])
+    else:
+        lines.extend(["No research items recorded.", ""])
+    if gaps:
+        lines.append("### Research gaps")
+        lines.append("")
+        for gap in gaps:
+            lines.append(f"- **{gap.get('code', 'gap')}:** {gap.get('message', '')}")
+        lines.append("")
+    return lines
+
+
 def _build_technical(
     *,
     header: list[str],
@@ -349,10 +421,13 @@ def _build_technical(
     evidences: list[Evidence],
     flagged: list[Finding],
     recon_data: dict[str, Any] | None = None,
+    research_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
     if recon_data is not None:
         lines.extend(_recon_lines(recon_data))
+    if research_data is not None:
+        lines.extend(_research_lines(research_data))
     lines.extend(["## Findings", ""])
     if not findings:
         lines.extend(["No findings recorded.", ""])
@@ -468,10 +543,13 @@ def _build_attack_surface(
     findings: list[Finding],
     evidence_count: int,
     recon_data: dict[str, Any] | None = None,
+    research_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
     if recon_data is not None:
         lines.extend(_recon_lines(recon_data))
+    if research_data is not None:
+        lines.extend(_research_lines(research_data))
     lines.extend(["## Findings by asset", ""])
     if findings:
         grouped: Counter[str] = Counter(
@@ -730,6 +808,10 @@ def generate_report(
     recon_coverage = recon_service.list_coverage(session, project_id=project.id)
     recon_leads = recon_service.list_leads(session, project_id=project.id)
     recon_gaps = recon_service.derive_recon_gaps(session, project)
+    research_items = research_service.list_research_items(
+        session, project_id=project.id
+    )
+    research_gaps = research_service.derive_research_gaps(session, project)
     recon_data: dict[str, Any] = {
         "endpoints": [
             {
@@ -761,6 +843,26 @@ def generate_report(
         ],
         "gaps": recon_gaps,
     }
+    research_data: dict[str, Any] = {
+        "items": [
+            {
+                "id": item.id,
+                "research_type": item.research_type,
+                "title": item.title,
+                "summary": item.summary,
+                "severity": item.severity,
+                "cve_refs": list(item.cve_refs or []),
+                "cwe_refs": list(item.cwe_refs or []),
+                "confidence": item.confidence,
+                "known_exploitation": item.known_exploitation,
+                "validation_status": item.validation_status,
+                "asset_identifier": item.asset_identifier,
+                "details": item.details or {},
+            }
+            for item in research_items[:100]
+        ],
+        "gaps": research_gaps,
+    }
     sorted_findings = _sort_findings(findings)
     flagged = _flagged_findings(findings)
     priority_counts: Counter[str] = Counter()
@@ -791,6 +893,7 @@ def generate_report(
             evidences=evidences,
             flagged=flagged,
             recon_data=recon_data,
+            research_data=research_data,
         )
     elif report_type == "executive":
         content = _build_executive(
@@ -810,6 +913,7 @@ def generate_report(
             findings=findings,
             evidence_count=len(evidences),
             recon_data=recon_data,
+            research_data=research_data,
         )
     elif report_type == "risk":
         content = _build_risk(

@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}#research">← Back to {{ project.name }} research</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// research item · {{ item.research_type }} · {{ item.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ item.title }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Source: {{ item.source or "unknown" }}</p>
+    </div>
+    <div class="status-row">
+      {% if item.severity %}<span class="badge" data-priority="{{ item.severity }}">{{ item.severity }}</span>{% endif %}
+      {% if item.cvss_score is not none %}<span class="badge">CVSS {{ item.cvss_score }}</span>{% endif %}
+      <span class="badge">{{ item.confidence }}</span>
+      <span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/research">All research</a>
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#research">Project research</a>
+    {% if item.known_exploitation %}<span class="badge" data-priority="{{ 'high' if item.known_exploitation in ['public_poc', 'known_in_the_wild', 'known_target'] else 'info' }}">{{ item.known_exploitation }}</span>{% endif %}
+  </div>
+  <nav class="quicknav" aria-label="Research sections">
+    <a href="#summary">Summary</a>
+    <a href="#references">References</a>
+    <a href="#links">Links</a>
+    <a href="#details">Details</a>
+    <a href="#validation">Validation</a>
+  </nav>
+</section>
+
+<section class="card" id="summary">
+  <div class="card-head">
+    <h2>Analysis summary</h2>
+    <span class="badge">{{ item.research_type }}</span>
+  </div>
+  <p>{{ item.summary }}</p>
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <tr><th>Research type</th><td><span class="badge">{{ item.research_type }}</span></td></tr>
+      <tr><th>Asset</th><td>{% if item.asset_identifier %}<code>{{ item.asset_identifier }}</code>{% if item.port %}:{{ item.port }}{% endif %}{% if item.protocol %} ({{ item.protocol }}){% endif %}{% else %}-{% endif %}</td></tr>
+      <tr><th>Product / version</th><td>{{ item.product or "-" }}{% if item.version %} {{ item.version }}{% endif %}</td></tr>
+      <tr><th>CVE references</th><td>{% for cve in item.cve_refs %}<span class="badge" data-priority="high">{{ cve }}</span> {% else %}-{% endfor %}</td></tr>
+      <tr><th>CWE references</th><td>{% for cwe in item.cwe_refs %}<span class="badge">{{ cwe }}</span> {% else %}-{% endfor %}</td></tr>
+      <tr><th>Severity / CVSS</th><td>{% if item.severity %}<span class="badge" data-priority="{{ item.severity }}">{{ item.severity }}</span>{% else %}-{% endif %}{% if item.cvss_score is not none %} · {{ item.cvss_score }}{% endif %}</td></tr>
+      <tr><th>Confidence</th><td><span class="badge">{{ item.confidence }}</span></td></tr>
+      <tr><th>Known exploitation</th><td>{% if item.known_exploitation %}<span class="badge">{{ item.known_exploitation }}</span>{% else %}-{% endif %}</td></tr>
+      <tr><th>Validation status</th><td><span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span></td></tr>
+      <tr><th>Source</th><td>{{ item.source or "unknown" }}</td></tr>
+      <tr><th>First seen</th><td>{{ item.first_seen }}</td></tr>
+      <tr><th>Last seen</th><td>{{ item.last_seen }}</td></tr>
+      <tr><th>Dedupe fingerprint</th><td><code class="hash">{{ item.dedupe_fingerprint }}</code></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="references">
+  <div class="card-head">
+    <h2>Research notes and references</h2>
+  </div>
+  {% if item.details.get("exploitation_context") %}
+  <p><strong>Exploitation context:</strong> {{ item.details.get("exploitation_context") }}</p>
+  {% endif %}
+  {% if item.details.get("validation_steps") %}
+  <h3>Validation steps</h3>
+  <ul>
+    {% for step in item.details.get("validation_steps", []) %}
+    <li>{{ step }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if item.references %}
+  <h3>References</h3>
+  <ul>
+    {% for ref in item.references %}
+    <li>{% if ref.url %}<a href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">{{ ref.title or ref.url }}</a>{% else %}{{ ref.title }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No external references recorded.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="links">
+  <div class="card-head">
+    <h2>Linked findings and evidence</h2>
+    <span class="muted mono">{{ linked_findings | length }} finding(s) · {{ linked_evidence | length }} evidence artifact(s)</span>
+  </div>
+  {% if linked_findings %}
+  <h3>Findings</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Finding</th><th>Severity</th><th>Validation</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for finding in linked_findings %}
+        <tr>
+          <td><a href="/findings/{{ finding.id }}">{{ finding.title }}</a></td>
+          <td><span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span></td>
+          <td><span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span></td>
+          <td class="muted">{{ finding.updated_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if linked_evidence %}
+  <h3>Evidence</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kind</th><th>Filename</th><th>SHA-256</th><th>Validation</th></tr></thead>
+      <tbody>
+        {% for evidence in linked_evidence %}
+        <tr>
+          <td><span class="badge">{{ evidence.kind }}</span></td>
+          <td><a href="/evidence/{{ evidence.id }}">{{ evidence.filename }}</a> · <a href="/evidence/{{ evidence.id }}/download">Download</a></td>
+          <td><code class="hash">sha256:{{ evidence.sha256 }}</code></td>
+          <td><span class="badge" data-status="{{ evidence.validation_status }}">{{ evidence.validation_status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if not linked_findings and not linked_evidence %}
+  <p class="muted">No linked findings or evidence records yet.</p>
+  {% endif %}
+  {% if missing_evidence_ids %}<p class="muted">Missing evidence IDs: <code>{{ missing_evidence_ids | join(", ") }}</code></p>{% endif %}
+  {% if missing_finding_ids %}<p class="muted">Missing finding IDs: <code>{{ missing_finding_ids | join(", ") }}</code></p>{% endif %}
+</section>
+
+<section class="card" id="details">
+  <div class="card-head">
+    <h2>Structured research payload</h2>
+    <span class="muted mono">raw analysis metadata</span>
+  </div>
+  <pre class="result-json result-json-full">{{ item.details | prettyjson }}</pre>
+</section>
+
+<section class="card" id="validation">
+  <div class="card-head">
+    <h2>Analyst validation</h2>
+    <span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span>
+  </div>
+  <form method="post" action="/ui/research/{{ item.id }}/validation">
+    <input type="hidden" name="next" value="/research/{{ item.id }}">
+    <div class="form-grid">
+      <div class="field">
+        <label for="validation_status">Validation status</label>
+        <select id="validation_status" name="validation_status">
+          {% for status in ["candidate", "needs_review", "supported", "rejected"] %}
+          <option value="{{ status }}" {% if item.validation_status == status %}selected{% endif %}>{{ status }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="note">Review note</label>
+        <input id="note" name="note" type="text" placeholder="Review note">
+      </div>
+    </div>
+    <div class="form-actions"><button type="submit">Update validation</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -135,6 +135,32 @@ Key design boundaries:
   `verified`, `rejected`) and evidence validation (`unvalidated`, `supported`,
   `contradictory`, `verified`, `rejected`).
 
+### Research intelligence capabilities
+
+- **Research agents** (`agents/research_specialists.py`, registered tasks):
+  `research_intake` (recon dossier/fingerprint handoff), `research_vuln` (product/version
+  fingerprints and findings → vulnerability/CVE/CWE candidates), `research_exposure`
+  (management interfaces, default content, permissive methods, missing headers),
+  `research_exploit` (known exploitation/public PoC context and validation
+  preconditions), `research_correlate` (asset/finding/evidence correlation and gaps), and
+  `research_validate` (evidence/reference/identifier QA and confidence gating).
+- **Research records:** `research_items` table stores type, title, summary, CVE/CWE/CVSS,
+  confidence, known-exploitation context, references, linked findings/evidence, validation
+  status, dedupe fingerprint, and structured details/validation steps
+  (`GET /api/projects/{id}/research`, `/research/items`, `/research/{item_id}`).
+- **Deterministic knowledge base:** `domain/research_knowledge.py` matches Tomcat/Apache
+  version fingerprints and exposure patterns (manager/examples/docs, PUT, missing
+  headers) to cited CVEs/exposures with preconditions and validation guidance. LLM
+  research candidates are marked low-confidence/`needs_review` by QA.
+- **Orchestration/UI/reporting:** `research_suite` composite task and individual research
+  tasks are in the plan catalog; autonomous fallback runs recon → research → analysis →
+  report. Project UI includes **Run research agents**, research gaps, and expandable item
+  cards linking to `/research/{id}`; sidebar **Research** opens a global filtered
+  collection page; detail pages show evidence/reference links and analyst validation
+  actions (`candidate`/`needs_review`/`supported`/`rejected`); reports include a Research
+  intelligence section. No tool execution occurs in research agents; validation remains
+  operator-approved and scope-gated.
+
 ### Reconnaissance capabilities
 
 - **Specialized passive recon agents** (`agents/recon_specialists.py`, registered tasks):
@@ -918,12 +944,12 @@ src/broski/
   core/         Config, logging, errors
 alembic/        Database migrations
 config/         default.yaml (local.yaml is gitignored)
-skills/         Six declarative skill packs
+skills/         Declarative recon, research, analysis, and loop skill packs
 nuclei-templates/      Configured Nuclei template directory (safe/ starter pack)
 wordlists/      Safe fixed ffuf wordlist
 scripts/        Optional demo seeder
 docs/           Deployment, provider swap, acceptance, design notes
-tests/          Pytest suite (27 files)
+tests/          Pytest suite
 ```
 
 ## Documentation
