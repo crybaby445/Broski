@@ -160,6 +160,18 @@ upgrade through all revisions verified.
   form (`candidate`/`needs_review`/`supported`/`rejected` + note) with audit event,
   project research cards linking to detail pages (`tests/test_research_phase.py`,
   `test_ui_sidebar.py`).
+- Validation phase: 5 deterministic validation agents/skills (`validation_intake`,
+  `validation_evidence`, `validation_precondition`, `validation_qa`,
+  `validation_strategy`), `validation_suite` task and autonomous fallback ordering after
+  research, `ValidationRecord` model + migration `validation_records_001`, deterministic
+  confirmation/refutation/inconclusive rules for headers, HTTP PUT, exposed paths,
+  Tomcat/Apache CVE preconditions and exploitation context, research-item status sync,
+  validation APIs/UI/global collection/detail and report Validation summary
+  (`tests/test_validation_phase.py`).
+- Validation UI integration follow-up: project hero shows validated-research ratio,
+  project/global research tables display validation verdict badges linked to
+  `/validation/{id}`, verdict status colors added for confirmed/refuted/inconclusive/
+  candidate/error (`tests/test_validation_phase.py`, `test_research_phase.py`).
 - Multi-user auth/RBAC, external job queue, object storage, and container sandboxing are
   documented as future work in `docs/future-multi-user.md` and not implemented in v1.
 - LLM calls are optional enrichment; live provider calls require API keys. Protocol

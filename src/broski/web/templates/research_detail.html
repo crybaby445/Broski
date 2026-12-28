@@ -24,6 +24,7 @@
   </div>
   <nav class="quicknav" aria-label="Research sections">
     <a href="#summary">Summary</a>
+    <a href="#validation-result">Validation</a>
     <a href="#references">References</a>
     <a href="#links">Links</a>
     <a href="#details">Details</a>
@@ -54,6 +55,42 @@
       <tr><th>Dedupe fingerprint</th><td><code class="hash">{{ item.dedupe_fingerprint }}</code></td></tr>
     </table>
   </div>
+</section>
+
+<section class="card" id="validation-result">
+  <div class="card-head">
+    <h2>Validation result</h2>
+    {% if validation_record %}<span class="badge" data-status="{{ validation_record.verdict }}">{{ validation_record.verdict }}</span>{% else %}<span class="badge" data-status="queued">not validated</span>{% endif %}
+  </div>
+  {% if validation_record %}
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-value">{{ validation_record.verdict }}</div><div class="stat-label">Verdict</div></div>
+    <div class="stat"><div class="stat-value">{{ validation_record.confidence }}</div><div class="stat-label">Confidence</div></div>
+    <div class="stat"><div class="stat-value">{{ validation_record.evidence_ids | length }}</div><div class="stat-label">Evidence links</div></div>
+    <div class="stat"><div class="stat-value">{{ validation_record.finding_ids | length }}</div><div class="stat-label">Finding links</div></div>
+  </div>
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <tr><th>Method</th><td><code>{{ validation_record.validation_method }}</code></td></tr>
+      <tr><th>Source</th><td>{{ validation_record.source }}</td></tr>
+      <tr><th>Checked</th><td>{{ validation_record.checked_at }}</td></tr>
+      <tr><th>Rationale</th><td>{{ validation_record.rationale }}</td></tr>
+      {% if validation_record.details.get("precondition_checks") %}
+      <tr>
+        <th>Preconditions</th>
+        <td>
+          {% for check in validation_record.details.get("precondition_checks", []) %}
+          <span class="badge" data-status="{{ 'supported' if check.get('met') else 'needs_review' }}">{{ check.get("name") }}: {{ check.get("detail") }}</span>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+  <div class="form-actions"><a class="btn btn-secondary" href="/validation/{{ validation_record.id }}">Open validation record</a></div>
+  {% else %}
+  <p class="muted">This research item has not been validated yet. Run validation agents from the <a href="/projects/{{ project.id }}#validation">project validation section</a>.</p>
+  {% endif %}
 </section>
 
 <section class="card" id="references">

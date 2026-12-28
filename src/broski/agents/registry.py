@@ -28,6 +28,13 @@ from broski.agents.research_specialists import (
     ResearchVulnAgent,
 )
 from broski.agents.risk_analyst import RiskAnalystAgent
+from broski.agents.validation_specialists import (
+    ValidationEvidenceAgent,
+    ValidationIntakeAgent,
+    ValidationPreconditionAgent,
+    ValidationQAAgent,
+    ValidationStrategyAgent,
+)
 from broski.agents.vuln_analyst import VulnAnalystAgent
 from broski.domain import reports as reports_service
 
@@ -256,6 +263,81 @@ AGENT_REGISTRY.register(
         description=(
             "Run the passive research suite (intake, vulnerability/CVE, exposure, "
             "exploitation context, correlation, evidence QA) over stored recon results."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        factory=None,
+    )
+)
+
+for _validation_spec in (
+    (
+        "validation_intake",
+        "validation_intake",
+        "ValidationIntakeAgent",
+        "Build a confirmation queue from research items and validation gaps.",
+        ValidationIntakeAgent,
+    ),
+    (
+        "validation_evidence",
+        "validation_evidence",
+        "ValidationEvidenceAgent",
+        "Confirm, refute, or mark inconclusive every research item using captured evidence.",
+        ValidationEvidenceAgent,
+    ),
+    (
+        "validation_precondition",
+        "validation_precondition",
+        "ValidationPreconditionAgent",
+        "Verify technical preconditions for validation records.",
+        ValidationPreconditionAgent,
+    ),
+    (
+        "validation_qa",
+        "validation_qa",
+        "ValidationQAAgent",
+        "QA validation records for evidence links, rationale, and confidence.",
+        ValidationQAAgent,
+    ),
+    (
+        "validation_strategy",
+        "validation_strategy",
+        "ValidationStrategyAgent",
+        "Summarize confirmed/refuted/unconfirmed items and safe next checks.",
+        ValidationStrategyAgent,
+    ),
+):
+    (
+        _validation_agent_id,
+        _validation_task_type,
+        _validation_label,
+        _validation_description,
+        _validation_factory,
+    ) = _validation_spec
+    AGENT_REGISTRY.register(
+        AgentSpec(
+            agent_id=_validation_agent_id,
+            task_type=_validation_task_type,
+            description=f"{_validation_description} ({_validation_label})",
+            parameters={
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+            },
+            factory=_validation_factory,
+        )
+    )
+
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="validation_suite",
+        task_type="validation_suite",
+        description=(
+            "Run the deterministic validation suite (intake, evidence confirmation, "
+            "precondition checks, QA, strategy) over research items."
         ),
         parameters={
             "type": "object",

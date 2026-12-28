@@ -175,7 +175,7 @@ def test_autonomous_recon_trigger_falls_back_and_blocks_active_without_scope(
 
     passive = client.post(
         f"/api/projects/{project_id}/recon/run",
-        json={"max_tasks": 6, "allow_recon_loop": False, "background": False},
+        json={"max_tasks": 7, "allow_recon_loop": False, "background": False},
     )
     assert passive.status_code == 201
     plan = passive.json()
@@ -185,6 +185,7 @@ def test_autonomous_recon_trigger_falls_back_and_blocks_active_without_scope(
     assert [task["task_type"] for task in plan["tasks"]] == [
         "recon_suite",
         "research_suite",
+        "validation_suite",
         "analysis_vuln",
         "analysis_evidence",
         "analysis_risk",

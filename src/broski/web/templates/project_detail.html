@@ -49,6 +49,10 @@
       <div class="stat-value">{{ stats.reports }}</div>
       <div class="stat-label">Reports</div>
     </div>
+    <div class="stat" data-tone="{{ 'ok' if validation_snapshot.validated_count else 'warn' }}">
+      <div class="stat-value">{{ validation_snapshot.validated_count }} / {{ research_snapshot.item_count }}</div>
+      <div class="stat-label">Validated research</div>
+    </div>
   </div>
   {% if loop_notice %}
   <div class="notice" role="status">
@@ -91,6 +95,7 @@
     <a href="#assets">Assets</a>
     <a href="#recon">Recon</a>
     <a href="#research">Research</a>
+    <a href="#validation">Validation</a>
     <a href="#ingest">Ingest</a>
     <a href="#jobs">Jobs</a>
     <a href="#loops">Loops</a>
@@ -556,7 +561,13 @@
             <span class="badge">{{ item.confidence }}</span>
             {% if item.known_exploitation %}<br><span class="badge" data-priority="{{ 'high' if item.known_exploitation in ['public_poc', 'known_in_the_wild', 'known_target'] else 'info' }}">{{ item.known_exploitation }}</span>{% endif %}
           </td>
-          <td><span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span></td>
+          <td>
+            <span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span>
+            {% set validation_item = validation_by_research.get(item.id) %}
+            {% if validation_item %}
+            <br><a href="/validation/{{ validation_item.id }}"><span class="badge" data-status="{{ validation_item.verdict }}">{{ validation_item.verdict }}</span></a>
+            {% endif %}
+          </td>
           <td>
             {% if item.asset_identifier %}<code>{{ item.asset_identifier }}</code>{% if item.port %}:{{ item.port }}{% endif %}
             {% if item.product %}<br><span class="muted">{{ item.product }}{% if item.version %} {{ item.version }}{% endif %}</span>{% endif %}
@@ -569,6 +580,62 @@
   </div>
   {% else %}
   <p class="muted">No research items yet. Run research agents after recon has produced assets, services, findings, or evidence.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="validation">
+  <div class="card-head">
+    <h2>Validation</h2>
+    <span class="muted mono">{{ validation_snapshot.record_count }} / {{ validation_snapshot.research_item_count }} research item(s) validated</span>
+  </div>
+  <p class="muted">Deterministically confirm or refute each research item against captured recon evidence and findings before any future exploitation phase. This phase is confirmation only and never executes exploit payloads.</p>
+  <form method="post" action="/ui/projects/{{ project.id }}/validation/run">
+    <div class="form-actions"><button type="submit">Run validation agents</button></div>
+  </form>
+  {% if validation_gaps %}
+  <h3>Validation gaps</h3>
+  <div class="tag-list">
+    {% for gap in validation_gaps %}
+    <span class="badge" data-priority="{{ 'high' if gap.severity == 'high' else ('medium' if gap.severity == 'medium' else 'low') }}" title="{{ gap.message }}">{{ gap.code }}{% if gap.count %} ({{ gap.count }}){% endif %}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if validation_snapshot.by_verdict %}
+  <div class="tag-list" style="margin-top: 0.75rem;">
+    {% for verdict, count in validation_snapshot.by_verdict.items() %}
+    <span class="badge" data-status="{{ verdict }}">{{ verdict }}: {{ count }}</span>
+    {% endfor %}
+    <span class="badge">unvalidated: {{ validation_snapshot.unvalidated_count }}</span>
+  </div>
+  {% endif %}
+  {% if validation_records %}
+  <h3>Validation records</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Verdict</th><th>Research item</th><th>Confidence</th><th>Method</th><th>Rationale</th><th>Evidence / Findings</th><th>Checked</th></tr></thead>
+      <tbody>
+        {% for record in validation_records %}
+        <tr>
+          <td><a href="/validation/{{ record.id }}"><span class="badge" data-status="{{ record.verdict }}">{{ record.verdict }}</span></a></td>
+          <td>
+            <a href="/research/{{ record.research_item_id }}"><strong>{{ research_title_by_id.get(record.research_item_id, record.research_item_id[:8]) }}</strong></a>
+            <br><span class="dim mono">{{ record.research_item_id[:8] }}</span>
+          </td>
+          <td><span class="badge">{{ record.confidence }}</span></td>
+          <td><code>{{ record.validation_method }}</code></td>
+          <td>{{ record.rationale }}</td>
+          <td>
+            {% for evidence_id in record.evidence_ids %}<a href="/evidence/{{ evidence_id }}"><code>{{ evidence_id[:8] }}</code></a> {% endfor %}
+            {% for finding_id in record.finding_ids %}<a href="/findings/{{ finding_id }}"><code>{{ finding_id[:8] }}</code></a> {% endfor %}
+          </td>
+          <td class="muted">{{ record.checked_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No validation records yet. Run validation agents after research has produced items.</p>
   {% endif %}
 </section>
 

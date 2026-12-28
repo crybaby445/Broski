@@ -513,6 +513,61 @@ class ResearchItem(Base):
     )
 
 
+class ValidationRecord(Base):
+    __tablename__ = "validation_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "research_item_id",
+            name="uq_validation_records_project_research_item",
+        ),
+        CheckConstraint(
+            "verdict IN ('confirmed', 'refuted', 'inconclusive', 'needs_review', 'error')",
+            name="ck_validation_records_verdict",
+        ),
+        CheckConstraint(
+            "confidence IN ('low', 'medium', 'high')",
+            name="ck_validation_records_confidence",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    research_item_id: Mapped[str] = mapped_column(
+        ForeignKey("research_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    asset_identifier: Mapped[str | None] = mapped_column(String(255), index=True)
+    port: Mapped[int | None] = mapped_column(Integer)
+    protocol: Mapped[str | None] = mapped_column(String(16))
+    service: Mapped[str | None] = mapped_column(String(100))
+    product: Mapped[str | None] = mapped_column(String(200))
+    version: Mapped[str | None] = mapped_column(String(100))
+    validation_method: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="evidence_review"
+    )
+    verdict: Mapped[str] = mapped_column(String(32), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    finding_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    job_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
 class Finding(Base):
     __tablename__ = "findings"
     __table_args__ = (

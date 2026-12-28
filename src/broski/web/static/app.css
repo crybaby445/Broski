@@ -451,6 +451,7 @@ h1 {
 .badge[data-status="approved"],
 .badge[data-status="published"],
 .badge[data-status="completed"],
+.badge[data-status="confirmed"],
 .badge[data-status="yes"],
 .badge[data-status="active"],
 .badge[data-status="allow"],
@@ -482,6 +483,8 @@ h1 {
 .badge[data-status="pending_approval"],
 .badge[data-status="awaiting_approval"],
 .badge[data-status="needs_review"],
+.badge[data-status="inconclusive"],
+.badge[data-status="candidate"],
 .badge[data-status="unverified"],
 .badge[data-priority="medium"] {
   color: var(--amber);
@@ -496,6 +499,8 @@ h1 {
 .badge[data-status="failed"],
 .badge[data-status="denied"],
 .badge[data-status="rejected"],
+.badge[data-status="refuted"],
+.badge[data-status="error"],
 .badge[data-status="exclude"],
 .badge[data-status="no"],
 .badge[data-priority="high"] {

@@ -475,7 +475,13 @@
             <span class="badge">{{ item.confidence }}</span>
             {% if item.known_exploitation %}<br><span class="badge" data-priority="{{ 'high' if item.known_exploitation in ['public_poc', 'known_in_the_wild', 'known_target'] else 'info' }}">{{ item.known_exploitation }}</span>{% endif %}
           </td>
-          <td><span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span></td>
+          <td>
+            <span class="badge" data-status="{{ item.validation_status }}">{{ item.validation_status }}</span>
+            {% set validation_item = validation_by_research.get(item.id) %}
+            {% if validation_item %}
+            <br><a href="/validation/{{ validation_item.id }}"><span class="badge" data-status="{{ validation_item.verdict }}">{{ validation_item.verdict }}</span></a>
+            {% endif %}
+          </td>
           <td>
             {% if item.asset_identifier %}<code>{{ item.asset_identifier }}</code>{% if item.port %}:{{ item.port }}{% endif %}
             {% if item.product %}<br><span class="muted">{{ item.product }}{% if item.version %} {{ item.version }}{% endif %}</span>{% endif %}
@@ -490,6 +496,47 @@
   {{ pager_nav(pagination, "/research") }}
   {% else %}
   <div class="empty-state">No research items yet. Run research agents from a project after recon.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "validation" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Validation</h2>
+    <span class="muted mono">{{ pagination.total if pagination else validation_records | length }} record(s)</span>
+  </div>
+  {% if validation_records %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="validation" placeholder="Filter validation (title, rationale, method, asset, verdict)…" aria-label="Filter validation">
+    <select data-filter-status="validation" aria-label="Filter validation by verdict">
+      <option value="">All verdicts</option>
+      {% for verdict in ["confirmed", "refuted", "inconclusive", "needs_review", "error"] %}
+      <option value="{{ verdict }}">{{ verdict }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Verdict</th><th>Research item</th><th>Project</th><th>Confidence</th><th>Method</th><th>Rationale</th><th>Asset</th><th>Checked</th></tr></thead>
+      <tbody>
+        {% for record in validation_records %}
+        <tr data-filter-row="validation" data-status="{{ record.verdict }}" data-search="{{ record.verdict }} {{ record.rationale }} {{ record.validation_method }} {{ record.asset_identifier or '' }} {{ record.product or '' }} {{ research_titles.get(record.research_item_id, '') }} {{ record.confidence }}">
+          <td><a href="/validation/{{ record.id }}"><span class="badge" data-status="{{ record.verdict }}">{{ record.verdict }}</span></a></td>
+          <td><a href="/research/{{ record.research_item_id }}"><strong>{{ research_titles.get(record.research_item_id, record.research_item_id[:8]) }}</strong></a><br><span class="dim mono">{{ record.id[:8] }}</span></td>
+          <td><a href="/projects/{{ record.project_id }}#validation">{{ project_names.get(record.project_id, record.project_id) }}</a></td>
+          <td><span class="badge">{{ record.confidence }}</span></td>
+          <td><code>{{ record.validation_method }}</code></td>
+          <td>{{ record.rationale }}</td>
+          <td>{% if record.asset_identifier %}<code>{{ record.asset_identifier }}</code>{% if record.port %}:{{ record.port }}{% endif %}{% else %}-{% endif %}</td>
+          <td class="muted">{{ record.checked_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/validation") }}
+  {% else %}
+  <div class="empty-state">No validation records yet. Run research and validation agents from a project.</div>
   {% endif %}
 </section>
 

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Validation {{ record.id[:8] }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}#validation">← Back to {{ project.name }} validation</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// validation record · {{ record.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ item.title }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Research item: <a href="/research/{{ item.id }}">{{ item.research_type }} · {{ item.id[:8] }}</a></p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ record.verdict }}">{{ record.verdict }}</span>
+      <span class="badge">{{ record.confidence }} confidence</span>
+      <span class="badge" data-status="{{ item.validation_status }}">research: {{ item.validation_status }}</span>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/validation">All validation</a>
+    <a class="btn btn-secondary" href="/research/{{ item.id }}">Research item</a>
+    <a class="btn btn-secondary" href="/projects/{{ project.id }}#validation">Project validation</a>
+  </div>
+  <nav class="quicknav" aria-label="Validation sections">
+    <a href="#summary">Summary</a>
+    <a href="#preconditions">Preconditions</a>
+    <a href="#links">Links</a>
+    <a href="#details">Details</a>
+  </nav>
+</section>
+
+<section class="card" id="summary">
+  <div class="card-head">
+    <h2>Validation rationale</h2>
+    <span class="badge" data-status="{{ record.verdict }}">{{ record.verdict }}</span>
+  </div>
+  <p>{{ record.rationale }}</p>
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <tr><th>Verdict</th><td><span class="badge" data-status="{{ record.verdict }}">{{ record.verdict }}</span></td></tr>
+      <tr><th>Confidence</th><td><span class="badge">{{ record.confidence }}</span></td></tr>
+      <tr><th>Method</th><td><code>{{ record.validation_method }}</code></td></tr>
+      <tr><th>Source agent</th><td>{{ record.source }}</td></tr>
+      <tr><th>Asset</th><td>{% if record.asset_identifier %}<code>{{ record.asset_identifier }}</code>{% if record.port %}:{{ record.port }}{% endif %}{% if record.protocol %} ({{ record.protocol }}){% endif %}{% else %}-{% endif %}</td></tr>
+      <tr><th>Product / version</th><td>{{ record.product or "-" }}{% if record.version %} {{ record.version }}{% endif %}</td></tr>
+      <tr><th>Research item</th><td><a href="/research/{{ item.id }}">{{ item.title }}</a></td></tr>
+      <tr><th>Research CVEs</th><td>{% for cve in item.cve_refs %}<span class="badge" data-priority="high">{{ cve }}</span> {% else %}-{% endfor %}</td></tr>
+      <tr><th>Checked</th><td>{{ record.checked_at }}</td></tr>
+    </table>
+  </div>
+  <p class="muted" style="margin-top: 0.75rem;">This validation phase confirms or refutes a reported issue using evidence; it does not perform exploitation.</p>
+</section>
+
+<section class="card" id="preconditions">
+  <div class="card-head">
+    <h2>Precondition checks</h2>
+  </div>
+  {% if record.details.get("precondition_checks") %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Precondition</th><th>Status</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for check in record.details.get("precondition_checks", []) %}
+        <tr>
+          <td><code>{{ check.get("name") }}</code></td>
+          <td><span class="badge" data-status="{{ 'supported' if check.get('met') else 'needs_review' }}">{{ "met" if check.get("met") else "not met" }}</span></td>
+          <td>{{ check.get("detail") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No precondition checks recorded for this validation.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="links">
+  <div class="card-head">
+    <h2>Linked findings and evidence</h2>
+    <span class="muted mono">{{ linked_findings | length }} finding(s) · {{ linked_evidence | length }} artifact(s)</span>
+  </div>
+  {% if linked_findings %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Finding</th><th>Severity</th><th>Validation</th></tr></thead>
+      <tbody>
+        {% for finding in linked_findings %}
+        <tr><td><a href="/findings/{{ finding.id }}">{{ finding.title }}</a></td><td><span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span></td><td><span class="badge" data-status="{{ finding.validation_status }}">{{ finding.validation_status }}</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if linked_evidence %}
+  <div class="table-wrap" style="margin-top: 0.75rem;">
+    <table>
+      <thead><tr><th>Kind</th><th>Filename</th><th>SHA-256</th></tr></thead>
+      <tbody>
+        {% for evidence in linked_evidence %}
+        <tr><td><span class="badge">{{ evidence.kind }}</span></td><td><a href="/evidence/{{ evidence.id }}">{{ evidence.filename }}</a> · <a href="/evidence/{{ evidence.id }}/download">Download</a></td><td><code class="hash">sha256:{{ evidence.sha256 }}</code></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if not linked_findings and not linked_evidence %}<p class="muted">No linked findings or evidence artifacts.</p>{% endif %}
+</section>
+
+<section class="card" id="details">
+  <div class="card-head">
+    <h2>Validation details</h2>
+  </div>
+  <pre class="result-json result-json-full">{{ record.details | prettyjson }}</pre>
+</section>
+{% endblock %}

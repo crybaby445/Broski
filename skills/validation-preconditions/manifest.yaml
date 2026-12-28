@@ -1,0 +1,20 @@
+id: validation-preconditions
+version: "1.0.0"
+title: Technical Precondition Verification
+description: Check version ranges, header presence, HTTP PUT, AJP, Windows/CGI, and path exposure preconditions for validation records.
+applies_to:
+  - validation_precondition
+triggers:
+  - precondition check
+  - version range
+  - exposure precondition
+allowed_methods: []
+required_evidence:
+  - validation evidence/finding links
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Confirmation only; no exploitation. Active validation requires explicit operator approval.
+enabled: true

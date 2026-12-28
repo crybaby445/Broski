@@ -16,8 +16,8 @@ skills/<skill-id>/
 - `id` — must match directory name, lowercase `[a-z0-9-]`.
 - `version` — semantic version `X.Y.Z`.
 - `title`, `description` — required human-readable metadata.
-- `applies_to` — non-empty list of agent names (`recon`, recon/research specialist
-  agents, `vuln_analyst`, `evidence_validator`, `risk_analyst`, `recon_loop`,
+- `applies_to` — non-empty list of agent names (`recon`, recon/research/validation
+  specialist agents, `vuln_analyst`, `evidence_validator`, `risk_analyst`, `recon_loop`,
   `orchestrator`).
 - `triggers` — optional strings describing when the skill applies.
 - `allowed_methods` — optional subset of registered tool methods; skills can only

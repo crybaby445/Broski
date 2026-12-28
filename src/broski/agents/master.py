@@ -22,6 +22,7 @@ from broski.agents.registry import AGENT_REGISTRY
 from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.results import TaskResult
 from broski.agents.skills import Skill, build_system_prompt, get_skill
+from broski.agents.validation_specialists import run_validation_analysis_suite
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
 from broski.db.models import (
@@ -43,6 +44,7 @@ from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
 from broski.domain import research as research_service
+from broski.domain import validation as validation_service
 from broski.domain.audit import record_audit_event
 
 MAX_PLAN_TASKS = 12
@@ -73,12 +75,22 @@ RESEARCH_AGENT_TASK_TYPES = (
     "research_validate",
 )
 RESEARCH_SUITE_TASK_TYPES = ("research_suite",)
+VALIDATION_AGENT_TASK_TYPES = (
+    "validation_intake",
+    "validation_evidence",
+    "validation_precondition",
+    "validation_qa",
+    "validation_strategy",
+)
+VALIDATION_SUITE_TASK_TYPES = ("validation_suite",)
 PASSIVE_AGENT_TASK_TYPES = (
     ANALYSIS_TASK_TYPES
     + RECON_AGENT_TASK_TYPES
     + RECON_SUITE_TASK_TYPES
     + RESEARCH_AGENT_TASK_TYPES
     + RESEARCH_SUITE_TASK_TYPES
+    + VALIDATION_AGENT_TASK_TYPES
+    + VALIDATION_SUITE_TASK_TYPES
 )
 TASK_SPECS: dict[str, dict[str, Any]] = {
     spec.task_type: spec.to_task_spec()
@@ -152,6 +164,7 @@ def _default_tasks(
     if autonomous:
         tasks.append({"task_type": "recon_suite", "parameters": {}})
         tasks.append({"task_type": "research_suite", "parameters": {}})
+        tasks.append({"task_type": "validation_suite", "parameters": {}})
         tasks.extend(
             [
                 {"task_type": "analysis_vuln", "parameters": {}},
@@ -826,9 +839,15 @@ def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str,
         "research_items": len(
             research_service.list_research_items(session, project_id=project.id)
         ),
+        "validation_records": len(
+            validation_service.list_validation_records(
+                session, project_id=project.id
+            )
+        ),
         "has_authorization": project.authorization is not None,
         "recon": recon_service.recon_planning_context(session, project),
         "research": research_service.research_planning_context(session, project),
+        "validation": validation_service.validation_planning_context(session, project),
     }
 
 
@@ -1195,6 +1214,21 @@ def _run_plan_task_in_thread(
                 "error": None if research_ok else "Research suite failed",
                 "retryable": False,
             }
+        if task_type == "validation_suite":
+            validation_suite = run_validation_analysis_suite(
+                task_session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+                provider=provider,
+            )
+            validation_ok = validation_suite.status == "succeeded"
+            return {
+                "status": "completed" if validation_ok else "failed",
+                "output_summary": {"validation_suite": validation_suite.model_dump()},
+                "error": None if validation_ok else "Validation suite failed",
+                "retryable": False,
+            }
         if task_type in PASSIVE_AGENT_TASK_TYPES:
             outcome = _run_analysis_task(
                 task_type,
@@ -1461,6 +1495,9 @@ def _execute_plan_cycle(
                 "project_snapshot": _project_snapshot(session, project),
                 "recon": recon_service.recon_planning_context(session, project),
                 "research": research_service.research_planning_context(session, project),
+                "validation": validation_service.validation_planning_context(
+                    session, project
+                ),
                 "objective": plan.objective,
                 "max_tasks": plan.max_tasks,
                 "allow_recon_loop": plan.allow_recon_loop,
@@ -1468,9 +1505,10 @@ def _execute_plan_cycle(
                 "instructions": (
                     "Use authoritative tools only through allowlisted tasks; passive recon "
                     "agents before active recon_loop; run research_suite/research agents on "
-                    "recon results before vulnerability analysis and reporting; use recon/"
-                    "research gaps to prioritize and replan within limits. Never expand scope "
-                    "or self-approve."
+                    "recon results, then validation_suite/validation agents to confirm or "
+                    "refute research items before vulnerability analysis and reporting; use "
+                    "recon/research/validation gaps to prioritize and replan within limits. "
+                    "Never expand scope or self-approve."
                 ),
             }
             try:

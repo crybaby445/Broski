@@ -1,0 +1,20 @@
+id: validation-evidence
+version: "1.0.0"
+title: Evidence-based Vulnerability Validation
+description: Confirm, refute, or mark inconclusive each research item using captured recon evidence and findings.
+applies_to:
+  - validation_evidence
+triggers:
+  - evidence validation
+  - confirm vulnerability
+  - refute finding
+allowed_methods: []
+required_evidence:
+  - validation evidence/finding links
+parameters:
+  type: object
+  properties: {}
+  additionalProperties: false
+methodology: SKILL.md
+approval_notes: Confirmation only; no exploitation. Active validation requires explicit operator approval.
+enabled: true

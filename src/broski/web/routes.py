@@ -21,6 +21,7 @@ from broski.agents.providers import LLMProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.skills import list_skill_summaries
+from broski.agents.validation_specialists import run_validation_analysis_suite
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
@@ -38,6 +39,7 @@ from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
 from broski.domain import research as research_service
 from broski.domain import users as users_service
+from broski.domain import validation as validation_service
 from broski.domain.audit import list_audit_events
 from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.policy import TOOL_SPECS
@@ -181,6 +183,11 @@ COLLECTION_META: dict[str, tuple[str, str]] = {
         "Research intelligence items, CVE/CWE mappings, and known-exploitation "
         "context across accessible projects.",
     ),
+    "validation": (
+        "Validation",
+        "Evidence-based confirmation and refutation of research items across "
+        "accessible projects.",
+    ),
     "audit": (
         "Audit log",
         "Append-only audit trail for projects you can access.",
@@ -311,6 +318,14 @@ def _render_project_detail(
     research_items = research_service.list_research_items(
         session, project_id=project_id
     )
+    validation_snapshot = validation_service.validation_snapshot(session, project)
+    validation_records = validation_service.list_validation_records(
+        session, project_id=project_id
+    )
+    research_title_by_id = {item.id: item.title for item in research_items}
+    validation_by_research = {
+        record.research_item_id: record for record in validation_records
+    }
     priority_counts: dict[str, int] = {}
     for finding in findings:
         priority = (
@@ -355,6 +370,11 @@ def _render_project_detail(
             "research_snapshot": research_snapshot,
             "research_items": research_items,
             "research_gaps": research_snapshot.get("gaps", []),
+            "validation_snapshot": validation_snapshot,
+            "validation_records": validation_records,
+            "validation_by_research": validation_by_research,
+            "research_title_by_id": research_title_by_id,
+            "validation_gaps": validation_snapshot.get("gaps", []),
             "priority_counts": priority_counts,
             "priority_bars": priority_bars,
             **nuclei_context,
@@ -522,6 +542,9 @@ def _render_research_detail(
         for finding_id in item.finding_ids
         if finding_id not in finding_by_id
     ]
+    validation_record = validation_service.get_validation_record_for_item(
+        session, project_id=item.project_id, research_item_id=item.id
+    )
     return templates.TemplateResponse(
         request,
         "research_detail.html",
@@ -532,6 +555,55 @@ def _render_research_detail(
             "linked_findings": linked_findings,
             "missing_evidence_ids": missing_evidence_ids,
             "missing_finding_ids": missing_finding_ids,
+            "validation_record": validation_record,
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _render_validation_detail(
+    request: Request,
+    session: Session,
+    record_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    record = validation_service.get_validation_record(session, record_id)
+    project = project_service.get_project(session, record.project_id)
+    item = research_service.get_research_item(session, record.research_item_id)
+    evidence_by_id = {
+        evidence.id: evidence
+        for evidence in evidence_service.list_evidence(
+            session, project_id=record.project_id
+        )
+    }
+    finding_by_id = {
+        finding.id: finding
+        for finding in findings_service.list_findings(
+            session, project_id=record.project_id
+        )
+    }
+    linked_evidence = [
+        evidence_by_id[evidence_id]
+        for evidence_id in record.evidence_ids
+        if evidence_id in evidence_by_id
+    ]
+    linked_findings = [
+        finding_by_id[finding_id]
+        for finding_id in record.finding_ids
+        if finding_id in finding_by_id
+    ]
+    return templates.TemplateResponse(
+        request,
+        "validation_detail.html",
+        {
+            "record": record,
+            "project": project,
+            "item": item,
+            "linked_evidence": linked_evidence,
+            "linked_findings": linked_findings,
             "error": error,
         },
         status_code=status_code,
@@ -701,10 +773,18 @@ def ui_research(
     research_items, pagination = _paginate(
         research_items, page=page, per_page=per_page
     )
+    validation_by_research = {
+        record.research_item_id: record
+        for project in projects
+        for record in validation_service.list_validation_records(
+            session, project_id=project.id
+        )
+    }
     return _render_collection(
         request,
         "research",
         research_items=research_items,
+        validation_by_research=validation_by_research,
         pagination=pagination,
         project_names=project_names,
     )
@@ -718,6 +798,52 @@ def ui_research_detail(
 ) -> Response:
     try:
         return _render_research_detail(request, session, research_item_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.get("/validation", response_class=HTMLResponse)
+def ui_validation(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    research_titles: dict[str, str] = {}
+    for project in projects:
+        for item in research_service.list_research_items(
+            session, project_id=project.id
+        ):
+            research_titles[item.id] = item.title
+    records = [
+        record
+        for record in validation_service.list_validation_records(session)
+        if record.project_id in project_names
+    ]
+    records.sort(key=lambda record: record.checked_at, reverse=True)
+    records, pagination = _paginate(records, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "validation",
+        validation_records=records,
+        pagination=pagination,
+        project_names=project_names,
+        research_titles=research_titles,
+    )
+
+
+@router.get("/validation/{record_id}", response_class=HTMLResponse)
+def ui_validation_detail(
+    record_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_validation_detail(request, session, record_id)
     except BroskiError as exc:
         return _render_projects(
             request, session, error=exc.message, status_code=exc.status_code
@@ -1673,6 +1799,34 @@ def ui_run_recon_analysis(
             status_code=_status_code(exc),
         )
     return RedirectResponse(url=f"/projects/{project_id}#recon", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/validation/run")
+def ui_run_validation(
+    project_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        run_validation_analysis_suite(
+            session,
+            settings=settings,
+            project_id=project_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#validation", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/research/run")

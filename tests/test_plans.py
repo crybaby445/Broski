@@ -180,6 +180,12 @@ def test_plan_task_catalog_and_validation() -> None:
         "research_correlate",
         "research_validate",
         "research_suite",
+        "validation_intake",
+        "validation_evidence",
+        "validation_precondition",
+        "validation_qa",
+        "validation_strategy",
+        "validation_suite",
         "report_generate",
     } == set(catalog)
     assert validate_plan_task("analysis_recon", {}) == {}

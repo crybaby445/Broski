@@ -135,6 +135,29 @@ Key design boundaries:
   `verified`, `rejected`) and evidence validation (`unvalidated`, `supported`,
   `contradictory`, `verified`, `rejected`).
 
+### Validation capabilities
+
+- **Validation agents** (`agents/validation_specialists.py`, registered tasks):
+  `validation_intake` (confirmation queue/gaps), `validation_evidence` (deterministic
+  evidence-based confirmation/refutation/inconclusive verdicts for every research item),
+  `validation_precondition` (version/header/PUT/AJP/CGI precondition checks),
+  `validation_qa` (evidence-link/rationale/confidence QA) and `validation_strategy`
+  (confirmed/refuted/unconfirmed summary and safe next checks).
+- **Validation records:** `validation_records` table (migration `validation_records_001`)
+  stores one latest record per research item with verdict (`confirmed`, `refuted`,
+  `inconclusive`, `needs_review`, `error`), confidence, method, rationale, evidence/
+  finding links, precondition checks/details, source agent and timestamps. Confirmation
+  updates the research item validation status (`supported`/`rejected`/`needs_review`).
+- **Safety boundary:** validation is evidence/confirmation only; no exploit payloads,
+  credential attacks, persistence, or destructive requests. Active validation remains
+  operator-approved and scope-gated.
+- **Orchestration/UI/reporting:** `validation_suite` and individual validation tasks are
+  in the plan catalog; autonomous fallback runs recon → research → validation → analysis
+  → report. Project UI has **Run validation agents**, verdict counts/gaps and records;
+  sidebar **Validation** opens a global collection; detail pages show rationale,
+  precondition checks, links and structured details; reports include a Validation
+  summary section.
+
 ### Research intelligence capabilities
 
 - **Research agents** (`agents/research_specialists.py`, registered tasks):

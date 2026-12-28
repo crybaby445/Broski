@@ -25,6 +25,7 @@ from broski.domain import jobs as job_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
 from broski.domain import research as research_service
+from broski.domain import validation as validation_service
 from broski.domain.audit import record_audit_event
 
 REPORT_TYPES = ("technical", "executive", "attack_surface", "risk", "remediation")
@@ -411,6 +412,50 @@ def _research_lines(research_data: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _validation_lines(validation_data: dict[str, Any]) -> list[str]:
+    records = validation_data.get("records", [])
+    gaps = validation_data.get("gaps", [])
+    by_verdict = validation_data.get("by_verdict", {})
+    lines = ["## Validation summary", ""]
+    lines.append(f"- **Validation records:** {len(records)}")
+    lines.append(
+        "- **Verdicts:** "
+        + (
+            ", ".join(f"{key}={value}" for key, value in sorted(by_verdict.items()))
+            if by_verdict
+            else "none"
+        )
+    )
+    lines.append("")
+    if records:
+        rows = [
+            [
+                record.get("verdict") or "",
+                record.get("research_title") or "",
+                record.get("confidence") or "",
+                record.get("validation_method") or "",
+                record.get("rationale") or "",
+            ]
+            for record in records[:100]
+        ]
+        lines.extend(
+            _markdown_table(
+                ["Verdict", "Research item", "Confidence", "Method", "Rationale"],
+                rows,
+            )
+        )
+        lines.append("")
+    else:
+        lines.extend(["No validation records recorded.", ""])
+    if gaps:
+        lines.append("### Validation gaps")
+        lines.append("")
+        for gap in gaps:
+            lines.append(f"- **{gap.get('code', 'gap')}:** {gap.get('message', '')}")
+        lines.append("")
+    return lines
+
+
 def _build_technical(
     *,
     header: list[str],
@@ -422,12 +467,15 @@ def _build_technical(
     flagged: list[Finding],
     recon_data: dict[str, Any] | None = None,
     research_data: dict[str, Any] | None = None,
+    validation_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
     if recon_data is not None:
         lines.extend(_recon_lines(recon_data))
     if research_data is not None:
         lines.extend(_research_lines(research_data))
+    if validation_data is not None:
+        lines.extend(_validation_lines(validation_data))
     lines.extend(["## Findings", ""])
     if not findings:
         lines.extend(["No findings recorded.", ""])
@@ -544,12 +592,15 @@ def _build_attack_surface(
     evidence_count: int,
     recon_data: dict[str, Any] | None = None,
     research_data: dict[str, Any] | None = None,
+    validation_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
     if recon_data is not None:
         lines.extend(_recon_lines(recon_data))
     if research_data is not None:
         lines.extend(_research_lines(research_data))
+    if validation_data is not None:
+        lines.extend(_validation_lines(validation_data))
     lines.extend(["## Findings by asset", ""])
     if findings:
         grouped: Counter[str] = Counter(
@@ -812,6 +863,37 @@ def generate_report(
         session, project_id=project.id
     )
     research_gaps = research_service.derive_research_gaps(session, project)
+    validation_records = validation_service.list_validation_records(
+        session, project_id=project.id
+    )
+    validation_gaps = validation_service.derive_validation_gaps(session, project)
+    validation_data: dict[str, Any] = {
+        "records": [
+            {
+                "id": record.id,
+                "research_item_id": record.research_item_id,
+                "research_title": next(
+                    (
+                        item.title
+                        for item in research_items
+                        if item.id == record.research_item_id
+                    ),
+                    record.research_item_id,
+                ),
+                "verdict": record.verdict,
+                "confidence": record.confidence,
+                "validation_method": record.validation_method,
+                "rationale": record.rationale,
+                "evidence_ids": list(record.evidence_ids or []),
+                "finding_ids": list(record.finding_ids or []),
+            }
+            for record in validation_records[:100]
+        ],
+        "by_verdict": dict(
+            Counter(record.verdict for record in validation_records)
+        ),
+        "gaps": validation_gaps,
+    }
     recon_data: dict[str, Any] = {
         "endpoints": [
             {
@@ -894,6 +976,7 @@ def generate_report(
             flagged=flagged,
             recon_data=recon_data,
             research_data=research_data,
+            validation_data=validation_data,
         )
     elif report_type == "executive":
         content = _build_executive(
@@ -914,6 +997,7 @@ def generate_report(
             evidence_count=len(evidences),
             recon_data=recon_data,
             research_data=research_data,
+            validation_data=validation_data,
         )
     elif report_type == "risk":
         content = _build_risk(

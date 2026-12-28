@@ -533,6 +533,47 @@ class ResearchSuiteResponse(BaseModel):
     cve_count: int
 
 
+class ValidationRecordResponse(ORMResponse):
+    id: str
+    project_id: str
+    research_item_id: str
+    asset_identifier: str | None
+    port: int | None
+    protocol: str | None
+    service: str | None
+    product: str | None
+    version: str | None
+    validation_method: str
+    verdict: str
+    confidence: str
+    rationale: str
+    evidence_ids: list[str]
+    finding_ids: list[str]
+    job_ids: list[str]
+    source: str
+    details: dict[str, Any]
+    checked_at: datetime
+    created_at: datetime
+    updated_at: datetime
+
+
+class ValidationSuiteResponse(BaseModel):
+    project_id: str
+    status: str
+    agents: list[str]
+    agent_run_ids: list[str]
+    outputs: list[dict[str, Any]]
+    research_item_count: int
+    record_count: int
+    record_ids: list[str]
+    confirmed_count: int
+    refuted_count: int
+    inconclusive_count: int
+    needs_review_count: int
+    error_count: int
+    gaps: list[dict[str, Any]]
+
+
 class IngestResponse(BaseModel):
     evidence_id: str
     report_format: str

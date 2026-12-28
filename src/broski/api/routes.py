@@ -20,6 +20,7 @@ from broski.agents.providers import LLMProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.skills import list_skill_summaries
+from broski.agents.validation_specialists import run_validation_analysis_suite
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.api.schemas import (
     AgentRunResponse,
@@ -75,6 +76,8 @@ from broski.api.schemas import (
     UserCreateRequest,
     UserResponse,
     UserUpdateRequest,
+    ValidationRecordResponse,
+    ValidationSuiteResponse,
 )
 from broski.core.config import Settings
 from broski.core.errors import BroskiError
@@ -108,6 +111,7 @@ from broski.domain import reports as reports_service
 from broski.domain import research as research_service
 from broski.domain import summary as summary_service
 from broski.domain import users as users_service
+from broski.domain import validation as validation_service
 from broski.domain.audit import list_audit_events
 from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.pdf import markdown_to_pdf
@@ -953,6 +957,59 @@ def get_project_agent_runs(
 ) -> list[AgentRun]:
     project_service.get_project(session, project_id)
     return findings_service.list_agent_runs(session, project_id=project_id)
+
+
+@router.post(
+    "/projects/{project_id}/validation/run",
+    response_model=ValidationSuiteResponse,
+    status_code=status.HTTP_200_OK,
+)
+def run_validation_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> ValidationSuiteResponse:
+    suite = run_validation_analysis_suite(
+        session,
+        settings=settings,
+        project_id=project_id,
+        actor_id=actor_id,
+        provider=provider,
+    )
+    return ValidationSuiteResponse.model_validate(suite.model_dump())
+
+
+@router.get("/projects/{project_id}/validation")
+def get_validation_overview(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    project = project_service.get_project(session, project_id)
+    return validation_service.validation_snapshot(session, project)
+
+
+@router.get(
+    "/projects/{project_id}/validation/records",
+    response_model=list[ValidationRecordResponse],
+)
+def list_project_validation_records(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[Any]:
+    project_service.get_project(session, project_id)
+    return validation_service.list_validation_records(
+        session, project_id=project_id
+    )
+
+
+@router.get("/validation/{record_id}", response_model=ValidationRecordResponse)
+def get_validation_record_endpoint(
+    record_id: str,
+    session: Session = Depends(get_session),
+) -> Any:
+    return validation_service.get_validation_record(session, record_id)
 
 
 @router.post(

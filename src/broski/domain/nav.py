@@ -18,6 +18,7 @@ from broski.db.models import (
     LoopRun,
     Report,
     ResearchItem,
+    ValidationRecord,
 )
 from broski.domain import acl
 
@@ -57,6 +58,7 @@ def sidebar_counts(session: Session, auth: Any) -> dict[str, int]:
         "assets": _count(session, Asset, allowed),
         "evidence": _count(session, Evidence, allowed),
         "research": _count(session, ResearchItem, allowed),
+        "validation": _count(session, ValidationRecord, allowed),
         "pending_approvals": _count(
             session,
             ApprovalRequest,

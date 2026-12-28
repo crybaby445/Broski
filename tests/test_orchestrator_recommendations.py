@@ -69,6 +69,12 @@ def test_agent_registry_catalog_and_registration() -> None:
         "research_correlate",
         "research_validate",
         "research_suite",
+        "validation_intake",
+        "validation_evidence",
+        "validation_precondition",
+        "validation_qa",
+        "validation_strategy",
+        "validation_suite",
         "report_generate",
     }
     assert capabilities["analysis_recon"].agent_id == "asset_intelligence"
