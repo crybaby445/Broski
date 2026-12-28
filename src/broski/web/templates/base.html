@@ -72,6 +72,10 @@
           <span class="nav-mark">VL</span><span>Validation</span>
           <span class="nav-badge">{{ counts.get("validation", 0) }}</span>
         </a>
+        <a class="sidebar-link {% if nav_path.startswith('/exploitation') %}active{% endif %}" href="/exploitation" {% if nav_path.startswith('/exploitation') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">EX</span><span>Exploitation</span>
+          {% if counts.get("pending_exploitation", 0) %}<span class="nav-badge" data-tone="warn">{{ counts.get("pending_exploitation", 0) }}</span>{% endif %}
+        </a>
         <a class="sidebar-link {% if nav_path.startswith('/jobs') %}active{% endif %}" href="/jobs" {% if nav_path.startswith('/jobs') %}aria-current="page"{% endif %} title="Pending approvals: {{ counts.get('pending_approvals', 0) }} · Active jobs: {{ counts.get('active_jobs', 0) }}">
           <span class="nav-mark">JB</span><span>Jobs &amp; approvals</span>
           {% if counts.get("pending_approvals", 0) %}<span class="nav-badge" data-tone="warn">{{ counts.get("pending_approvals", 0) }}</span>{% elif counts.get("active_jobs", 0) %}<span class="nav-badge">{{ counts.get("active_jobs", 0) }}</span>{% endif %}

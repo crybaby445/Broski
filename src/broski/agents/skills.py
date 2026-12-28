@@ -37,6 +37,7 @@ ALLOWED_SKILL_AGENTS = frozenset(
         "validation_precondition",
         "validation_qa",
         "validation_strategy",
+        "exploitation_suite",
         "vuln_analyst",
         "evidence_validator",
         "risk_analyst",

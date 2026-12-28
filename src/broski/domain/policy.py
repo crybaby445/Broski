@@ -146,6 +146,14 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         True,
         "Approval-gated web server misconfiguration and file review via Nikto",
     ),
+    "exploit_poc": ToolSpec(
+        "exploit_poc",
+        RiskTier.CONSEQUENTIAL,
+        True,
+        True,
+        "Catalog proof-of-concept exploitation of confirmed validation results; "
+        "copilot mode requires request approval, auto mode runs unattended",
+    ),
 }
 
 PROHIBITED_METHODS: frozenset[str] = frozenset(
@@ -187,6 +195,7 @@ DEFAULT_PROTOCOLS: dict[str, str] = {
     "gobuster": "tcp",
     "wpscan": "tcp",
     "nikto": "tcp",
+    "exploit_poc": "tcp",
 }
 
 ALLOWED_AUTHORIZED_METHODS: frozenset[str] = frozenset(TOOL_SPECS)
@@ -530,6 +539,10 @@ class PolicyEngine:
         if concurrency_limits:
             limits["max_concurrency"] = min(concurrency_limits)
 
+        requires_approval = spec.requires_approval
+        if method_key == "exploit_poc" and project.exploitation_mode == "auto":
+            requires_approval = False
+
         return _decision(
             allowed=True,
             code="allowed",
@@ -538,7 +551,7 @@ class PolicyEngine:
             method=method,
             resolved_ips=resolved_ips,
             risk_tier=int(spec.tier),
-            requires_approval=spec.requires_approval,
+            requires_approval=requires_approval,
             limits=limits,
         )
 

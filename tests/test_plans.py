@@ -186,16 +186,20 @@ def test_plan_task_catalog_and_validation() -> None:
         "validation_qa",
         "validation_strategy",
         "validation_suite",
+        "exploitation_suite",
         "report_generate",
     } == set(catalog)
     assert validate_plan_task("analysis_recon", {}) == {}
     assert validate_plan_task("recon_loop", {}) == {"max_iterations": 3}
+    assert validate_plan_task("exploitation_suite", {}) == {}
     assert validate_plan_task("report_generate", {}) == {"report_type": "technical"}
     with pytest.raises(ValidationError) as exc_info:
         validate_plan_task("unknown_task", {})
     assert exc_info.value.code == "invalid_plan_task"
     with pytest.raises(ValidationError):
         validate_plan_task("analysis_recon", {"unexpected": True})
+    with pytest.raises(ValidationError):
+        validate_plan_task("exploitation_suite", {"unexpected": True})
     with pytest.raises(ValidationError):
         validate_plan_task("recon_loop", {"max_iterations": 11})
     with pytest.raises(ValidationError):

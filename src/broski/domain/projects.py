@@ -42,6 +42,7 @@ ALLOWED_RESTRICTION_KEYS: frozenset[str] = frozenset(
     }
 )
 ALLOWED_PROTOCOLS: frozenset[str] = frozenset({"tcp", "udp", "icmp"})
+EXPLOITATION_MODES: tuple[str, ...] = ("copilot", "auto")
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 
 
@@ -241,6 +242,7 @@ def _project_snapshot(project: AssessmentProject) -> dict[str, Any]:
         "client": project.client,
         "status": project.status,
         "owner_id": project.owner_id,
+        "exploitation_mode": project.exploitation_mode,
         "restrictions": project.restrictions,
         "schedule_start": project.schedule_start.isoformat() if project.schedule_start else None,
         "schedule_end": project.schedule_end.isoformat() if project.schedule_end else None,
@@ -416,6 +418,48 @@ def update_project(
     return _load_project(session, project.id)
 
 
+def set_exploitation_mode(
+    session: Session,
+    *,
+    actor_id: str,
+    project_id: str,
+    mode: str,
+    confirm: bool = False,
+    reason: str | None = None,
+) -> AssessmentProject:
+    normalized = mode.strip().lower()
+    if normalized not in EXPLOITATION_MODES:
+        raise ValidationError(
+            f"Invalid exploitation mode '{mode}'; allowed: {list(EXPLOITATION_MODES)}",
+            code="invalid_exploitation_mode",
+        )
+    if normalized == "auto" and not confirm:
+        raise ConfirmationRequiredError("auto-exploit mode enablement")
+    project = _load_project(session, project_id)
+    if project.exploitation_mode == normalized:
+        return project
+    before = _project_snapshot(project)
+    project.exploitation_mode = normalized
+    project.updated_at = utcnow()
+    session.flush()
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="project.exploitation_mode_changed",
+        entity_type="project",
+        entity_id=project.id,
+        project_id=project.id,
+        before=before,
+        after=_project_snapshot(project),
+        details={
+            "mode": normalized,
+            "reason": reason.strip() if reason and reason.strip() else None,
+        },
+    )
+    session.commit()
+    return _load_project(session, project.id)
+
+
 def delete_project(
     session: Session,
     *,
@@ -453,11 +497,25 @@ def set_authorization(
     approval_reference: str,
     authorized_targets: list[str],
     confirm: bool = False,
+    exploitation_mode: str | None = None,
+    exploitation_mode_confirm: bool = False,
 ) -> AssessmentProject:
     project = _load_project(session, project_id)
     normalized_authorizer = _clean_required(authorizer, "authorizer")
     normalized_reference = _clean_required(approval_reference, "approval_reference")
     normalized_targets = _normalize_authorized_targets(authorized_targets)
+
+    normalized_mode: str | None = None
+    if exploitation_mode is not None:
+        normalized_mode = exploitation_mode.strip().lower()
+        if normalized_mode not in EXPLOITATION_MODES:
+            raise ValidationError(
+                f"Invalid exploitation mode '{exploitation_mode}'; "
+                f"allowed: {list(EXPLOITATION_MODES)}",
+                code="invalid_exploitation_mode",
+            )
+        if normalized_mode == "auto" and not exploitation_mode_confirm:
+            raise ConfirmationRequiredError("auto-exploit mode enablement")
 
     existing = project.authorization
     if existing is not None and not confirm:
@@ -498,6 +556,15 @@ def set_authorization(
         after=_authorization_snapshot(authorization),
     )
     session.commit()
+    if normalized_mode is not None:
+        set_exploitation_mode(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            mode=normalized_mode,
+            confirm=exploitation_mode_confirm,
+            reason="Set during authorization",
+        )
     return _load_project(session, project.id)
 
 

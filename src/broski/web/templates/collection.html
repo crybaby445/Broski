@@ -52,6 +52,8 @@
       </select>
       <input name="note" type="text" placeholder="Bulk review note" aria-label="Bulk review note">
       <button class="btn-secondary btn-small" type="submit">Apply selected</button>
+      <label class="check"><input type="checkbox" name="confirm" value="true"><span>Confirm delete</span></label>
+      <button class="btn-danger btn-small" type="submit" formaction="/ui/findings/bulk-delete" formmethod="post">Delete selected</button>
     </form>
   </div>
   <div class="table-wrap">
@@ -86,6 +88,11 @@
               </select>
               <input name="note" type="text" placeholder="Note">
               <button class="btn-secondary btn-small" type="submit">Update</button>
+            </form>
+            <form method="post" action="/ui/findings/{{ finding.id }}/delete">
+              <input type="hidden" name="next" value="/findings">
+              <label class="check"><input type="checkbox" name="confirm" value="true" required><span>Confirm delete</span></label>
+              <button class="btn-danger btn-small" type="submit">Delete</button>
             </form>
           </td>
         </tr>
@@ -537,6 +544,52 @@
   {{ pager_nav(pagination, "/validation") }}
   {% else %}
   <div class="empty-state">No validation records yet. Run research and validation agents from a project.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "exploitation" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Exploitation approvals</h2>
+    <span class="muted mono">{{ pagination.total if pagination else exploitation_requests | length }} request(s)</span>
+  </div>
+  <p class="muted">Proof-of-concept exploitation of confirmed validation records using fixed catalog PoCs or operator-defined custom HTTP payloads. <strong>Copilot</strong> requests wait for operator approval before running; <strong>auto</strong> requests execute unattended. Authorization, scope, approval, TTL, and audit gates always apply.</p>
+  {% if exploitation_requests %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="exploitation" placeholder="Filter exploitation (title, action, target, mode, validation item)…" aria-label="Filter exploitation requests">
+    <select data-filter-status="exploitation" aria-label="Filter exploitation by status">
+      <option value="">All statuses</option>
+      {% for status in ["pending_approval", "approved", "denied", "cancelled", "expired", "completed"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Status / Mode</th><th>Request</th><th>Project</th><th>Target</th><th>Validation item</th><th>Requested by</th><th>Decision / Outcome</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for item in exploitation_requests %}
+        <tr data-filter-row="exploitation" data-status="{{ item.status }}" data-search="{{ item.title }} {{ item.action }} {{ item.target }} {{ item.port or '' }} {{ item.protocol or '' }} {{ item.status }} {{ item.mode }} {{ item.requested_by }} {{ item.decision_reason or '' }} {{ item.outcome or '' }} {{ research_titles.get(item.research_item_id, '') }}">
+          <td><a href="/exploitation/{{ item.id }}"><span class="badge" data-status="{{ item.status }}">{{ item.status }}</span></a><br><span class="badge" data-status="{{ item.mode }}">{{ item.mode }}</span></td>
+          <td><a href="/exploitation/{{ item.id }}"><strong>{{ item.title }}</strong></a><br><span class="dim mono">{{ item.action }}</span></td>
+          <td><a href="/projects/{{ item.project_id }}#exploitation">{{ project_names.get(item.project_id, item.project_id) }}</a></td>
+          <td><code>{{ item.target }}</code>{% if item.port %}:{{ item.port }}{% endif %}</td>
+          <td><a href="/validation/{{ item.validation_record_id }}">validation {{ item.validation_record_id[:8] }}</a><br><span class="muted">{{ research_titles.get(item.research_item_id, "") }}</span></td>
+          <td>{{ item.requested_by }}</td>
+          <td>
+            {% if item.decided_by %}<span class="muted">{{ item.decided_by }} · {{ item.decided_at }}</span><br>{% endif %}
+            {% if item.outcome %}<span class="badge" data-status="{{ item.outcome }}">{{ item.outcome }}</span>{% endif %}
+            {% if item.job_id %}<br><a class="muted" href="/jobs/{{ item.job_id }}">job {{ item.job_id[:8] }}</a>{% endif %}
+          </td>
+          <td class="muted">{{ item.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/exploitation") }}
+  {% else %}
+  <div class="empty-state">No exploitation requests yet. Confirm a validation record, then request a catalog PoC from a project (or run an exploitation sweep).</div>
   {% endif %}
 </section>
 

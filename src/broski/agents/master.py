@@ -35,6 +35,7 @@ from broski.db.models import (
     Report,
     utcnow,
 )
+from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
@@ -137,6 +138,13 @@ def validate_plan_task(task_type: str, parameters: Any) -> dict[str, Any]:
                 code="invalid_plan_task",
             )
         return {"max_iterations": max_iterations}
+    if task_type == "exploitation_suite":
+        if parameters:
+            raise ValidationError(
+                "Task 'exploitation_suite' does not accept parameters",
+                code="invalid_plan_task",
+            )
+        return {}
     unknown = set(parameters) - {"report_type"}
     if unknown:
         raise ValidationError(
@@ -845,9 +853,13 @@ def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str,
             )
         ),
         "has_authorization": project.authorization is not None,
+        "exploitation_mode": project.exploitation_mode,
         "recon": recon_service.recon_planning_context(session, project),
         "research": research_service.research_planning_context(session, project),
         "validation": validation_service.validation_planning_context(session, project),
+        "exploitation": exploitation_service.exploitation_planning_context(
+            session, project
+        ),
     }
 
 
@@ -1229,6 +1241,24 @@ def _run_plan_task_in_thread(
                 "error": None if validation_ok else "Validation suite failed",
                 "retryable": False,
             }
+        if task_type == "exploitation_suite":
+            sweep = exploitation_service.run_exploitation_sweep(
+                task_session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+            )
+            exploitation_ok = not sweep["errors"] or sweep["prepared"] > 0
+            return {
+                "status": "completed" if exploitation_ok else "failed",
+                "output_summary": {"exploitation_suite": sweep},
+                "error": (
+                    None
+                    if exploitation_ok
+                    else "Exploitation sweep could not prepare any requests"
+                ),
+                "retryable": False,
+            }
         if task_type in PASSIVE_AGENT_TASK_TYPES:
             outcome = _run_analysis_task(
                 task_type,
@@ -1506,7 +1536,10 @@ def _execute_plan_cycle(
                     "Use authoritative tools only through allowlisted tasks; passive recon "
                     "agents before active recon_loop; run research_suite/research agents on "
                     "recon results, then validation_suite/validation agents to confirm or "
-                    "refute research items before vulnerability analysis and reporting; use "
+                    "refute research items before vulnerability analysis and reporting; "
+                    "exploitation_suite may prepare catalog PoCs for confirmed items only "
+                    "(copilot mode waits for operator approval; auto mode executes within "
+                    "scope/policy gates); use "
                     "recon/research/validation gaps to prioritize and replan within limits. "
                     "Never expand scope or self-approve."
                 ),

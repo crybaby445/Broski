@@ -172,6 +172,59 @@ upgrade through all revisions verified.
   project/global research tables display validation verdict badges linked to
   `/validation/{id}`, verdict status colors added for confirmed/refuted/inconclusive/
   candidate/error (`tests/test_validation_phase.py`, `test_research_phase.py`).
+- Exploitation approval workflow: `ExploitationRequest` model + migration
+  `exploitation_requests_001`, confirmed-validation-only gating, target/port/protocol
+  matching, authorization/scope revalidation at request and approval, explicit
+  confirmation + single-use TTL expiry, audit trail for requested/approved/denied/
+  expired/outcome, operator-recorded outcome, API/UI/global collection/detail pages with
+  safety plan fields; copilot creation/approval prepares a PoC and gates execution
+  (`tests/test_exploitation_approval.py`).
+- Exploitation execution phase (two modes): project `exploitation_mode` option
+  (`copilot` default / `auto`, confirm-gated audited switch, migration
+  `exploitation_execution_001`); deterministic non-destructive catalog PoCs
+  (`domain/exploit_catalog.py`: httpd CVE-2021-41773/42013 traversal read, Tomcat
+  CVE-2017-12617 PUT upload+rollback, Ghostcat CVE-2020-1938 AJP read) executed only via
+  the gateway `exploit_poc` method against the policy-resolved IP with no redirects;
+  gateway enforces an approved request at submission and rechecks confirmed verdict/
+  scope/TTL/single-use before execution; worker auto-records outcome + hashed evidence;
+  exploitation sweep endpoint and `exploitation_suite` plan task; copilot waits for
+  approval, auto runs unattended; scope-drift/expiry/single-use/non-applicable gates;
+  live lab HTTP/AJP server tests (`tests/test_exploitation_execution.py`).
+- Operator-defined custom HTTP payloads (`custom-http-poc`): operator supplies
+  method/path/headers/body/success-marker via request `parameters.payload`; validated
+  (method allowlist, path/control-char/body-size/header checks), applies to any confirmed
+  item, executed through the pinned client (no redirects, no shell/code execution);
+  marker-based or 2xx outcome; gateway rechecks that the executed payload matches the
+  approved request; confirmed-only/scope-drift/approval/TTL/single-use gates retained;
+  custom payload form fields in the project UI
+  (`tests/test_exploitation_execution.py`).
+- Exploitation mode choice in the Authorization section: authorization upsert
+  (`set_authorization`, API `AuthorizationUpsert`, and UI form) accepts
+  `exploitation_mode` (copilot/auto) + `exploitation_mode_confirm`; auto requires explicit
+  confirmation (validated before any write), mode change audited
+  (`project.exploitation_mode_changed`), current mode shown in the Authorization table
+  (`tests/test_api.py`, `tests/test_web.py`).
+- Exploitation UI polish: project hero **Exploitation pending** stat, exploitation status
+  count badges in the project section, required confirmation checkbox on approval form,
+  outcome/status styling, and cross-links from research/validation detail pages
+  (`tests/test_exploitation_approval.py`).
+- Authorization document upload section removed from project detail UI and web route
+  `/ui/projects/{id}/authorization/document`; authorization metadata no longer displays
+  document filename/hash in the UI. The API upload endpoint/document model remain for
+  backward compatibility (`tests/test_web.py`).
+- Finding deletion UI: global findings page has per-row delete forms requiring
+  confirmation and a bulk delete action using selected checkboxes + confirmation checkbox;
+  `POST /ui/findings/{id}/delete` and `/ui/findings/bulk-delete` enforce confirmation,
+  delete risk assessments via cascade, clean report/research/validation references, and
+  record `finding.deleted` audit events (`tests/test_web.py`).
+- Project rename UI: project detail **Project name** form posts to
+  `POST /ui/projects/{id}/name`, updates via existing audited `project_service.update_project`
+  (`project.updated`), redirects back to `#project-settings`, and validates non-empty names
+  (`tests/test_web.py`).
+- Project deletion UI: project detail danger-zone form and project-card delete
+  disclosure require explicit confirm checkbox, route `POST /ui/projects/{id}/delete`
+  enforces `ConfirmationRequiredError`, redirects to `/` after deletion, and API/audit
+  behavior remains unchanged (`tests/test_web.py`).
 - Multi-user auth/RBAC, external job queue, object storage, and container sandboxing are
   documented as future work in `docs/future-multi-user.md` and not implemented in v1.
 - LLM calls are optional enrichment; live provider calls require API keys. Protocol

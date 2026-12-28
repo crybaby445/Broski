@@ -14,12 +14,15 @@ from broski.db.models import (
     AssessmentPlan,
     AssessmentProject,
     Evidence,
+    ExploitationRequest,
     Finding,
     Job,
     LoopRun,
     ProjectMember,
     Report,
+    ResearchItem,
     User,
+    ValidationRecord,
 )
 from broski.domain import users as users_service
 from broski.domain.audit import record_audit_event
@@ -33,6 +36,12 @@ _ENTITY_ID_PATTERNS: tuple[tuple[re.Pattern[str], Any], ...] = (
     (re.compile(r"^/(?:api/|ui/)?reports/([^/]+)"), Report),
     (re.compile(r"^/(?:api/|ui/)?findings/([^/]+)"), Finding),
     (re.compile(r"^/(?:api/|ui/)?evidence/([^/]+)"), Evidence),
+    (re.compile(r"^/(?:api/|ui/)?research/([^/]+)"), ResearchItem),
+    (re.compile(r"^/(?:api/|ui/)?validation/([^/]+)"), ValidationRecord),
+    (
+        re.compile(r"^/(?:api/|ui/)?exploitation/(?:requests/)?([^/]+)"),
+        ExploitationRequest,
+    ),
 )
 _PROJECT_PATH_PATTERN = re.compile(r"^/(?:api/|ui/)?projects/([^/]+)")
 

@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -121,6 +122,10 @@ class AssessmentProject(Base):
             "status IN ('draft', 'active', 'completed', 'archived')",
             name="ck_projects_status",
         ),
+        CheckConstraint(
+            "exploitation_mode IN ('copilot', 'auto')",
+            name="ck_projects_exploitation_mode",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -128,6 +133,9 @@ class AssessmentProject(Base):
     client: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
     owner_id: Mapped[str | None] = mapped_column(String(128))
+    exploitation_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="copilot", server_default="copilot"
+    )
     restrictions: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     schedule_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     schedule_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -560,6 +568,80 @@ class ValidationRecord(Base):
     checked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class ExploitationRequest(Base):
+    __tablename__ = "exploitation_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending_approval', 'approved', 'denied', 'cancelled', "
+            "'expired', 'completed')",
+            name="ck_exploitation_requests_status",
+        ),
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN ('success', 'failure', 'inconclusive')",
+            name="ck_exploitation_requests_outcome",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    validation_record_id: Mapped[str] = mapped_column(
+        ForeignKey("validation_records.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    research_item_id: Mapped[str] = mapped_column(
+        ForeignKey("research_items.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    target: Mapped[str] = mapped_column(String(512), nullable=False)
+    port: Mapped[int | None] = mapped_column(Integer)
+    protocol: Mapped[str | None] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(128), nullable=False)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    expected_evidence: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    rollback_plan: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    stop_conditions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending_approval"
+    )
+    decided_by: Mapped[str | None] = mapped_column(String(128))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    approval_ttl_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    self_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="copilot", server_default="copilot"
+    )
+    job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL"), index=True
+    )
+    poc_plan: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    evidence_ids: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    scope_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    validation_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    outcome: Mapped[str | None] = mapped_column(String(32))
+    outcome_notes: Mapped[str | None] = mapped_column(Text)
+    outcome_recorded_by: Mapped[str | None] = mapped_column(String(128))
+    outcome_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

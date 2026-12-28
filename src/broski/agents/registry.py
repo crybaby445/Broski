@@ -350,6 +350,26 @@ AGENT_REGISTRY.register(
 
 AGENT_REGISTRY.register(
     AgentSpec(
+        agent_id="exploitation_suite",
+        task_type="exploitation_suite",
+        description=(
+            "Prepare catalog PoC exploitation requests for confirmed validation "
+            "results. Copilot mode waits for operator approval; auto mode executes "
+            "through the gateway without human intervention."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        execution_class="active",
+        approval_policy="exploitation_request_gate",
+        requires_operator_approval=True,
+        factory=None,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
         agent_id="vulnerability_analysis",
         task_type="analysis_vuln",
         description="Run VulnAnalystAgent with the vuln-triage skill.",

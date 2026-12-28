@@ -5,6 +5,7 @@ from __future__ import annotations
 from broski.tools.adapters.amass import AmassAdapter
 from broski.tools.adapters.dir_enum import DirEnumAdapter
 from broski.tools.adapters.dns_lookup import DnsLookupAdapter
+from broski.tools.adapters.exploit_poc import ExploitPocAdapter
 from broski.tools.adapters.feroxbuster import FeroxbusterAdapter
 from broski.tools.adapters.ffuf import FfufAdapter
 from broski.tools.adapters.gobuster import GobusterAdapter
@@ -43,6 +44,7 @@ _ADAPTERS: dict[str, ToolAdapter] = {
         GobusterAdapter(),
         WpscanAdapter(),
         NiktoAdapter(),
+        ExploitPocAdapter(),
     )
 }
 

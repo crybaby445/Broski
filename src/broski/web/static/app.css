@@ -451,6 +451,8 @@ h1 {
 .badge[data-status="approved"],
 .badge[data-status="published"],
 .badge[data-status="completed"],
+.badge[data-status="approved"],
+.badge[data-status="success"],
 .badge[data-status="confirmed"],
 .badge[data-status="yes"],
 .badge[data-status="active"],
@@ -485,6 +487,7 @@ h1 {
 .badge[data-status="needs_review"],
 .badge[data-status="inconclusive"],
 .badge[data-status="candidate"],
+.badge[data-status="expired"],
 .badge[data-status="unverified"],
 .badge[data-priority="medium"] {
   color: var(--amber);
@@ -501,6 +504,7 @@ h1 {
 .badge[data-status="rejected"],
 .badge[data-status="refuted"],
 .badge[data-status="error"],
+.badge[data-status="failure"],
 .badge[data-status="exclude"],
 .badge[data-status="no"],
 .badge[data-priority="high"] {
@@ -516,6 +520,8 @@ h1 {
 .badge[data-priority="low"] { color: var(--cyan); border-color: rgba(77, 215, 255, 0.38); background: var(--cyan-soft); }
 .badge[data-priority="info"] { color: var(--muted); }
 .badge[data-status="contradictory"] { color: var(--red); border-color: rgba(255, 93, 108, 0.42); background: var(--red-soft); }
+.badge[data-status="copilot"] { color: var(--cyan); border-color: rgba(77, 215, 255, 0.38); background: var(--cyan-soft); }
+.badge[data-status="auto"] { color: var(--amber); border-color: rgba(255, 180, 84, 0.42); background: var(--amber-soft); }
 
 /* Tables */
 .table-wrap {
@@ -975,3 +981,6 @@ td input[type="checkbox"] { margin: 0.2rem 0 0; }
   .page-head { align-items: flex-start; }
   .hero-panel::after { display: none; }
 }
+
+.project-delete { margin-top: 0.45rem; padding-top: 0.5rem; border-top: 1px solid rgba(255, 93, 108, 0.22); }
+.project-delete summary { color: var(--red); }

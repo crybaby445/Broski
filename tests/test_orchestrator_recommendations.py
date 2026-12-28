@@ -75,6 +75,7 @@ def test_agent_registry_catalog_and_registration() -> None:
         "validation_qa",
         "validation_strategy",
         "validation_suite",
+        "exploitation_suite",
         "report_generate",
     }
     assert capabilities["analysis_recon"].agent_id == "asset_intelligence"
@@ -82,6 +83,8 @@ def test_agent_registry_catalog_and_registration() -> None:
     assert capabilities["recon_loop"].execution_class == "active"
     assert capabilities["recon_loop"].requires_operator_approval is True
     assert capabilities["recon_loop"].factory is None
+    assert capabilities["exploitation_suite"].execution_class == "active"
+    assert capabilities["exploitation_suite"].approval_policy == "exploitation_request_gate"
     assert capabilities["report_generate"].agent_id == "reporting"
     assert AGENT_REGISTRY.available_for_task("analysis_vuln") is True
 

@@ -27,8 +27,9 @@
     <a href="#validation-result">Validation</a>
     <a href="#references">References</a>
     <a href="#links">Links</a>
+    <a href="#exploitation">Exploitation</a>
     <a href="#details">Details</a>
-    <a href="#validation">Validation</a>
+    <a href="#validation">Analyst review</a>
   </nav>
 </section>
 
@@ -87,7 +88,10 @@
       {% endif %}
     </table>
   </div>
-  <div class="form-actions"><a class="btn btn-secondary" href="/validation/{{ validation_record.id }}">Open validation record</a></div>
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/validation/{{ validation_record.id }}">Open validation record</a>
+    {% if validation_record.verdict == "confirmed" %}<a class="btn btn-secondary" href="/projects/{{ project.id }}#exploitation">Request exploitation / PoC</a>{% endif %}
+  </div>
   {% else %}
   <p class="muted">This research item has not been validated yet. Run validation agents from the <a href="/projects/{{ project.id }}#validation">project validation section</a>.</p>
   {% endif %}
@@ -166,6 +170,34 @@
   {% endif %}
   {% if missing_evidence_ids %}<p class="muted">Missing evidence IDs: <code>{{ missing_evidence_ids | join(", ") }}</code></p>{% endif %}
   {% if missing_finding_ids %}<p class="muted">Missing finding IDs: <code>{{ missing_finding_ids | join(", ") }}</code></p>{% endif %}
+</section>
+
+<section class="card" id="exploitation">
+  <div class="card-head">
+    <h2>Exploitation requests</h2>
+    <span class="muted mono">{{ exploitation_requests | length }} request(s)</span>
+  </div>
+  {% if exploitation_requests %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Status / Mode</th><th>Catalog PoC</th><th>Outcome</th><th>Job</th></tr></thead>
+      <tbody>
+        {% for req in exploitation_requests %}
+        <tr>
+          <td><a href="/exploitation/{{ req.id }}"><span class="badge" data-status="{{ req.status }}">{{ req.status }}</span></a> <span class="badge" data-status="{{ req.mode }}">{{ req.mode }}</span></td>
+          <td><a href="/exploitation/{{ req.id }}"><code>{{ req.action }}</code></a></td>
+          <td>{% if req.outcome %}<span class="badge" data-status="{{ req.outcome }}">{{ req.outcome }}</span>{% else %}-{% endif %}</td>
+          <td>{% if req.job_id %}<a href="/jobs/{{ req.job_id }}">job {{ req.job_id[:8] }}</a>{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif validation_record and validation_record.verdict == "confirmed" %}
+  <p class="muted">This item is confirmed and eligible for a catalog PoC. <a href="/projects/{{ project.id }}#exploitation">Request exploitation</a>.</p>
+  {% else %}
+  <p class="muted">Exploitation requires a confirmed validation record for this item.</p>
+  {% endif %}
 </section>
 
 <section class="card" id="details">

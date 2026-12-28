@@ -1,0 +1,2143 @@
+INFO:     Started server process [610510]
+INFO:     Waiting for application startup.
+2026-12-28 05:48:19,834 [broski.worker] INFO: Broski worker started
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:58512 - "GET /healthz HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45918 - "GET /api/projects HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45924 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-28 05:50:46,484 [broski.worker] INFO: Broski worker stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [610510]
+INFO:     Started server process [612435]
+INFO:     Waiting for application startup.
+2026-12-28 05:50:47,888 [broski.worker] INFO: Broski worker started
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:56186 - "GET /healthz HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45662 - "GET /exploitation/13a5a179-9f0e-4e2e-b822-fe8643520700 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45662 - "GET /static/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54028 - "GET /static/app.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:54034 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54034 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54034 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35486 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49880 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49880 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/mode HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:49880 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49880 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49880 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:49880 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49880 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49880 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48614 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48614 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48614 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48614 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33100 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34130 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34130 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/mode HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:34130 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34130 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34130 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37712 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37712 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34658 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34658 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59434 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59434 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/authorization HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:59434 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59434 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56046 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56046 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50164 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/recon/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:50164 - "GET /plans/329b43bc-bf93-4e32-ac94-29b641d41eec HTTP/1.1" 200 OK
+2026-12-28 05:53:13,792 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:53:13,996 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:56880 - "GET /plans/329b43bc-bf93-4e32-ac94-29b641d41eec HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56880 - "GET /jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41044 - "POST /ui/approvals/44bf7976-bc2a-4cd2-993d-caebfdee85b3/approve HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:41044 - "GET /jobs HTTP/1.1" 200 OK
+2026-12-28 05:53:45,283 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:41044 - "GET /research HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41044 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41044 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41044 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51672 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51672 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/recon/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:51672 - "GET /plans/76000317-fc18-4c4a-b686-63995ea909af HTTP/1.1" 200 OK
+2026-12-28 05:53:59,638 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:53:59,891 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:00,083 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:00,254 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:00,428 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:00,597 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:00,758 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:00,931 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:01,102 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:01,373 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:01,593 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:51672 - "GET /jobs HTTP/1.1" 200 OK
+2026-12-28 05:54:01,819 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:02,697 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:02,940 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:48122 - "POST /ui/approvals/c43ef1bc-0793-4072-a6f4-871d381b3716/approve HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:48122 - "GET /jobs HTTP/1.1" 200 OK
+2026-12-28 05:54:16,920 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:17,080 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:17,265 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:17,469 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:17,645 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:17,813 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:17,984 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:18,177 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:18,463 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:18,684 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:18,911 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:19,801 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:20,045 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:48122 - "GET /jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46618 - "GET /jobs/548aaefc-e492-4ac7-8a38-22f0957e0eb7 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46624 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46624 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46624 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44880 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+2026-12-28 05:54:50,939 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:51,159 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:54:51,383 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:44880 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/research/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:44880 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44880 - "GET /static/app.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:44880 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50082 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50082 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50082 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52420 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52420 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/validation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:52420 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52420 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43194 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43194 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35796 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35796 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:35796 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35796 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/mode HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:35800 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45894 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "POST /ui/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:35800 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /exploitation HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35800 - "GET /exploitation/13a5a179-9f0e-4e2e-b822-fe8643520700 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44154 - "GET /jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38394 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56974 - "POST /ui/projects HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:56974 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56974 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53458 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53458 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53458 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48608 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48608 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48608 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/authorization HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:48608 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48608 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51040 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51040 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51040 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40228 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40228 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/scope-rules HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:40228 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40228 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60204 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60214 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60214 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/recon/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:60214 - "GET /plans/ed9e29e0-bc6b-4319-968c-5f24a872859f HTTP/1.1" 200 OK
+2026-12-28 05:57:22,893 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:23,154 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:23,798 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:23,979 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:24,142 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:24,324 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:24,505 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:24,681 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:24,861 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:25,040 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:25,276 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:25,464 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:25,660 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:26,366 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+2026-12-28 05:57:26,608 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 400 Bad Request"
+INFO:     127.0.0.1:44674 - "GET /plans/ed9e29e0-bc6b-4319-968c-5f24a872859f HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-28 06:01:33,999 [broski.worker] INFO: Broski worker stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [612435]
+INFO:     Started server process [620029]
+INFO:     Waiting for application startup.
+2026-12-28 06:03:36,491 [broski.worker] INFO: Broski worker started
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:52934 - "GET /healthz HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40466 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40466 - "GET /static/app.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:40466 - "GET /exploitation HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58030 - "GET /jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58040 - "GET /assets HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58040 - "GET /findings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51438 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51438 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51454 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51454 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51454 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/exploitation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:51454 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51454 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38552 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38552 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38552 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/exploitation/mode HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:38552 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38552 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38552 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/exploitation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:38552 - "GET /projects/8909e07d-d4f1-4191-97c8-f5b524e2969d HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38552 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53524 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53524 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58020 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58020 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35966 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35966 - "GET /api/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35966 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50546 - "POST /ui/projects/8909e07d-d4f1-4191-97c8-f5b524e2969d/delete HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:50546 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46568 - "POST /ui/projects HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:46568 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46568 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46568 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42818 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42818 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42818 - "POST /ui/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/authorization HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:42818 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42818 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48788 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39314 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39314 - "POST /ui/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/scope-rules HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:39314 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39314 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52456 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52456 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52456 - "POST /ui/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/recon/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:52456 - "GET /plans/e7b3775e-4aa5-4973-bd62-23cac5bd8c33 HTTP/1.1" 200 OK
+2026-12-28 06:06:22,914 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:59434 - "GET /jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59434 - "GET /plans HTTP/1.1" 200 OK
+2026-12-28 06:06:36,115 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:59434 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59434 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43122 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:06:43,388 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:06:45,731 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:43122 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43122 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43122 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:06:47,840 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:36858 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36858 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36858 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36862 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36862 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52640 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:07:10,539 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:52640 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59812 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:07:19,099 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:59812 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35006 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:07:29,739 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:46780 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46780 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46780 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46790 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46790 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46790 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59682 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59682 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36450 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36450 - "GET /exploitation HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36450 - "GET /research HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38156 - "GET /research/07c2b361-8987-4429-9b29-4b6e8f984151 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51732 - "GET /evidence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51732 - "GET /static/app.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:51732 - "GET /findings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51732 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51732 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51732 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51732 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57634 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57634 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57634 - "POST /ui/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/validation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:57634 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57634 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53346 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41442 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41442 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47606 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47606 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47606 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40818 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40818 - "POST /ui/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/exploitation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:40818 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40818 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59536 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59536 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59536 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59536 - "POST /ui/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/validation/run HTTP/1.1" 303 See Other
+INFO:     127.0.0.1:59536 - "GET /projects/d8f95853-2520-48aa-9e4a-934615ccc59b HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59536 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41086 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41086 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41086 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42138 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42138 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42138 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37624 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37624 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37624 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37624 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49630 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49630 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46376 - "GET /api/plan-task-types HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46388 - "GET /api/projects HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46392 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46406 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46422 - "GET /api/plan-task-types HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46426 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/research HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46434 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/validation HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49630 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46450 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/exploitation/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56444 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56456 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56458 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/recon HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56462 - "POST /api/projects HTTP/1.1" 201 Created
+INFO:     127.0.0.1:56466 - "PUT /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/authorization HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56480 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/scope-rules HTTP/1.1" 201 Created
+INFO:     127.0.0.1:56486 - "PATCH /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56444 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53500 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:11:03,893 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:11:07,347 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:53500 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:11:09,813 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:53500 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:11:13,982 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:53500 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+2026-12-28 06:11:18,339 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56496 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/loops/recon HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43586 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43600 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/assets HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43606 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/findings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43622 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/evidence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55404 - "GET /api/projects/d8f95853-2520-48aa-9e4a-934615ccc59b/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55418 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/evidence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55404 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55404 - "GET /static/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:55434 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/findings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55442 - "GET /api/projects/49da2f14-ce23-41f0-9821-d85ed79fa9e6/evidence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55454 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:55456 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:55468 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:55480 - "GET /api/approvals?project_id=19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94&status=pending HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55494 - "POST /api/approvals/b83c03aa-bbb5-45b1-879b-741166dce54b/approve HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55500 - "POST /api/approvals/9d7867c6-510e-4881-b5f8-c89e9f23ed80/approve HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55506 - "POST /api/approvals/43806652-4dc3-4b46-87cd-e4aa34f50291/approve HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36636 - "GET /projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36632 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36646 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36660 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36670 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45118 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36646 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45134 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45136 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45152 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45172 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45172 - "GET /projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45172 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54228 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54228 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54228 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54228 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54228 - "GET / HTTP/1.1" 200 OK
+2026-12-28 06:12:13,599 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:12:21,413 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:12:32,054 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:12:39,170 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:12:47,291 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:12:58,761 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:13:17,934 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+2026-12-28 06:13:26,661 [httpx] INFO: HTTP Request: POST https://opencode.ai/inference/go/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:45156 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/recon/analyze HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57716 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/recon HTTP/1.1" 200 OK
+2026-12-28 06:13:36,584 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:14:31.571561', '2026-12-28 11:13:31.571561', '2026-12-28 11:13:31.571561', '2026-12-28 11:13:31.571561', 'queued', '2026-12-28 11:13:31.571561', 1, 0, 'queued', '2026-12-28 11:13:31.571561')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:13:42,116 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:14:37.099082', '2026-12-28 11:13:37.099082', '2026-12-28 11:13:37.099082', '2026-12-28 11:13:37.099082', 'queued', '2026-12-28 11:13:37.099082', 1, 0, 'queued', '2026-12-28 11:13:37.099082')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:13:47,630 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:14:42.620195', '2026-12-28 11:13:42.620195', '2026-12-28 11:13:42.620195', '2026-12-28 11:13:42.620195', 'queued', '2026-12-28 11:13:42.620195', 1, 0, 'queued', '2026-12-28 11:13:42.620195')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:13:53,140 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:14:48.133396', '2026-12-28 11:13:48.133396', '2026-12-28 11:13:48.133396', '2026-12-28 11:13:48.133396', 'queued', '2026-12-28 11:13:48.133396', 1, 0, 'queued', '2026-12-28 11:13:48.133396')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:13:58,653 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:14:53.643375', '2026-12-28 11:13:53.643375', '2026-12-28 11:13:53.643375', '2026-12-28 11:13:53.643375', 'queued', '2026-12-28 11:13:53.643375', 1, 0, 'queued', '2026-12-28 11:13:53.643375')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:04,163 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:14:59.156096', '2026-12-28 11:13:59.156096', '2026-12-28 11:13:59.156096', '2026-12-28 11:13:59.156096', 'queued', '2026-12-28 11:13:59.156096', 1, 0, 'queued', '2026-12-28 11:13:59.156096')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:09,674 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:04.665912', '2026-12-28 11:14:04.665912', '2026-12-28 11:14:04.665912', '2026-12-28 11:14:04.665912', 'queued', '2026-12-28 11:14:04.665912', 1, 0, 'queued', '2026-12-28 11:14:04.665912')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:15,188 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:10.177519', '2026-12-28 11:14:10.177519', '2026-12-28 11:14:10.177519', '2026-12-28 11:14:10.177519', 'queued', '2026-12-28 11:14:10.177519', 1, 0, 'queued', '2026-12-28 11:14:10.177519')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:20,703 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:15.691954', '2026-12-28 11:14:15.691954', '2026-12-28 11:14:15.691954', '2026-12-28 11:14:15.691954', 'queued', '2026-12-28 11:14:15.691954', 1, 0, 'queued', '2026-12-28 11:14:15.691954')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:26,215 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:21.206769', '2026-12-28 11:14:21.206769', '2026-12-28 11:14:21.206769', '2026-12-28 11:14:21.206769', 'queued', '2026-12-28 11:14:21.206769', 1, 0, 'queued', '2026-12-28 11:14:21.206769')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:37,174 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:32.164257', '2026-12-28 11:14:32.164257', '2026-12-28 11:14:32.164257', '2026-12-28 11:14:32.164257', 'queued', '2026-12-28 11:14:32.164257', 1, 0, 'queued', '2026-12-28 11:14:32.164257')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:42,690 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:37.676698', '2026-12-28 11:14:37.676698', '2026-12-28 11:14:37.676698', '2026-12-28 11:14:37.676698', 'queued', '2026-12-28 11:14:37.676698', 1, 0, 'queued', '2026-12-28 11:14:37.676698')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:48,206 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:43.193338', '2026-12-28 11:14:43.193338', '2026-12-28 11:14:43.193338', '2026-12-28 11:14:43.193338', 'queued', '2026-12-28 11:14:43.193338', 1, 0, 'queued', '2026-12-28 11:14:43.193338')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:53,727 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:48.709537', '2026-12-28 11:14:48.709537', '2026-12-28 11:14:48.709537', '2026-12-28 11:14:48.709537', 'queued', '2026-12-28 11:14:48.709537', 1, 0, 'queued', '2026-12-28 11:14:48.709537')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+2026-12-28 06:14:59,246 [broski.worker] ERROR: Worker loop error
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: database is locked
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 185, in run_forever
+    processed = self.run_once()
+  File "/home/kali/aarbeeLabs/broski/src/broski/tools/worker.py", line 40, in run_once
+    plan_run = plans_service.claim_next_plan(
+        session,
+        worker_id=self._worker_id,
+        lease_seconds=self._settings.worker.lease_seconds,
+    )
+  File "/home/kali/aarbeeLabs/broski/src/broski/domain/plans.py", line 300, in claim_next_plan
+    plan_id = session.execute(stmt).scalar_one_or_none()
+              ~~~~~~~~~~~~~~~^^^^^^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/session.py", line 2445, in _execute_internal
+    compile_state_cls.orm_execute_statement(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/bulk_persistence.py", line 1693, in orm_execute_statement
+    return super().orm_execute_statement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/orm/context.py", line 367, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1494, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/sql/elements.py", line 534, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1714, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<9 lines>...
+        param_dict=param_dict,
+    )
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1868, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1996, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 2351, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/base.py", line 1977, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/kali/aarbeeLabs/broski/.venv/lib/python3.13/site-packages/sqlalchemy/engine/default.py", line 1192, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) database is locked
+[SQL: UPDATE assessment_plans SET status=?, claimed_by=?, lease_expires_at=?, heartbeat_at=?, started_at=coalesce(assessment_plans.started_at, ?), updated_at=? WHERE assessment_plans.id = (SELECT assessment_plans.id 
+FROM assessment_plans 
+WHERE assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) ORDER BY assessment_plans.created_at, assessment_plans.id
+ LIMIT ? OFFSET ?) AND assessment_plans.status = ? AND (assessment_plans.scheduled_for IS NULL OR assessment_plans.scheduled_for <= ?) RETURNING id]
+[parameters: ('running', 'worker-620029-bbe917dd', '2026-12-28 11:15:54.230685', '2026-12-28 11:14:54.230685', '2026-12-28 11:14:54.230685', '2026-12-28 11:14:54.230685', 'queued', '2026-12-28 11:14:54.230685', 1, 0, 'queued', '2026-12-28 11:14:54.230685')]
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+INFO:     127.0.0.1:57726 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/research/run HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60072 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/research HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60076 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/validation/run HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60082 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/validation HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60086 - "POST /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/exploitation/run HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60092 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/exploitation/requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60102 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/jobs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60108 - "GET /api/exploitation/requests/a7e7b7f1-f6dc-4be3-8973-20c2239a802f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60110 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52500 - "GET /projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52500 - "GET /static/app.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:52500 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52504 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45070 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45070 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45070 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45070 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60290 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60290 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60290 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37080 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37080 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52506 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52506 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52506 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49694 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43524 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43524 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43524 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39994 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39994 - "GET /projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39994 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56460 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56470 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56470 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56470 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38880 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38880 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38880 - "GET /api/projects/19c85e2b-ca9f-4c85-9cb5-c6e1ac951a94/summary HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-28 06:21:05,199 [broski.worker] INFO: Broski worker stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [620029]

@@ -102,6 +102,59 @@ def test_authorization_upsert_and_confirmation(client: TestClient) -> None:
     assert invalid_target.status_code == 422
     assert invalid_target.json()["code"] == "invalid_authorization"
 
+def test_authorization_sets_exploitation_mode_with_confirm(client: TestClient) -> None:
+    project_id = _create_project(client)["id"]
+    assert client.get(f"/api/projects/{project_id}").json()["exploitation_mode"] == "copilot"
+
+    # Auto without explicit exploitation-mode confirmation is rejected and nothing saved.
+    auto_no_confirm = client.put(
+        f"/api/projects/{project_id}/authorization",
+        json={**AUTH_PAYLOAD, "exploitation_mode": "auto"},
+    )
+    assert auto_no_confirm.status_code == 400
+    assert auto_no_confirm.json()["code"] == "confirmation_required"
+    assert client.get(f"/api/projects/{project_id}").json()["authorization"] is None
+
+    # Invalid mode rejected by the request schema.
+    invalid = client.put(
+        f"/api/projects/{project_id}/authorization",
+        json={**AUTH_PAYLOAD, "exploitation_mode": "yolo", "exploitation_mode_confirm": True},
+    )
+    assert invalid.status_code == 422
+
+    # Auto with confirmation creates authorization and switches mode.
+    auto = client.put(
+        f"/api/projects/{project_id}/authorization",
+        json={
+            **AUTH_PAYLOAD,
+            "exploitation_mode": "auto",
+            "exploitation_mode_confirm": True,
+        },
+    )
+    assert auto.status_code == 200
+    assert auto.json()["exploitation_mode"] == "auto"
+    assert auto.json()["authorization"]["approval_reference"] == "ENG-123"
+
+    # Replacing authorization can switch back to copilot.
+    copilot = client.put(
+        f"/api/projects/{project_id}/authorization",
+        json={
+            **AUTH_PAYLOAD,
+            "confirm": True,
+            "exploitation_mode": "copilot",
+        },
+    )
+    assert copilot.status_code == 200
+    assert copilot.json()["exploitation_mode"] == "copilot"
+
+    audit_actions = {
+        event["action"]
+        for event in client.get(f"/api/projects/{project_id}/audit").json()
+    }
+    assert "authorization.created" in audit_actions
+    assert "project.exploitation_mode_changed" in audit_actions
+
+
 def test_scope_rules_confirm_crud_and_validation(client: TestClient) -> None:
     project_id = _create_project(client)["id"]
 

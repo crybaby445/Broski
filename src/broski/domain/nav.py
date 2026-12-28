@@ -13,6 +13,7 @@ from broski.db.models import (
     AssessmentProject,
     Asset,
     Evidence,
+    ExploitationRequest,
     Finding,
     Job,
     LoopRun,
@@ -59,6 +60,12 @@ def sidebar_counts(session: Session, auth: Any) -> dict[str, int]:
         "evidence": _count(session, Evidence, allowed),
         "research": _count(session, ResearchItem, allowed),
         "validation": _count(session, ValidationRecord, allowed),
+        "pending_exploitation": _count(
+            session,
+            ExploitationRequest,
+            allowed,
+            statuses=("pending_approval",),
+        ),
         "pending_approvals": _count(
             session,
             ApprovalRequest,

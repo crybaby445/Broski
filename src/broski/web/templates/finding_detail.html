@@ -155,4 +155,20 @@
     <div class="form-actions"><button type="submit">Update validation</button></div>
   </form>
 </section>
+
+<section class="card" id="danger-zone">
+  <div class="card-head">
+    <h2>Danger zone</h2>
+    <span class="badge" data-status="denied">destructive</span>
+  </div>
+  <p class="muted">Deleting this finding removes it and its risk assessment permanently. Linked evidence artifacts remain stored for audit.</p>
+  <form method="post" action="/ui/findings/{{ finding.id }}/delete">
+    <input type="hidden" name="next" value="/findings">
+    <label class="check">
+      <input type="checkbox" name="confirm" value="true" required>
+      <span>I understand this permanently deletes finding <strong>{{ finding.title }}</strong>.</span>
+    </label>
+    <div class="form-actions"><button class="btn-danger" type="submit">Delete finding</button></div>
+  </form>
+</section>
 {% endblock %}

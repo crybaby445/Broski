@@ -46,12 +46,23 @@
       <div class="project-meta">
         <span class="badge" data-status="{{ project.status }}">{{ project.status }}</span>
         <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "no authorization" }}</span>
+        <span class="badge" data-status="{{ project.exploitation_mode }}">exploit: {{ project.exploitation_mode }}</span>
       </div>
       <div class="muted">{{ project.client or "Internal / no client set" }}</div>
       <div class="project-stats">
         <span><strong>{{ project.scope_rules | length }}</strong> scope rules</span>
         <span>created {{ project.created_at }}</span>
       </div>
+      <details class="result-details project-delete">
+        <summary>Delete project</summary>
+        <form method="post" action="/ui/projects/{{ project.id }}/delete">
+          <label class="check">
+            <input type="checkbox" name="confirm" value="true" required>
+            <span>Confirm permanent deletion of this project</span>
+          </label>
+          <div class="form-actions"><button class="btn-danger btn-small" type="submit">Delete project</button></div>
+        </form>
+      </details>
     </article>
     {% endfor %}
   </div>

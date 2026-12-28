@@ -34,6 +34,11 @@ from broski.api.schemas import (
     AutonomousReconRequest,
     EvidenceResponse,
     EvidenceValidationUpdate,
+    ExploitationDecisionRequest,
+    ExploitationModeUpdate,
+    ExploitationOutcomeRequest,
+    ExploitationRequestCreate,
+    ExploitationRequestResponse,
     FindingResponse,
     FindingValidationUpdate,
     IngestResponse,
@@ -99,6 +104,7 @@ from broski.db.models import (
 )
 from broski.domain import acl
 from broski.domain import evidence as evidence_service
+from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import ingestion as ingestion_service
 from broski.domain import inventory as inventory_service
@@ -113,6 +119,7 @@ from broski.domain import summary as summary_service
 from broski.domain import users as users_service
 from broski.domain import validation as validation_service
 from broski.domain.audit import list_audit_events
+from broski.domain.exploit_catalog import catalog_snapshot
 from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.pdf import markdown_to_pdf
 from broski.domain.policy import TOOL_SPECS, PolicyDecision, PolicyEngine
@@ -474,6 +481,8 @@ def upsert_authorization(
         approval_reference=payload.approval_reference,
         authorized_targets=payload.authorized_targets,
         confirm=payload.confirm,
+        exploitation_mode=payload.exploitation_mode,
+        exploitation_mode_confirm=payload.exploitation_mode_confirm,
     )
 
 
@@ -957,6 +966,184 @@ def get_project_agent_runs(
 ) -> list[AgentRun]:
     project_service.get_project(session, project_id)
     return findings_service.list_agent_runs(session, project_id=project_id)
+
+
+@router.post(
+    "/projects/{project_id}/exploitation/requests",
+    response_model=ExploitationRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_exploitation_request_endpoint(
+    project_id: str,
+    payload: ExploitationRequestCreate,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Any:
+    return exploitation_service.create_exploitation_request(
+        session,
+        settings=settings,
+        actor_id=actor_id,
+        project_id=project_id,
+        validation_record_id=payload.validation_record_id,
+        title=payload.title,
+        action=payload.action,
+        target=payload.target,
+        port=payload.port,
+        protocol=payload.protocol,
+        parameters=payload.parameters,
+        rationale=payload.rationale,
+        expected_evidence=payload.expected_evidence,
+        rollback_plan=payload.rollback_plan,
+        stop_conditions=payload.stop_conditions,
+        approval_ttl_minutes=payload.approval_ttl_minutes,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/exploitation/requests",
+    response_model=list[ExploitationRequestResponse],
+)
+def list_project_exploitation_requests(
+    project_id: str,
+    session: Session = Depends(get_session),
+) -> list[Any]:
+    project_service.get_project(session, project_id)
+    return exploitation_service.list_exploitation_requests(
+        session, project_id=project_id
+    )
+
+
+@router.get(
+    "/exploitation/requests/{request_id}",
+    response_model=ExploitationRequestResponse,
+)
+def get_exploitation_request_endpoint(
+    request_id: str,
+    session: Session = Depends(get_session),
+) -> Any:
+    return exploitation_service.get_exploitation_request(session, request_id)
+
+
+@router.post(
+    "/exploitation/requests/{request_id}/approve",
+    response_model=ExploitationRequestResponse,
+)
+def approve_exploitation_request_endpoint(
+    request_id: str,
+    payload: ExploitationDecisionRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Any:
+    return exploitation_service.decide_exploitation_request(
+        session,
+        settings=settings,
+        actor_id=actor_id,
+        request_id=request_id,
+        approve=True,
+        confirm=payload.confirm,
+        reason=payload.reason,
+    )
+
+
+@router.post(
+    "/exploitation/requests/{request_id}/deny",
+    response_model=ExploitationRequestResponse,
+)
+def deny_exploitation_request_endpoint(
+    request_id: str,
+    payload: ExploitationDecisionRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Any:
+    return exploitation_service.decide_exploitation_request(
+        session,
+        settings=settings,
+        actor_id=actor_id,
+        request_id=request_id,
+        approve=False,
+        confirm=payload.confirm,
+        reason=payload.reason,
+    )
+
+
+@router.post(
+    "/exploitation/requests/{request_id}/execute",
+    response_model=ExploitationRequestResponse,
+)
+def execute_exploitation_request_endpoint(
+    request_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Any:
+    return exploitation_service.execute_exploitation_request(
+        session,
+        settings=settings,
+        actor_id=actor_id,
+        request_id=request_id,
+    )
+
+
+@router.get("/exploitation/catalog")
+def get_exploitation_catalog() -> list[dict[str, Any]]:
+    return catalog_snapshot()
+
+
+@router.put(
+    "/projects/{project_id}/exploitation/mode",
+    response_model=ProjectResponse,
+)
+def set_exploitation_mode_endpoint(
+    project_id: str,
+    payload: ExploitationModeUpdate,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Any:
+    return project_service.set_exploitation_mode(
+        session,
+        actor_id=actor_id,
+        project_id=project_id,
+        mode=payload.mode,
+        confirm=payload.confirm,
+        reason=payload.reason,
+    )
+
+
+@router.post("/projects/{project_id}/exploitation/run")
+def run_exploitation_endpoint(
+    project_id: str,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    return exploitation_service.run_exploitation_sweep(
+        session,
+        settings=settings,
+        project_id=project_id,
+        actor_id=actor_id,
+    )
+
+
+@router.post(
+    "/exploitation/requests/{request_id}/outcome",
+    response_model=ExploitationRequestResponse,
+)
+def record_exploitation_outcome_endpoint(
+    request_id: str,
+    payload: ExploitationOutcomeRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Any:
+    return exploitation_service.record_exploitation_outcome(
+        session,
+        actor_id=actor_id,
+        request_id=request_id,
+        outcome=payload.outcome,
+        notes=payload.notes,
+    )
 
 
 @router.post(

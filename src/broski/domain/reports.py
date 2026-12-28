@@ -19,6 +19,7 @@ from broski.core.errors import (
 )
 from broski.db.models import Evidence, Finding, Report, utcnow
 from broski.domain import evidence as evidence_service
+from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import inventory as inventory_service
 from broski.domain import jobs as job_service
@@ -456,6 +457,45 @@ def _validation_lines(validation_data: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _exploitation_lines(exploitation_data: dict[str, Any]) -> list[str]:
+    requests = exploitation_data.get("requests", [])
+    by_status = exploitation_data.get("by_status", {})
+    mode = exploitation_data.get("mode", "copilot")
+    lines = ["## Exploitation summary", ""]
+    lines.append(f"- **Mode:** {mode}")
+    lines.append(f"- **Exploitation requests:** {len(requests)}")
+    lines.append(
+        "- **Statuses:** "
+        + (
+            ", ".join(f"{key}={value}" for key, value in sorted(by_status.items()))
+            if by_status
+            else "none"
+        )
+    )
+    lines.append("")
+    if requests:
+        rows = [
+            [
+                request.get("status") or "",
+                request.get("outcome") or "",
+                request.get("action") or "",
+                request.get("target") or "",
+                request.get("title") or "",
+            ]
+            for request in requests[:100]
+        ]
+        lines.extend(
+            _markdown_table(
+                ["Status", "Outcome", "Catalog PoC", "Target", "Request"],
+                rows,
+            )
+        )
+        lines.append("")
+    else:
+        lines.extend(["No exploitation requests recorded.", ""])
+    return lines
+
+
 def _build_technical(
     *,
     header: list[str],
@@ -468,6 +508,7 @@ def _build_technical(
     recon_data: dict[str, Any] | None = None,
     research_data: dict[str, Any] | None = None,
     validation_data: dict[str, Any] | None = None,
+    exploitation_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
     if recon_data is not None:
@@ -476,6 +517,8 @@ def _build_technical(
         lines.extend(_research_lines(research_data))
     if validation_data is not None:
         lines.extend(_validation_lines(validation_data))
+    if exploitation_data is not None:
+        lines.extend(_exploitation_lines(exploitation_data))
     lines.extend(["## Findings", ""])
     if not findings:
         lines.extend(["No findings recorded.", ""])
@@ -593,6 +636,7 @@ def _build_attack_surface(
     recon_data: dict[str, Any] | None = None,
     research_data: dict[str, Any] | None = None,
     validation_data: dict[str, Any] | None = None,
+    exploitation_data: dict[str, Any] | None = None,
 ) -> str:
     lines = [*header, *_authorization_lines(project), *_inventory_lines(assets, services)]
     if recon_data is not None:
@@ -601,6 +645,8 @@ def _build_attack_surface(
         lines.extend(_research_lines(research_data))
     if validation_data is not None:
         lines.extend(_validation_lines(validation_data))
+    if exploitation_data is not None:
+        lines.extend(_exploitation_lines(exploitation_data))
     lines.extend(["## Findings by asset", ""])
     if findings:
         grouped: Counter[str] = Counter(
@@ -894,6 +940,28 @@ def generate_report(
         ),
         "gaps": validation_gaps,
     }
+    exploitation_requests = exploitation_service.list_exploitation_requests(
+        session, project_id=project.id
+    )
+    exploitation_data: dict[str, Any] = {
+        "mode": project.exploitation_mode,
+        "requests": [
+            {
+                "id": request.id,
+                "title": request.title,
+                "action": request.action,
+                "target": request.target,
+                "status": request.status,
+                "outcome": request.outcome,
+                "mode": request.mode,
+                "evidence_ids": list(request.evidence_ids or []),
+            }
+            for request in exploitation_requests[:100]
+        ],
+        "by_status": dict(
+            Counter(request.status for request in exploitation_requests)
+        ),
+    }
     recon_data: dict[str, Any] = {
         "endpoints": [
             {
@@ -977,6 +1045,7 @@ def generate_report(
             recon_data=recon_data,
             research_data=research_data,
             validation_data=validation_data,
+            exploitation_data=exploitation_data,
         )
     elif report_type == "executive":
         content = _build_executive(
@@ -998,6 +1067,7 @@ def generate_report(
             recon_data=recon_data,
             research_data=research_data,
             validation_data=validation_data,
+            exploitation_data=exploitation_data,
         )
     elif report_type == "risk":
         content = _build_risk(

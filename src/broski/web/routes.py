@@ -28,6 +28,7 @@ from broski.core.errors import BroskiError, ValidationError
 from broski.db.models import ApprovalRequest, Evidence, Finding
 from broski.domain import acl
 from broski.domain import evidence as evidence_service
+from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import ingestion as ingestion_service
 from broski.domain import inventory as inventory_service
@@ -41,6 +42,7 @@ from broski.domain import research as research_service
 from broski.domain import users as users_service
 from broski.domain import validation as validation_service
 from broski.domain.audit import list_audit_events
+from broski.domain.exploit_catalog import catalog_snapshot
 from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.policy import TOOL_SPECS
 from broski.tools import gateway
@@ -188,6 +190,11 @@ COLLECTION_META: dict[str, tuple[str, str]] = {
         "Evidence-based confirmation and refutation of research items across "
         "accessible projects.",
     ),
+    "exploitation": (
+        "Exploitation approvals",
+        "Catalog PoC exploitation of confirmed validation records: copilot mode "
+        "waits for approval, auto mode runs unattended within scope/policy gates.",
+    ),
     "audit": (
         "Audit log",
         "Append-only audit trail for projects you can access.",
@@ -233,6 +240,8 @@ def _safe_next(value: str | None, fallback: str) -> str:
 def _render_collection(
     request: Request,
     page_key: str,
+    *,
+    status_code: int = 200,
     **context: Any,
 ) -> Response:
     title, subtitle = COLLECTION_META[page_key]
@@ -245,6 +254,7 @@ def _render_collection(
             "subtitle": subtitle,
             **context,
         },
+        status_code=status_code,
     )
 
 
@@ -326,6 +336,15 @@ def _render_project_detail(
     validation_by_research = {
         record.research_item_id: record for record in validation_records
     }
+    confirmed_validation_records = [
+        record for record in validation_records if record.verdict == "confirmed"
+    ]
+    exploitation_requests = exploitation_service.list_exploitation_requests(
+        session, project_id=project_id
+    )
+    exploitation_snapshot = exploitation_service.exploitation_snapshot(
+        session, project
+    )
     priority_counts: dict[str, int] = {}
     for finding in findings:
         priority = (
@@ -373,6 +392,10 @@ def _render_project_detail(
             "validation_snapshot": validation_snapshot,
             "validation_records": validation_records,
             "validation_by_research": validation_by_research,
+            "confirmed_validation_records": confirmed_validation_records,
+            "exploitation_requests": exploitation_requests,
+            "exploitation_snapshot": exploitation_snapshot,
+            "exploit_catalog": catalog_snapshot(),
             "research_title_by_id": research_title_by_id,
             "validation_gaps": validation_snapshot.get("gaps", []),
             "priority_counts": priority_counts,
@@ -545,6 +568,13 @@ def _render_research_detail(
     validation_record = validation_service.get_validation_record_for_item(
         session, project_id=item.project_id, research_item_id=item.id
     )
+    exploitation_requests = [
+        request_row
+        for request_row in exploitation_service.list_exploitation_requests(
+            session, project_id=item.project_id
+        )
+        if request_row.research_item_id == item.id
+    ]
     return templates.TemplateResponse(
         request,
         "research_detail.html",
@@ -556,6 +586,7 @@ def _render_research_detail(
             "missing_evidence_ids": missing_evidence_ids,
             "missing_finding_ids": missing_finding_ids,
             "validation_record": validation_record,
+            "exploitation_requests": exploitation_requests,
             "error": error,
         },
         status_code=status_code,
@@ -595,6 +626,13 @@ def _render_validation_detail(
         for finding_id in record.finding_ids
         if finding_id in finding_by_id
     ]
+    exploitation_requests = [
+        request_row
+        for request_row in exploitation_service.list_exploitation_requests(
+            session, project_id=record.project_id
+        )
+        if request_row.validation_record_id == record.id
+    ]
     return templates.TemplateResponse(
         request,
         "validation_detail.html",
@@ -604,6 +642,48 @@ def _render_validation_detail(
             "item": item,
             "linked_evidence": linked_evidence,
             "linked_findings": linked_findings,
+            "exploitation_requests": exploitation_requests,
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _render_exploitation_detail(
+    request: Request,
+    session: Session,
+    request_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    exploitation_request = exploitation_service.get_exploitation_request(
+        session, request_id
+    )
+    project = project_service.get_project(session, exploitation_request.project_id)
+    validation_record = validation_service.get_validation_record(
+        session, exploitation_request.validation_record_id
+    )
+    research_item = research_service.get_research_item(
+        session, exploitation_request.research_item_id
+    )
+    job = None
+    if exploitation_request.job_id:
+        job = job_service.get_job(session, exploitation_request.job_id)
+    evidence_rows = [
+        evidence_service.get_evidence(session, evidence_id)
+        for evidence_id in (exploitation_request.evidence_ids or [])
+    ]
+    return templates.TemplateResponse(
+        request,
+        "exploitation_detail.html",
+        {
+            "exploitation_request": exploitation_request,
+            "project": project,
+            "validation_record": validation_record,
+            "research_item": research_item,
+            "job": job,
+            "evidence_rows": evidence_rows,
             "error": error,
         },
         status_code=status_code,
@@ -716,12 +796,14 @@ def ui_login(
     )
 
 
-@router.get("/findings", response_class=HTMLResponse)
-def ui_findings(
+def _render_findings_page(
     request: Request,
-    page: int = Query(default=1, ge=1),
-    per_page: int = Query(default=50, ge=1, le=200),
-    session: Session = Depends(get_session),
+    session: Session,
+    *,
+    page: int = 1,
+    per_page: int = 50,
+    error: str | None = None,
+    status_code: int = 200,
 ) -> Response:
     projects = _accessible_projects(session, request)
     project_names = {project.id: project.name for project in projects}
@@ -738,6 +820,20 @@ def ui_findings(
         findings=findings,
         pagination=pagination,
         project_names=project_names,
+        error=error,
+        status_code=status_code,
+    )
+
+
+@router.get("/findings", response_class=HTMLResponse)
+def ui_findings(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    return _render_findings_page(
+        request, session, page=page, per_page=per_page
     )
 
 
@@ -844,6 +940,55 @@ def ui_validation_detail(
 ) -> Response:
     try:
         return _render_validation_detail(request, session, record_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.get("/exploitation", response_class=HTMLResponse)
+def ui_exploitation(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    allowed_ids = set(project_names)
+    exploitation_requests = [
+        item
+        for item in exploitation_service.list_exploitation_requests(session)
+        if item.project_id in allowed_ids
+    ]
+    exploitation_requests, pagination = _paginate(
+        exploitation_requests, page=page, per_page=per_page
+    )
+    research_titles = {
+        item.id: item.title
+        for project in projects
+        for item in research_service.list_research_items(
+            session, project_id=project.id
+        )
+    }
+    return _render_collection(
+        request,
+        "exploitation",
+        exploitation_requests=exploitation_requests,
+        pagination=pagination,
+        project_names=project_names,
+        research_titles=research_titles,
+    )
+
+
+@router.get("/exploitation/{request_id}", response_class=HTMLResponse)
+def ui_exploitation_detail(
+    request_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_exploitation_detail(request, session, request_id)
     except BroskiError as exc:
         return _render_projects(
             request, session, error=exc.message, status_code=exc.status_code
@@ -1170,6 +1315,68 @@ def ui_create_project(
     return RedirectResponse(url=f"/projects/{project.id}", status_code=303)
 
 
+@router.post("/ui/projects/{project_id}/name")
+def ui_rename_project(
+    project_id: str,
+    request: Request,
+    name: str = Form(...),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        project_service.update_project(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            changes={"name": name},
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(
+        url=f"/projects/{project_id}#project-settings", status_code=303
+    )
+
+
+@router.post("/ui/projects/{project_id}/delete")
+def ui_delete_project(
+    project_id: str,
+    request: Request,
+    confirm: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        project_service.delete_project(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            confirm=confirm == "true",
+        )
+    except BroskiError as exc:
+        try:
+            return _render_project_detail(
+                request,
+                session,
+                project_id,
+                error=exc.message,
+                status_code=exc.status_code,
+            )
+        except BroskiError:
+            return _render_projects(
+                request,
+                session,
+                error=exc.message,
+                status_code=exc.status_code,
+            )
+    return RedirectResponse(url="/", status_code=303)
+
+
 @router.post("/ui/projects/{project_id}/members")
 def ui_add_project_member(
     project_id: str,
@@ -1260,6 +1467,8 @@ def ui_upsert_authorization(
     approval_reference: str = Form(...),
     authorized_targets: str = Form(...),
     confirm: str | None = Form(default=None),
+    exploitation_mode: str = Form(default=""),
+    exploitation_mode_confirm: str | None = Form(default=None),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
@@ -1272,32 +1481,8 @@ def ui_upsert_authorization(
             approval_reference=approval_reference,
             authorized_targets=_split_list(authorized_targets),
             confirm=confirm == "true",
-        )
-    except (BroskiError, ValueError) as exc:
-        return _render_project_detail(
-            request, session, project_id, error=_error_message(exc), status_code=_status_code(exc)
-        )
-    return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
-
-
-@router.post("/ui/projects/{project_id}/authorization/document")
-async def ui_upload_authorization_document(
-    project_id: str,
-    request: Request,
-    document: UploadFile = File(...),
-    session: Session = Depends(get_session),
-    actor_id: str = Depends(get_actor_id),
-    settings: Settings = Depends(get_settings),
-) -> Response:
-    try:
-        content = await document.read()
-        project_service.upload_authorization_document(
-            session,
-            actor_id=actor_id,
-            project_id=project_id,
-            data_dir=settings.app.data_dir,
-            filename=document.filename or "authorization",
-            content=content,
+            exploitation_mode=exploitation_mode.strip().lower() or None,
+            exploitation_mode_confirm=exploitation_mode_confirm == "true",
         )
     except (BroskiError, ValueError) as exc:
         return _render_project_detail(
@@ -1570,6 +1755,98 @@ def ui_validate_research(
     return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
 
 
+@router.post("/ui/findings/bulk-delete")
+def ui_bulk_delete_findings(
+    request: Request,
+    finding_ids: list[str] = Form(default=[]),
+    confirm: str | None = Form(default=None),
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    try:
+        for finding_id in finding_ids:
+            finding = session.get(Finding, finding_id)
+            if finding is None:
+                continue
+            if allowed is not None and finding.project_id not in allowed:
+                raise BroskiError(
+                    "No access to this project",
+                    code="project_forbidden",
+                    status_code=403,
+                )
+        findings_service.delete_findings(
+            session,
+            actor_id=actor_id,
+            finding_ids=finding_ids,
+            confirm=confirm == "true",
+        )
+    except BroskiError as exc:
+        return _render_findings_page(
+            request,
+            session,
+            error=exc.message,
+            status_code=exc.status_code,
+        )
+    return RedirectResponse(
+        url=_safe_next(next, "/findings"), status_code=303
+    )
+
+
+@router.post("/ui/findings/{finding_id}/delete")
+def ui_delete_finding(
+    finding_id: str,
+    request: Request,
+    confirm: str | None = Form(default=None),
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    existing = session.get(Finding, finding_id)
+    project_id = existing.project_id if existing is not None else None
+    try:
+        findings_service.delete_finding(
+            session,
+            actor_id=actor_id,
+            finding_id=finding_id,
+            confirm=confirm == "true",
+        )
+    except BroskiError as exc:
+        if existing is not None:
+            if next.startswith(f"/findings/{finding_id}"):
+                return _render_finding_detail(
+                    request,
+                    session,
+                    finding_id,
+                    error=exc.message,
+                    status_code=exc.status_code,
+                )
+            if project_id is not None and next.startswith(f"/projects/{project_id}"):
+                return _render_project_detail(
+                    request,
+                    session,
+                    project_id,
+                    error=exc.message,
+                    status_code=exc.status_code,
+                )
+        return _render_findings_page(
+            request,
+            session,
+            error=exc.message,
+            status_code=exc.status_code,
+        )
+    fallback = (
+        f"/projects/{project_id}#findings"
+        if project_id is not None and next.startswith(f"/projects/{project_id}")
+        else "/findings"
+    )
+    return RedirectResponse(
+        url=_safe_next(next, fallback), status_code=303
+    )
+
+
 @router.post("/ui/findings/bulk-validation")
 def ui_bulk_validate_findings(
     request: Request,
@@ -1598,13 +1875,8 @@ def ui_bulk_validate_findings(
                 note=note.strip() or None,
             )
     except BroskiError as exc:
-        return _render_collection(
-            request,
-            "findings",
-            findings=[],
-            pagination={},
-            project_names={},
-            error=exc.message,
+        return _render_findings_page(
+            request, session, error=exc.message, status_code=exc.status_code
         )
     return RedirectResponse(url="/findings", status_code=303)
 
@@ -1799,6 +2071,280 @@ def ui_run_recon_analysis(
             status_code=_status_code(exc),
         )
     return RedirectResponse(url=f"/projects/{project_id}#recon", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/exploitation/requests")
+def ui_create_exploitation_request(
+    project_id: str,
+    request: Request,
+    validation_record_id: str = Form(...),
+    title: str = Form(...),
+    action: str = Form(...),
+    target: str = Form(default=""),
+    port: str = Form(default=""),
+    protocol: str = Form(default=""),
+    parameters: str = Form(default=""),
+    rationale: str = Form(default=""),
+    expected_evidence: str = Form(default=""),
+    rollback_plan: str = Form(default=""),
+    stop_conditions: str = Form(default=""),
+    custom_method: str = Form(default="GET"),
+    custom_path: str = Form(default=""),
+    custom_marker: str = Form(default=""),
+    custom_headers: str = Form(default=""),
+    custom_body: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        request_parameters = _parse_json_object(parameters, "parameters")
+        if action.strip().lower() == "custom-http-poc":
+            request_parameters["payload"] = {
+                "method": custom_method,
+                "path": custom_path,
+                "headers": _parse_json_object(custom_headers, "custom_headers"),
+                "body": custom_body,
+                "success_marker": custom_marker,
+            }
+        exploitation_request = exploitation_service.create_exploitation_request(
+            session,
+            settings=settings,
+            actor_id=actor_id,
+            project_id=project_id,
+            validation_record_id=validation_record_id,
+            title=title,
+            action=action,
+            target=target.strip() or None,
+            port=_parse_optional_port(port, "port"),
+            protocol=protocol.strip().lower() or None,
+            parameters=request_parameters,
+            rationale=rationale,
+            expected_evidence=expected_evidence,
+            rollback_plan=rollback_plan,
+            stop_conditions=stop_conditions,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(
+        url=f"/exploitation/{exploitation_request.id}", status_code=303
+    )
+
+
+def _decide_exploitation_ui(
+    request: Request,
+    session: Session,
+    request_id: str,
+    *,
+    settings: Settings,
+    approve: bool,
+    confirm: bool,
+    reason: str,
+    actor_id: str,
+    next_url: str,
+) -> Response:
+    try:
+        exploitation_request = exploitation_service.decide_exploitation_request(
+            session,
+            settings=settings,
+            actor_id=actor_id,
+            request_id=request_id,
+            approve=approve,
+            confirm=confirm,
+            reason=reason.strip() or None,
+        )
+    except BroskiError as exc:
+        try:
+            return _render_exploitation_detail(
+                request,
+                session,
+                request_id,
+                error=exc.message,
+                status_code=exc.status_code,
+            )
+        except BroskiError:
+            return _render_projects(
+                request, session, error=exc.message, status_code=exc.status_code
+            )
+    fallback = f"/exploitation/{exploitation_request.id}"
+    return RedirectResponse(url=_safe_next(next_url, fallback), status_code=303)
+
+
+@router.post("/ui/exploitation/{request_id}/approve")
+def ui_approve_exploitation(
+    request_id: str,
+    request: Request,
+    confirm: str | None = Form(default=None),
+    reason: str = Form(default=""),
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return _decide_exploitation_ui(
+        request,
+        session,
+        request_id,
+        settings=settings,
+        approve=True,
+        confirm=confirm == "true",
+        reason=reason,
+        actor_id=actor_id,
+        next_url=next,
+    )
+
+
+@router.post("/ui/exploitation/{request_id}/deny")
+def ui_deny_exploitation(
+    request_id: str,
+    request: Request,
+    reason: str = Form(default=""),
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return _decide_exploitation_ui(
+        request,
+        session,
+        request_id,
+        settings=settings,
+        approve=False,
+        confirm=False,
+        reason=reason,
+        actor_id=actor_id,
+        next_url=next,
+    )
+
+
+@router.post("/ui/exploitation/{request_id}/execute")
+def ui_execute_exploitation(
+    request_id: str,
+    request: Request,
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        exploitation_request = exploitation_service.execute_exploitation_request(
+            session,
+            settings=settings,
+            actor_id=actor_id,
+            request_id=request_id,
+        )
+    except BroskiError as exc:
+        try:
+            return _render_exploitation_detail(
+                request,
+                session,
+                request_id,
+                error=exc.message,
+                status_code=exc.status_code,
+            )
+        except BroskiError:
+            return _render_projects(
+                request, session, error=exc.message, status_code=exc.status_code
+            )
+    fallback = f"/exploitation/{exploitation_request.id}"
+    return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/exploitation/mode")
+def ui_set_exploitation_mode(
+    project_id: str,
+    request: Request,
+    mode: str = Form(...),
+    confirm: str | None = Form(default=None),
+    reason: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        project_service.set_exploitation_mode(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            mode=mode,
+            confirm=confirm == "true",
+            reason=reason.strip() or None,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#exploitation", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/exploitation/run")
+def ui_run_exploitation(
+    project_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        exploitation_service.run_exploitation_sweep(
+            session,
+            settings=settings,
+            project_id=project_id,
+            actor_id=actor_id,
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#exploitation", status_code=303)
+
+
+@router.post("/ui/exploitation/{request_id}/outcome")
+def ui_exploitation_outcome(
+    request_id: str,
+    request: Request,
+    outcome: str = Form(...),
+    notes: str = Form(default=""),
+    next: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        exploitation_request = exploitation_service.record_exploitation_outcome(
+            session,
+            actor_id=actor_id,
+            request_id=request_id,
+            outcome=outcome,
+            notes=notes,
+        )
+    except BroskiError as exc:
+        try:
+            return _render_exploitation_detail(
+                request,
+                session,
+                request_id,
+                error=exc.message,
+                status_code=exc.status_code,
+            )
+        except BroskiError:
+            return _render_projects(
+                request, session, error=exc.message, status_code=exc.status_code
+            )
+    fallback = f"/exploitation/{exploitation_request.id}"
+    return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/validation/run")

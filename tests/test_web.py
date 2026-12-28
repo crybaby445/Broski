@@ -31,6 +31,44 @@ def test_projects_index_and_create(client: TestClient) -> None:
     assert "No authorization record yet." in detail.text
 
 
+def test_ui_authorization_exploitation_mode(client: TestClient) -> None:
+    project_id = _create_project_via_ui(client)
+    detail = client.get(f"/projects/{project_id}")
+    assert "Exploitation phase mode" in detail.text
+    assert "I approve <strong>auto-exploit</strong>" in detail.text
+
+    # Selecting auto without the auto-approval checkbox is rejected.
+    rejected = client.post(
+        f"/ui/projects/{project_id}/authorization",
+        data={
+            "authorizer": "Jane Doe",
+            "approval_reference": "ENG-123",
+            "authorized_targets": "10.10.10.0/24",
+            "confirm": "true",
+            "exploitation_mode": "auto",
+        },
+    )
+    assert rejected.status_code == 400
+    assert client.get(f"/api/projects/{project_id}").json()["exploitation_mode"] == "copilot"
+
+    approved = client.post(
+        f"/ui/projects/{project_id}/authorization",
+        data={
+            "authorizer": "Jane Doe",
+            "approval_reference": "ENG-123",
+            "authorized_targets": "10.10.10.0/24",
+            "confirm": "true",
+            "exploitation_mode": "auto",
+            "exploitation_mode_confirm": "true",
+        },
+        follow_redirects=False,
+    )
+    assert approved.status_code == 303
+    assert client.get(f"/api/projects/{project_id}").json()["exploitation_mode"] == "auto"
+    detail = client.get(f"/projects/{project_id}")
+    assert "auto — PoCs run without approval" in detail.text
+
+
 def test_ui_authorization_scope_rule_document_and_delete(client: TestClient) -> None:
     project_id = _create_project_via_ui(client)
 
@@ -49,16 +87,7 @@ def test_ui_authorization_scope_rule_document_and_delete(client: TestClient) -> 
     assert "Jane Doe" in detail.text
     assert "10.10.10.0/24" in detail.text
     assert "*.example.com" in detail.text
-
-    upload = client.post(
-        f"/ui/projects/{project_id}/authorization/document",
-        files={"document": ("approval.txt", b"ui document", "text/plain")},
-        follow_redirects=False,
-    )
-    assert upload.status_code == 303
-    detail = client.get(f"/projects/{project_id}")
-    assert "approval.txt" in detail.text
-    assert "sha256:" in detail.text
+    assert "Upload authorization document" not in detail.text
 
     missing_confirm = client.post(
         f"/ui/projects/{project_id}/scope-rules",
@@ -112,6 +141,147 @@ def test_ui_authorization_scope_rule_document_and_delete(client: TestClient) -> 
     assert deleted.status_code == 303
     project = client.get(f"/api/projects/{project_id}").json()
     assert project["scope_rules"] == []
+
+
+def test_ui_rename_project(client: TestClient) -> None:
+    project_id = _create_project_via_ui(client)
+    detail = client.get(f"/projects/{project_id}")
+    assert detail.status_code == 200
+    assert f'action="/ui/projects/{project_id}/name"' in detail.text
+    assert "Update project name" in detail.text
+
+    renamed = client.post(
+        f"/ui/projects/{project_id}/name",
+        data={"name": "Renamed UI Project"},
+        follow_redirects=False,
+    )
+    assert renamed.status_code == 303
+    assert renamed.headers["location"] == f"/projects/{project_id}#project-settings"
+    stored = client.get(f"/api/projects/{project_id}").json()
+    assert stored["name"] == "Renamed UI Project"
+    page = client.get(f"/projects/{project_id}")
+    assert "Renamed UI Project" in page.text
+    actions = [event["action"] for event in client.get(f"/api/projects/{project_id}/audit").json()]
+    assert "project.updated" in actions
+
+
+def test_ui_delete_project_requires_confirm_and_redirects(client: TestClient) -> None:
+    project_id = _create_project_via_ui(client)
+    detail = client.get(f"/projects/{project_id}")
+    assert detail.status_code == 200
+    assert "Danger zone" in detail.text
+    assert f'action="/ui/projects/{project_id}/delete"' in detail.text
+
+    home = client.get("/")
+    assert f'action="/ui/projects/{project_id}/delete"' in home.text
+
+    missing_confirm = client.post(
+        f"/ui/projects/{project_id}/delete",
+        data={},
+        follow_redirects=False,
+    )
+    assert missing_confirm.status_code == 400
+    assert "Explicit confirmation required" in missing_confirm.text
+    assert client.get(f"/api/projects/{project_id}").status_code == 200
+
+    deleted = client.post(
+        f"/ui/projects/{project_id}/delete",
+        data={"confirm": "true"},
+        follow_redirects=False,
+    )
+    assert deleted.status_code == 303
+    assert deleted.headers["location"] == "/"
+    assert client.get(f"/api/projects/{project_id}").status_code == 404
+    assert f'href="/projects/{project_id}"' not in client.get("/").text
+
+
+def test_ui_finding_single_and_bulk_delete(
+    client: TestClient, session: Session
+) -> None:
+    project_id = _create_project_via_ui(client)
+    for index in range(3):
+        session.add(
+            Finding(
+                project_id=project_id,
+                title=f"Deletable Finding {index}",
+                description="Finding deletion UI test.",
+                severity="info",
+                source="test",
+                validation_status="unverified",
+                dedupe_fingerprint=f"{index + 1:064d}",
+            )
+        )
+    session.commit()
+    findings = client.get(f"/api/projects/{project_id}/findings").json()
+    assert len(findings) == 3
+    by_title = {finding["title"]: finding for finding in findings}
+
+    page = client.get("/findings")
+    assert page.status_code == 200
+    assert 'formaction="/ui/findings/bulk-delete"' in page.text
+    assert "Delete selected" in page.text
+    assert "/ui/findings/bulk-delete" in page.text
+    for finding in findings:
+        assert f'action="/ui/findings/{finding["id"]}/delete"' in page.text
+
+    single_id = by_title["Deletable Finding 0"]["id"]
+    no_confirm = client.post(
+        f"/ui/findings/{single_id}/delete",
+        data={"next": "/findings"},
+        follow_redirects=False,
+    )
+    assert no_confirm.status_code == 400
+    assert "Explicit confirmation required" in no_confirm.text
+    assert client.get(f"/api/findings/{single_id}").status_code == 200
+
+    deleted = client.post(
+        f"/ui/findings/{single_id}/delete",
+        data={"confirm": "true", "next": "/findings"},
+        follow_redirects=False,
+    )
+    assert deleted.status_code == 303
+    assert deleted.headers["location"] == "/findings"
+    assert client.get(f"/api/findings/{single_id}").status_code == 404
+    audit_actions = [
+        event["action"]
+        for event in client.get(f"/api/projects/{project_id}/audit").json()
+    ]
+    assert "finding.deleted" in audit_actions
+
+    remaining = client.get(f"/api/projects/{project_id}/findings").json()
+    assert len(remaining) == 2
+    remaining_ids = [finding["id"] for finding in remaining]
+    detail = client.get(f"/findings/{remaining_ids[0]}")
+    assert detail.status_code == 200
+    assert f'action="/ui/findings/{remaining_ids[0]}/delete"' in detail.text
+
+    missing_bulk_confirm = client.post(
+        "/ui/findings/bulk-delete",
+        data={"finding_ids": remaining_ids},
+        follow_redirects=False,
+    )
+    assert missing_bulk_confirm.status_code == 400
+    assert "Explicit confirmation required" in missing_bulk_confirm.text
+    assert len(client.get(f"/api/projects/{project_id}/findings").json()) == 2
+
+    no_selection = client.post(
+        "/ui/findings/bulk-delete",
+        data={"confirm": "true"},
+        follow_redirects=False,
+    )
+    assert no_selection.status_code == 422
+    assert "Select at least one finding" in no_selection.text
+
+    bulk_deleted = client.post(
+        "/ui/findings/bulk-delete",
+        data={"finding_ids": remaining_ids, "confirm": "true", "next": "/findings"},
+        follow_redirects=False,
+    )
+    assert bulk_deleted.status_code == 303
+    assert bulk_deleted.headers["location"] == "/findings"
+    assert client.get(f"/api/projects/{project_id}/findings").json() == []
+    for finding_id in remaining_ids:
+        assert client.get(f"/api/findings/{finding_id}").status_code == 404
 
 
 def test_ui_displays_tool_results_and_evidence(

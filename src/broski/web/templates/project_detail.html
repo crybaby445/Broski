@@ -53,6 +53,10 @@
       <div class="stat-value">{{ validation_snapshot.validated_count }} / {{ research_snapshot.item_count }}</div>
       <div class="stat-label">Validated research</div>
     </div>
+    <div class="stat" data-tone="{{ 'warn' if exploitation_snapshot.pending_count else ('ok' if exploitation_snapshot.request_count else '') }}">
+      <div class="stat-value">{{ exploitation_snapshot.pending_count }}</div>
+      <div class="stat-label">Exploitation pending · {{ project.exploitation_mode }}</div>
+    </div>
   </div>
   {% if loop_notice %}
   <div class="notice" role="status">
@@ -89,6 +93,7 @@
     <a class="btn btn-secondary" href="#ingest">Ingest report</a>
   </div>
   <nav class="quicknav" aria-label="Project sections">
+    <a href="#project-settings">Name</a>
     <a href="#authorization">Authorization</a>
     <a href="#scope">Scope</a>
     <a href="#members">Members</a>
@@ -96,6 +101,7 @@
     <a href="#recon">Recon</a>
     <a href="#research">Research</a>
     <a href="#validation">Validation</a>
+    <a href="#exploitation">Exploitation</a>
     <a href="#ingest">Ingest</a>
     <a href="#jobs">Jobs</a>
     <a href="#loops">Loops</a>
@@ -105,7 +111,24 @@
     <a href="#risk">Risk</a>
     <a href="#reports">Reports</a>
     <a href="#audit">Audit</a>
+    <a href="#danger-zone">Delete</a>
   </nav>
+</section>
+
+<section class="card" id="project-settings">
+  <div class="card-head">
+    <h2>Project name</h2>
+    <span class="muted mono">audited update</span>
+  </div>
+  <form method="post" action="/ui/projects/{{ project.id }}/name">
+    <div class="form-grid">
+      <div class="field">
+        <label for="project_name">Project name</label>
+        <input id="project_name" name="name" type="text" required maxlength="200" value="{{ project.name }}">
+      </div>
+    </div>
+    <div class="form-actions"><button class="btn-secondary" type="submit">Update project name</button></div>
+  </form>
 </section>
 
 <section class="card" id="authorization">
@@ -119,17 +142,7 @@
       <tr><th>Authorizer</th><td>{{ project.authorization.authorizer }}</td></tr>
       <tr><th>Approval reference</th><td>{{ project.authorization.approval_reference }}</td></tr>
       <tr><th>Authorized targets</th><td>{{ project.authorization.authorized_targets | join(", ") }}</td></tr>
-      <tr>
-        <th>Document</th>
-        <td>
-          {% if project.authorization.document_filename %}
-            {{ project.authorization.document_filename }}<br>
-            <code class="hash">sha256:{{ project.authorization.document_sha256 }}</code>
-          {% else %}
-            <span class="muted">none uploaded</span>
-          {% endif %}
-        </td>
-      </tr>
+      <tr><th>Exploitation mode</th><td><span class="badge" data-status="{{ project.exploitation_mode }}">{{ project.exploitation_mode }}</span> <span class="muted">{{ "auto — PoCs run without approval" if project.exploitation_mode == "auto" else "copilot — each PoC needs approval" }}</span></td></tr>
     </table>
   </div>
   {% else %}
@@ -151,21 +164,23 @@
     <label for="authorized_targets">Authorized targets (comma or newline separated)</label>
     <textarea id="authorized_targets" name="authorized_targets" required placeholder="10.10.10.0/24, *.example.com"></textarea>
     <p class="muted">Methods are selected by the orchestrator/model within registered capabilities and scope rules; tier/approval policy and project denied-method restrictions remain enforced.</p>
+    <div class="field">
+      <label for="authorization_exploitation_mode">Exploitation phase mode</label>
+      <select id="authorization_exploitation_mode" name="exploitation_mode">
+        <option value="copilot" {{ "selected" if project.exploitation_mode == "copilot" else "" }}>copilot — approve each PoC before it runs</option>
+        <option value="auto" {{ "selected" if project.exploitation_mode == "auto" else "" }}>auto — run PoCs without human approval</option>
+      </select>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="exploitation_mode_confirm" value="true">
+      <span>I approve <strong>auto-exploit</strong> (unattended PoC execution within scope). Required only when selecting auto.</span>
+    </label>
     <label class="check">
       <input type="checkbox" name="confirm" value="true" required>
       <span>I confirm this authorization record is accurate and approved.</span>
     </label>
     <div class="form-actions"><button type="submit">Save authorization</button></div>
   </form>
-
-  {% if project.authorization %}
-  <h3>Upload authorization document</h3>
-  <form method="post" action="/ui/projects/{{ project.id }}/authorization/document" enctype="multipart/form-data">
-    <label for="document">Authorization document</label>
-    <input id="document" name="document" type="file" required>
-    <div class="form-actions"><button type="submit">Upload document</button></div>
-  </form>
-  {% endif %}
 </section>
 
 <section class="card" id="scope">
@@ -588,7 +603,7 @@
     <h2>Validation</h2>
     <span class="muted mono">{{ validation_snapshot.record_count }} / {{ validation_snapshot.research_item_count }} research item(s) validated</span>
   </div>
-  <p class="muted">Deterministically confirm or refute each research item against captured recon evidence and findings before any future exploitation phase. This phase is confirmation only and never executes exploit payloads.</p>
+  <p class="muted">Deterministically confirm or refute each research item against captured recon evidence and findings before the exploitation phase. This phase is confirmation only and never executes exploit payloads.</p>
   <form method="post" action="/ui/projects/{{ project.id }}/validation/run">
     <div class="form-actions"><button type="submit">Run validation agents</button></div>
   </form>
@@ -636,6 +651,186 @@
   </div>
   {% else %}
   <p class="muted">No validation records yet. Run validation agents after research has produced items.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="exploitation">
+  <div class="card-head">
+    <h2>Exploitation approval</h2>
+    <span class="muted mono">{{ exploitation_snapshot.request_count }} request(s) · {{ exploitation_snapshot.pending_count }} pending</span>
+  </div>
+  {% if project.exploitation_mode == "auto" %}
+  <p class="muted"><strong>Auto-exploit mode:</strong> proof-of-concept exploits for confirmed validation results run without human intervention, still bounded by authorization, scope, policy rechecks, approval TTL, budgets, and audit. Payloads are fixed catalog PoCs or operator-defined custom HTTP requests; no shell or arbitrary code execution.</p>
+  {% else %}
+  <p class="muted"><strong>Copilot mode (operator-approved only):</strong> Broski prepares the exploit/PoC plan for a confirmed validation result and waits for explicit approval before executing. A request packages the target, catalog PoC or custom HTTP payload, expected evidence, rollback plan, and stop conditions. Approving it authorizes a single-use gateway execution of that specific PoC.</p>
+  {% endif %}
+
+  <h3>Exploitation mode</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/exploitation/mode">
+    <div class="form-grid">
+      <div class="field">
+        <label for="exploitation_mode">Mode</label>
+        <select id="exploitation_mode" name="mode">
+          <option value="copilot" {{ "selected" if project.exploitation_mode == "copilot" else "" }}>copilot — prepare PoC, wait for approval</option>
+          <option value="auto" {{ "selected" if project.exploitation_mode == "auto" else "" }}>auto — run PoC without human intervention</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="exploitation_mode_reason">Reason (optional)</label>
+        <input id="exploitation_mode_reason" name="reason" type="text" placeholder="Why change the exploitation mode">
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" name="confirm" value="true"><span>I confirm switching to auto-exploit (required when selecting auto).</span></label>
+    <div class="form-actions"><button type="submit">Save exploitation mode</button></div>
+  </form>
+
+  {% if exploitation_snapshot.by_status %}
+  <div class="tag-list" style="margin-bottom: 0.75rem;">
+    {% for status, count in exploitation_snapshot.by_status.items() %}
+    <span class="badge" data-status="{{ status }}">{{ status }}: {{ count }}</span>
+    {% endfor %}
+    <a class="badge" href="#exploitation">Refresh</a>
+  </div>
+  {% endif %}
+
+  {% if confirmed_validation_records %}
+  <form method="post" action="/ui/projects/{{ project.id }}/exploitation/run" style="margin-bottom:0.75rem;">
+    <div class="form-actions"><button class="btn-secondary" type="submit">Run exploitation sweep over confirmed results</button></div>
+  </form>
+  <h3>Request exploitation</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/exploitation/requests">
+    <div class="form-grid">
+      <div class="field">
+        <label for="exploitation_validation_record">Confirmed validation record</label>
+        <select id="exploitation_validation_record" name="validation_record_id" required>
+          {% for record in confirmed_validation_records %}
+          <option value="{{ record.id }}">{{ research_title_by_id.get(record.research_item_id, record.research_item_id[:8]) }} — {{ record.confidence }} confidence</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="exploitation_title">Request title</label>
+        <input id="exploitation_title" name="title" type="text" required maxlength="500" placeholder="PoC proof for confirmed PUT exposure">
+      </div>
+      <div class="field">
+        <label for="exploitation_action">Exploit / PoC</label>
+        <select id="exploitation_action" name="action" required>
+          {% for spec in exploit_catalog %}
+          <option value="{{ spec.exploit_id }}">{{ spec.title }}</option>
+          {% endfor %}
+          <option value="custom-http-poc">Custom HTTP payload (operator-defined)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="exploitation_target">Target (optional; defaults to validated asset)</label>
+        <input id="exploitation_target" name="target" type="text" maxlength="512" placeholder="10.10.1.13">
+      </div>
+      <div class="field">
+        <label for="exploitation_port">Port (optional)</label>
+        <input id="exploitation_port" name="port" type="text" placeholder="8080">
+      </div>
+      <div class="field">
+        <label for="exploitation_protocol">Protocol (optional)</label>
+        <input id="exploitation_protocol" name="protocol" type="text" placeholder="tcp">
+      </div>
+    </div>
+    <fieldset class="custom-payload-fields" style="border:1px solid var(--line);border-radius:8px;padding:0.75rem;margin:0.5rem 0;">
+      <legend class="muted">Custom HTTP payload (used only when action = custom-http-poc)</legend>
+      <div class="form-grid">
+        <div class="field">
+          <label for="exploitation_custom_method">Method</label>
+          <select id="exploitation_custom_method" name="custom_method">
+            {% for method in ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] %}
+            <option value="{{ method }}">{{ method }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="exploitation_custom_path">Path (must start with /)</label>
+          <input id="exploitation_custom_path" name="custom_path" type="text" maxlength="2000" placeholder="/admin/debug?cmd=id">
+        </div>
+        <div class="field">
+          <label for="exploitation_custom_marker">Success marker (optional; else 2xx = success)</label>
+          <input id="exploitation_custom_marker" name="custom_marker" type="text" maxlength="500" placeholder="uid=0(root)">
+        </div>
+      </div>
+      <label for="exploitation_custom_headers">Custom headers JSON (optional; Host/Content-Length managed)</label>
+      <textarea id="exploitation_custom_headers" name="custom_headers" placeholder='{"Authorization": "Bearer …", "X-Test": "1"}'></textarea>
+      <label for="exploitation_custom_body">Request body (optional)</label>
+      <textarea id="exploitation_custom_body" name="custom_body" placeholder="Request body for POST/PUT/PATCH"></textarea>
+    </fieldset>
+    <label for="exploitation_rationale">Rationale (optional)</label>
+    <textarea id="exploitation_rationale" name="rationale" placeholder="Why this confirmed result warrants a PoC proof"></textarea>
+    <label for="exploitation_expected_evidence">Expected evidence (optional; auto-filled from catalog)</label>
+    <textarea id="exploitation_expected_evidence" name="expected_evidence" placeholder="Leave blank to use the catalog PoC's expected evidence"></textarea>
+    <label for="exploitation_rollback">Rollback plan (optional; auto-filled from catalog)</label>
+    <textarea id="exploitation_rollback" name="rollback_plan" placeholder="Leave blank to use the catalog PoC's rollback plan"></textarea>
+    <label for="exploitation_stop">Stop conditions (optional; auto-filled from catalog)</label>
+    <textarea id="exploitation_stop" name="stop_conditions" placeholder="Leave blank to use the catalog PoC's stop conditions"></textarea>
+    <label for="exploitation_parameters">Parameters JSON (optional planning metadata)</label>
+    <textarea id="exploitation_parameters" name="parameters" placeholder='{"notes": "planning metadata; custom payload fields above are merged into parameters.payload"}'></textarea>
+    <div class="form-actions"><button type="submit">Submit exploitation approval request</button></div>
+  </form>
+  {% else %}
+  <p class="muted">No confirmed validation records yet. Run validation agents and confirm at least one item before requesting exploitation.</p>
+  {% endif %}
+
+  {% if exploitation_requests %}
+  <h3>Exploitation requests</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Status</th><th>Request</th><th>Target</th><th>Decision / Outcome</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for item in exploitation_requests %}
+        <tr>
+          <td><a href="/exploitation/{{ item.id }}"><span class="badge" data-status="{{ item.status }}">{{ item.status }}</span></a><br><span class="muted">{{ item.mode }}</span></td>
+          <td>
+            <a href="/exploitation/{{ item.id }}"><strong>{{ item.title }}</strong></a><br>
+            <span class="dim mono">{{ item.action }}</span>
+            <br><span class="muted">requested by {{ item.requested_by }} · {{ item.created_at }}</span>
+          </td>
+          <td><code>{{ item.target }}</code>{% if item.port %}:{{ item.port }}{% endif %}{% if item.protocol %} <span class="muted">({{ item.protocol }})</span>{% endif %}</td>
+          <td>
+            {% if item.decided_by %}<span class="muted">{{ item.decided_by }} · {{ item.decided_at }}</span><br>{% endif %}
+            {% if item.expires_at %}expires {{ item.expires_at }}<br>{% endif %}
+            {% if item.outcome %}<span class="badge" data-status="{{ item.outcome }}">{{ item.outcome }}</span> {{ item.outcome_notes or "" }}{% endif %}
+          </td>
+          <td>
+            {% if item.status == "pending_approval" %}
+            <form method="post" action="/ui/exploitation/{{ item.id }}/approve">
+              <label class="check"><input type="checkbox" name="confirm" value="true" required><span>Confirm approval to run this PoC</span></label>
+              <input name="reason" type="text" placeholder="Approval reason">
+              <button class="btn-approve btn-small" type="submit">Approve &amp; run</button>
+            </form>
+            <form method="post" action="/ui/exploitation/{{ item.id }}/deny">
+              <input name="reason" type="text" placeholder="Denial reason">
+              <button class="btn-deny btn-small" type="submit">Deny</button>
+            </form>
+            {% elif item.status == "approved" and not item.job_id %}
+            <form method="post" action="/ui/exploitation/{{ item.id }}/execute">
+              <button class="btn-approve btn-small" type="submit">Run PoC</button>
+            </form>
+            {% elif item.status == "approved" %}
+            <form method="post" action="/ui/exploitation/{{ item.id }}/outcome">
+              <select name="outcome">
+                <option value="success">success</option>
+                <option value="failure">failure</option>
+                <option value="inconclusive">inconclusive</option>
+              </select>
+              <input name="notes" type="text" placeholder="Operator outcome notes">
+              <button class="btn-secondary btn-small" type="submit">Record operator outcome</button>
+            </form>
+            {% else %}
+            <a class="btn btn-secondary btn-small" href="/exploitation/{{ item.id }}">View</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No exploitation requests yet.</p>
   {% endif %}
 </section>
 
@@ -1142,5 +1337,20 @@
   {% else %}
   <p class="muted">No audit events yet.</p>
   {% endif %}
+</section>
+
+<section class="card" id="danger-zone">
+  <div class="card-head">
+    <h2>Danger zone</h2>
+    <span class="badge" data-status="denied">destructive</span>
+  </div>
+  <p class="muted">Deleting this project permanently removes its authorization, scope rules, jobs, findings, evidence references, plans, reports, research, validation, and approval records. This cannot be undone.</p>
+  <form method="post" action="/ui/projects/{{ project.id }}/delete">
+    <label class="check">
+      <input type="checkbox" name="confirm" value="true" required>
+      <span>I understand this permanently deletes project <strong>{{ project.name }}</strong> and all stored records.</span>
+    </label>
+    <div class="form-actions"><button class="btn-danger" type="submit">Delete project</button></div>
+  </form>
 </section>
 {% endblock %}

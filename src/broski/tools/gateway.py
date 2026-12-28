@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+import logging
 import shutil
 from typing import Any, NoReturn
 
@@ -26,6 +27,8 @@ from broski.tools.adapters import get_adapter
 from broski.tools.base import FindingObservation, ToolContext, ToolResult
 
 WORKER_ACTOR = "worker"
+
+logger = logging.getLogger("broski.gateway")
 
 
 def _normalized_host(target: str) -> str:
@@ -152,6 +155,17 @@ def submit_tool_job(
 
     try:
         normalized_parameters = adapter.validate_parameters(dict(parameters or {}))
+        if method_key == "exploit_poc":
+            from broski.domain import exploitation as exploitation_service
+
+            exploitation_service.authorize_exploit_submission(
+                session,
+                project=project,
+                target=target,
+                port=port,
+                protocol=protocol,
+                parameters=normalized_parameters,
+            )
     except ValidationError as exc:
         record_audit_event(
             session,
@@ -556,6 +570,18 @@ def _persist_result(
     session.commit()
 
 
+def _sync_exploit_outcome(session: Session, job: Job) -> None:
+    if job.method != "exploit_poc":
+        return
+    from broski.domain import exploitation as exploitation_service
+
+    try:
+        exploitation_service.sync_exploitation_outcome_from_job(session, job_id=job.id)
+    except Exception:
+        logger.exception("Could not sync exploitation outcome for job %s", job.id)
+        session.rollback()
+
+
 def execute_job(
     session: Session,
     *,
@@ -581,6 +607,7 @@ def execute_job(
             prefix="Execution policy recheck denied",
             action="job.policy_recheck_denied",
         )
+        _sync_exploit_outcome(session, job)
         return job_service.get_job(session, job.id)
 
     requires_approval = job.requires_approval or decision.requires_approval
@@ -603,11 +630,40 @@ def execute_job(
             prefix="Execution policy recheck denied",
             action="job.policy_recheck_denied",
         )
+        _sync_exploit_outcome(session, job)
         return job_service.get_job(session, job.id)
+
+    if job.method == "exploit_poc":
+        from broski.domain import exploitation as exploitation_service
+
+        try:
+            exploitation_service.authorize_exploit_execution(
+                session, project=project, job=job
+            )
+        except ValidationError as exc:
+            exploit_denied = PolicyDecision(
+                allowed=False,
+                code=exc.code,
+                reason=exc.message,
+                target=job.target,
+                method=job.method,
+                resolved_ips=decision.resolved_ips,
+                risk_tier=decision.risk_tier,
+            )
+            _mark_denied(
+                session,
+                job=job,
+                decision=exploit_denied,
+                prefix="Exploitation gate denied",
+                action="job.policy_recheck_denied",
+            )
+            _sync_exploit_outcome(session, job)
+            return job_service.get_job(session, job.id)
 
     adapter = get_adapter(job.method)
     if adapter is None:
         _mark_failed(session, job=job, error=f"No adapter registered for '{job.method}'")
+        _sync_exploit_outcome(session, job)
         return job_service.get_job(session, job.id)
 
     host = _normalized_host(job.target)
@@ -641,4 +697,5 @@ def execute_job(
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
 
+    _sync_exploit_outcome(session, job)
     return job_service.get_job(session, job.id)

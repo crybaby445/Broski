@@ -38,6 +38,8 @@ class AuthorizationUpsert(BaseModel):
     approval_reference: str = Field(min_length=1, max_length=200)
     authorized_targets: list[str] = Field(min_length=1)
     confirm: bool = False
+    exploitation_mode: Literal["copilot", "auto"] | None = None
+    exploitation_mode_confirm: bool = False
 
 
 class ScopeRuleCreate(BaseModel):
@@ -100,6 +102,7 @@ class ProjectResponse(ORMResponse):
     client: str | None
     status: str
     owner_id: str | None
+    exploitation_mode: str = "copilot"
     restrictions: dict[str, Any]
     schedule_start: datetime | None
     schedule_end: datetime | None
@@ -572,6 +575,82 @@ class ValidationSuiteResponse(BaseModel):
     needs_review_count: int
     error_count: int
     gaps: list[dict[str, Any]]
+
+
+class ExploitationRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    validation_record_id: str = Field(min_length=1, max_length=36)
+    title: str = Field(min_length=1, max_length=500)
+    action: str = Field(min_length=1, max_length=128)
+    target: str | None = Field(default=None, max_length=512)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str | None = Field(default=None, max_length=16)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    rationale: str = Field(default="", max_length=4000)
+    expected_evidence: str = Field(default="", max_length=4000)
+    rollback_plan: str = Field(default="", max_length=4000)
+    stop_conditions: str = Field(default="", max_length=4000)
+    approval_ttl_minutes: int = Field(default=30, ge=1, le=240)
+
+
+class ExploitationModeUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["copilot", "auto"]
+    confirm: bool = False
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class ExploitationDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: bool = False
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+class ExploitationOutcomeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["success", "failure", "inconclusive"]
+    notes: str = Field(default="", max_length=4000)
+
+
+class ExploitationRequestResponse(ORMResponse):
+    id: str
+    project_id: str
+    validation_record_id: str
+    research_item_id: str
+    title: str
+    target: str
+    port: int | None
+    protocol: str | None
+    action: str
+    parameters: dict[str, Any]
+    rationale: str
+    expected_evidence: str
+    rollback_plan: str
+    stop_conditions: str
+    requested_by: str
+    status: str
+    mode: str = "copilot"
+    job_id: str | None = None
+    poc_plan: dict[str, Any] = Field(default_factory=dict)
+    evidence_ids: list[str] = Field(default_factory=list)
+    decided_by: str | None
+    decided_at: datetime | None
+    decision_reason: str | None
+    approval_ttl_minutes: int
+    expires_at: datetime | None
+    self_approved: bool
+    scope_snapshot: dict[str, Any]
+    validation_snapshot: dict[str, Any]
+    outcome: str | None
+    outcome_notes: str | None
+    outcome_recorded_by: str | None
+    outcome_recorded_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class IngestResponse(BaseModel):

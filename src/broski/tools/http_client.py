@@ -75,6 +75,9 @@ def fetch_pinned(
     timeout: float,
     max_body_bytes: int,
     method: str = "GET",
+    body: bytes | None = None,
+    content_type: str = "application/octet-stream",
+    extra_headers: dict[str, str] | None = None,
 ) -> FetchedResponse:
     try:
         raw_socket = socket.create_connection((resolved_ip, target.port), timeout=timeout)
@@ -103,16 +106,25 @@ def fetch_pinned(
         if target.port != target.default_port:
             host_header = f"{host_header}:{target.port}"
 
-        request_lines = [
-            f"{method} {target.path} HTTP/1.1",
-            f"Host: {host_header}",
-            "User-Agent: BroskiAI/0.1",
-            "Accept: */*",
-            "Connection: close",
-            "",
-            "",
-        ]
+        request_headers: dict[str, str] = {
+            "Host": host_header,
+            "User-Agent": "BroskiAI/0.1",
+            "Accept": "*/*",
+            "Connection": "close",
+        }
+        for key, value in (extra_headers or {}).items():
+            if key.lower() in ("host", "content-length", "connection"):
+                continue
+            request_headers[key] = value
+        if body is not None:
+            request_headers["Content-Type"] = content_type
+            request_headers["Content-Length"] = str(len(body))
+        request_lines = [f"{method} {target.path} HTTP/1.1"]
+        request_lines.extend(f"{key}: {value}" for key, value in request_headers.items())
+        request_lines.extend(["", ""])
         payload = "\r\n".join(request_lines).encode("latin-1")
+        if body is not None:
+            payload += body
         sock.sendall(payload)
 
         response = http.client.HTTPResponse(sock, method=method)
