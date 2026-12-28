@@ -19,6 +19,7 @@ plans, and opt-in multi-user auth/RBAC/ACL support.
 - [Capabilities](#capabilities)
 - [External tool adapters](#external-tool-adapters)
 - [Quick start](#quick-start)
+- [Step-by-step usage](#step-by-step-usage)
 - [Configuration](#configuration)
 - [Authentication, RBAC, and ACLs](#authentication-rbac-and-acls)
 - [Assessment workflow](#assessment-workflow)
@@ -296,6 +297,249 @@ uv sync --extra postgres     # PostgreSQL driver (psycopg)
 To run a standalone worker, set `worker.inline: false` (e.g. in `config/local.yaml`) and
 run `uv run broski --worker`. Worker priority: queued plans, then queued loops, then queued
 jobs.
+
+## Step-by-step usage
+
+This walkthrough goes from LLM configuration through creating an assessment, authorizing
+scope, executing jobs/plans, and producing a report. Replace `$BASE` with
+`http://127.0.0.1:8000` and `$PROJECT_ID` with the ID returned when creating the project.
+
+### 1. Configure the LLM (optional but recommended)
+
+The default provider is DeepSeek via an OpenAI-compatible API. Export the key in the
+shell that starts Broski (the app does not auto-load `.env`; use `config/local.yaml` or
+exported env vars):
+
+```bash
+export DEEPSEEK_API_KEY="sk-your-key-here"
+export BROSKI_LLM__PROVIDER=deepseek
+export BROSKI_LLM__MODEL=deepseek-chat
+# Optional budgets:
+export BROSKI_LLM__MAX_CALLS_PER_ANALYSIS=8
+export BROSKI_LLM__MAX_TOTAL_TOKENS_PER_ANALYSIS=20000
+```
+
+Or use `config/local.yaml` for another provider:
+
+```yaml
+llm:
+  provider: litellm
+  model: my-model
+  base_url: http://localhost:4000/v1
+  api_key_env: LITELLM_API_KEY
+```
+
+Other supported providers: `claude`/`anthropic` (`uv sync --extra anthropic`,
+`ANTHROPIC_API_KEY`), `codex`, and `opencode` (fixed-argv CLI bridges; see
+[docs/provider-swap.md](docs/provider-swap.md)). **No LLM key is required to run the
+platform**: analysis, risk scoring, plans, and reports still work deterministically and
+record `llm_errors`/partial LLM status.
+
+Start the server and verify effective (non-secret) LLM config:
+
+```bash
+export BASE=http://127.0.0.1:8000
+uv sync --extra dev
+make migrate
+make run   # in another terminal, or run in background
+curl -s "$BASE/healthz"
+curl -s "$BASE/api/config/llm"
+```
+
+If you enable multi-user auth (`auth.enabled: true`), create a user and add
+`-H "X-API-Key: broski_..."` to every API call below, or sign in at `/login` in the
+browser. In default local mode, omit that header; `X-Actor-Id` is optional and defaults to
+`local-operator`.
+
+### 2. Create the assessment project
+
+```bash
+curl -s -X POST "$BASE/api/projects" \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Authorized Web Assessment", "client": "Acme"}'
+```
+
+Copy the returned `id` into `PROJECT_ID`. In the UI, use the **New project** form on
+`/`; creating a project opens `/projects/{$PROJECT_ID}`.
+
+### 3. Add the authorization record
+
+Authorization records identify the authorizer and approved targets/methods. There are no
+validity dates; removing the record or its required content stops active work at policy
+check time. For a first record, `confirm` is optional; replacing requires
+`"confirm": true`.
+
+```bash
+curl -s -X PUT "$BASE/api/projects/$PROJECT_ID/authorization" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "authorizer": "Jane Doe",
+    "approval_reference": "ENG-2026-001",
+    "authorized_targets": ["10.10.10.0/24", "app.example.com"],
+    "allowed_methods": ["dns_lookup", "http_get", "tls_check", "nmap", "dir_enum", "vuln_scan"]
+  }'
+```
+
+In the UI, fill the **Authorization** form and optionally upload the signed approval
+document (stored with SHA-256). Allowed methods must include each method you plan to run.
+
+### 4. Add scope rules and project limits
+
+Scope rules are independently enforced alongside the authorization record. Add at least
+one `allow` rule; add `exclude` rules for anything off-limits. For active tools, explicitly
+set ports/protocols/methods and conservative rate/concurrency limits.
+
+```bash
+curl -s -X POST "$BASE/api/projects/$PROJECT_ID/scope-rules" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "action": "allow",
+    "target_type": "cidr",
+    "target_value": "10.10.10.0/24",
+    "ports": [80, 443],
+    "protocols": ["tcp"],
+    "methods": ["http_get", "nmap", "dir_enum", "vuln_scan"],
+    "max_rate_per_second": 5,
+    "max_concurrency": 2,
+    "confirm": true
+  }'
+```
+
+Optionally cap the whole project (PATCH `/api/projects/$PROJECT_ID`):
+
+```bash
+curl -s -X PATCH "$BASE/api/projects/$PROJECT_ID" \
+  -H 'Content-Type: application/json' \
+  -d '{"status": "active", "restrictions": {"max_steps": 25, "max_rate_per_second": 5, "max_concurrency": 2}}'
+```
+
+List the method catalog with `curl -s "$BASE/api/methods"` and check policy decisions
+before running with `POST /api/projects/$PROJECT_ID/policy/evaluate`.
+
+### 5. Execute the assessment
+
+**Option A — individual tool jobs.** Submit a job; passive/tier-2 methods run via the
+worker, while tier-3 methods (`vuln_scan`, `nuclei`) return `pending_approval` until an
+operator decides:
+
+```bash
+JOB_ID=$(curl -s -X POST "$BASE/api/projects/$PROJECT_ID/jobs" \
+  -H 'Content-Type: application/json' \
+  -d '{"method": "http_get", "target": "10.10.10.5", "port": 80, "protocol": "tcp"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+
+curl -s "$BASE/api/jobs/$JOB_ID"
+```
+
+For an approval-gated job, list pending approvals, approve (or deny), then inspect the
+job/evidence:
+
+```bash
+curl -s "$BASE/api/approvals?project_id=$PROJECT_ID&status=pending"
+curl -s -X POST "$BASE/api/approvals/<approval-id>/approve" \
+  -H 'Content-Type: application/json' -d '{"reason": "Authorized for this window"}'
+# or deny: POST /api/approvals/<approval-id>/deny
+```
+
+In the UI, use the **Submit live tool job** form and the **Approvals** table under
+**Jobs and approvals**.
+
+**Option B — bounded recon loop.** Runs scope-authorized candidate actions, persists each
+step, pauses if an approval is needed, and supports background execution and cancellation:
+
+```bash
+curl -s -X POST "$BASE/api/projects/$PROJECT_ID/loops/recon" \
+  -H 'Content-Type: application/json' \
+  -d '{"max_iterations": 3, "background": true}'
+curl -s "$BASE/api/projects/$PROJECT_ID/loops"
+# approve the pending job if paused, then:
+curl -s -X POST "$BASE/api/loops/<loop-run-id>/resume"
+# or cancel: POST /api/loops/<loop-run-id>/cancel
+```
+
+**Option C — master assessment plan.** Plans select from the allowlisted task catalog,
+run analysis tasks/DAG dependencies, optionally include a recon loop, and generate a draft
+report. Active plans (`allow_recon_loop: true`) require valid authorization + scope at
+preflight; passive analysis/report plans can run on stored data without active execution.
+
+```bash
+curl -s -X POST "$BASE/api/projects/$PROJECT_ID/plans" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "objective": "Assess imported findings, validate evidence, prioritize risk, and draft a report",
+    "max_tasks": 5,
+    "allow_recon_loop": false,
+    "background": true
+  }'
+```
+
+Read the plan via `GET /api/plans/$PLAN_ID`, checkpoints via
+`GET /api/plans/$PLAN_ID/checkpoints`, and progress in the **Assessment plans** section of
+the project page or at `/plans/$PLAN_ID`. If the plan pauses for approval or evidence
+review (`review_required`), resolve the approval/review and call `POST
+/api/plans/$PLAN_ID/resume`; cancel with `POST /api/plans/$PLAN_ID/cancel`. Terminal plans
+can be archived with `POST /api/plans/$PLAN_ID/archive`.
+
+> If `worker.inline` is false, run `uv run broski --worker` in a separate process. The
+> worker claims queued plans, then loops, then jobs.
+
+### 6. Ingest scanner output and analyze findings (optional)
+
+If you have CSV/JSON scanner output, ingest it (raw report and per-record proof evidence
+are stored with SHA-256) and let the specialist agents analyze it:
+
+```bash
+curl -s -X POST "$BASE/api/projects/$PROJECT_ID/ingest" \
+  -F 'file=@scanner-report.csv'
+curl -s -X POST "$BASE/api/projects/$PROJECT_ID/analyze"
+curl -s "$BASE/api/projects/$PROJECT_ID/findings"
+```
+
+Review/validate findings and evidence from the UI forms or:
+
+```bash
+curl -s -X POST "$BASE/api/findings/<finding-id>/validation" \
+  -H 'Content-Type: application/json' \
+  -d '{"validation_status": "verified", "note": "Confirmed by operator"}'
+curl -s -X POST "$BASE/api/evidence/<evidence-id>/validation" \
+  -H 'Content-Type: application/json' \
+  -d '{"validation_status": "verified", "note": "Hash and source checked"}'
+```
+
+### 7. Generate, approve, publish, and export the report
+
+```bash
+curl -s -X POST "$BASE/api/projects/$PROJECT_ID/reports" \
+  -H 'Content-Type: application/json' \
+  -d '{"report_type": "technical"}'
+```
+
+Open `/reports/<report-id>` in the UI (or use API) to review it. Reports are draft-only
+until explicit approval, and publishing requires confirmation plus acknowledgement if
+flagged (`unverified`/`needs_review`) findings remain:
+
+```bash
+curl -s -X POST "$BASE/api/reports/<report-id>/approve" \
+  -H 'Content-Type: application/json' -d '{"confirm": true, "note": "Reviewed"}'
+curl -s -X POST "$BASE/api/reports/<report-id>/publish" \
+  -H 'Content-Type: application/json' \
+  -d '{"confirm": true, "acknowledge_unverified": true}'
+curl -s -o report.pdf "$BASE/api/reports/<report-id>/export?format=pdf"
+# formats: markdown | html | pdf
+```
+
+### 8. Verify and monitor
+
+- Project dashboard `/projects/$PROJECT_ID` shows assets/services, jobs/approvals,
+  loops/plans, findings/evidence, risk chart, reports, and audit log, with live summary
+  polling while work is active.
+- Audit log: `GET /api/projects/$PROJECT_ID/audit` (append-only; denial and approval
+  decisions included).
+- Summary/live state: `GET /api/projects/$PROJECT_ID/summary`.
+- Evidence artifacts live under `data/artifacts/` with SHA-256 recorded in the DB.
+- Stop/cancel active work with the loop/plan cancel endpoints; authorization removal or
+  scope changes are enforced by policy/preflight (active plans stop with
+  `plan_authorization_invalid`/`plan_scope_invalid`).
 
 ## Configuration
 
