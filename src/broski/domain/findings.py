@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from sqlalchemy import select
@@ -65,6 +67,133 @@ def list_findings(session: Session, *, project_id: str) -> list[Finding]:
         .order_by(Finding.created_at.desc())
     )
     return list(session.scalars(stmt))
+
+
+def upsert_finding_from_validation(
+    session: Session,
+    *,
+    actor_id: str,
+    project_id: str,
+    research_item: ResearchItem,
+    rationale: str,
+    evidence_ids: list[str],
+    confidence: str,
+    validation_method: str,
+) -> Finding:
+    severity = research_item.severity if research_item.severity in (
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical",
+    ) else "medium"
+    cwe_refs = list(research_item.cwe_refs or [])
+    cwe = str(cwe_refs[0]) if cwe_refs else None
+    cve_refs = sorted({str(ref) for ref in research_item.cve_refs or []})
+    evidence = sorted({str(item) for item in evidence_ids})
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            {"project_id": project_id, "research_item_id": research_item.id},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    details = {
+        "research_item_id": research_item.id,
+        "research_type": research_item.research_type,
+        "knowledge_key": (research_item.details or {}).get("knowledge_key"),
+        "validation_method": validation_method,
+        "validation_rationale": rationale[:2000],
+        "validation_confidence": confidence,
+    }
+    existing = session.scalars(
+        select(Finding).where(
+            Finding.project_id == project_id,
+            Finding.dedupe_fingerprint == fingerprint,
+        )
+    ).first()
+    if existing is not None:
+        merged_evidence = list(existing.evidence_ids or [])
+        for evidence_id in evidence:
+            if evidence_id not in merged_evidence:
+                merged_evidence.append(evidence_id)
+        existing.evidence_ids = merged_evidence
+        existing.asset_id = existing.asset_id or research_item.asset_id
+        existing.asset_identifier = (
+            research_item.asset_identifier or existing.asset_identifier
+        )
+        if research_item.port is not None:
+            existing.port = research_item.port
+        if research_item.protocol:
+            existing.protocol = research_item.protocol
+        if research_item.service:
+            existing.service = research_item.service
+        existing.cve_refs = sorted(set(existing.cve_refs or []) | set(cve_refs))
+        if not existing.cwe and cwe:
+            existing.cwe = cwe
+        if research_item.cvss_score is not None and (
+            existing.cvss_score is None or research_item.cvss_score > existing.cvss_score
+        ):
+            existing.cvss_score = research_item.cvss_score
+        existing.details = {**(existing.details or {}), **details}
+        if existing.validation_status not in ("verified", "supported"):
+            existing.validation_status = "supported"
+        existing.dedupe_count = int(existing.dedupe_count or 1) + 1
+        existing.updated_at = utcnow()
+        session.flush()
+        record_audit_event(
+            session,
+            actor_id=actor_id,
+            action="finding.deduplicated",
+            entity_type="finding",
+            entity_id=existing.id,
+            project_id=project_id,
+            details={
+                "source": "validation",
+                "research_item_id": research_item.id,
+                "fingerprint": fingerprint,
+            },
+        )
+        return existing
+    finding = Finding(
+        project_id=project_id,
+        title=research_item.title[:500],
+        description=(research_item.summary or rationale)[:10000],
+        severity=severity,
+        cwe=cwe,
+        cve_refs=cve_refs,
+        cvss_score=research_item.cvss_score,
+        cvss_vector=None,
+        asset_id=research_item.asset_id,
+        asset_identifier=research_item.asset_identifier,
+        port=research_item.port,
+        protocol=research_item.protocol,
+        service=research_item.service,
+        source="validation",
+        source_name=validation_method[:255],
+        evidence_ids=evidence,
+        validation_status="supported",
+        dedupe_fingerprint=fingerprint,
+        dedupe_count=1,
+        details=details,
+    )
+    session.add(finding)
+    session.flush()
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="finding.created_from_validation",
+        entity_type="finding",
+        entity_id=finding.id,
+        project_id=project_id,
+        details={
+            "title": finding.title,
+            "severity": finding.severity,
+            "research_item_id": research_item.id,
+            "fingerprint": fingerprint,
+        },
+    )
+    return finding
 
 
 def list_risk_assessments(session: Session, *, project_id: str) -> list[RiskAssessment]:

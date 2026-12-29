@@ -32,6 +32,16 @@ uv run broski
 - Artifacts and evidence remain on local filesystem/volume storage under
   `data/artifacts`; S3-compatible object storage is not implemented yet. Mount a durable
   volume and back it up with the database.
+- PostgreSQL is the canonical database for the upcoming agent-centric runtime
+  (concurrent claims, budget reservations, message locking). SQLite remains supported for
+  local/dev/single-operator mode; see `docs/agent-centric-design.md`.
+- Local Postgres verification harness:
+  ```bash
+  make postgres-up          # compose.postgres.yml on 127.0.0.1:55432
+  uv sync --extra postgres
+  make test-postgres        # marked integration tests (alembic head, triggers, locking)
+  make postgres-down
+  ```
 
 ## TLS termination
 
@@ -110,6 +120,32 @@ With `auth.enabled: true`:
 - Unauthenticated or non-member project requests return `403 project_forbidden` for API
   clients and 403 HTML for browser routes; list/audit/approval endpoints filter to
   accessible projects.
+
+## Agent-centric runtime operations and migrations
+
+Agent-centric campaigns are opt-in. Campaign creation/controls are under
+`/api/projects/{id}/agent-campaigns` and the `/campaigns` UI; deterministic workflow
+plans/presets remain the default. PostgreSQL is the canonical runtime DB for concurrent
+agent claims/reservations/messages.
+
+Agent-runtime migrations (apply with `uv run alembic upgrade head`):
+- `agent_runtime_001` — campaigns, sessions, actions, budget grants/reservations/ledger,
+  entity links, plan task session link.
+- `agent_tool_integration_001` — action tool job/approval links.
+- `agent_messages_001` — agent message bus + versioned blackboard.
+- `agent_goal_controls_001` — pause request + success-criteria review acknowledgement.
+
+Rollback: back up the database and `data/artifacts` first, then run
+`uv run alembic downgrade agent_messages_001` (or `-1` one step at a time). Downgrades drop
+agent tables/columns and are destructive; use a maintenance window. Verify with
+`uv run alembic current` / `uv run alembic upgrade head`. Run `make postgres-up` and
+`make test-postgres` to validate migrations/triggers/claims on PostgreSQL 18.
+
+Operator controls: pause/cancel/resume/acknowledge-review on campaigns and sessions;
+pending tool approvals are decided through the existing Jobs & approvals API/UI. Pausing
+a running agent takes effect between turns; resuming preserves campaign state and budget
+ledger; scope/authorization revocation stops goal campaigns when the revocation gate is
+enabled.
 
 ## Still not implemented
 

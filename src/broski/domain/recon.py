@@ -18,6 +18,7 @@ from broski.db.models import (
     utcnow,
 )
 from broski.domain import inventory as inventory_service
+from broski.domain.assessments import effective_project
 from broski.domain.policy import ALLOWED_AUTHORIZED_METHODS
 
 
@@ -416,6 +417,7 @@ def record_job_recon_result(
 
 
 def permitted_methods(project: AssessmentProject) -> list[str]:
+    project = effective_project(project)  # type: ignore[assignment]
     if project.authorization is None:
         return []
     allow_rules = [rule for rule in project.scope_rules if rule.action == "allow"]
@@ -434,6 +436,7 @@ def permitted_methods(project: AssessmentProject) -> list[str]:
 
 
 def scan_roots(session: Session, project: AssessmentProject) -> list[dict[str, Any]]:
+    project = effective_project(project)  # type: ignore[assignment]
     roots: list[dict[str, Any]] = []
     if project.authorization is None:
         return roots
@@ -458,6 +461,7 @@ def scan_roots(session: Session, project: AssessmentProject) -> list[dict[str, A
 
 
 def recon_snapshot(session: Session, project: AssessmentProject) -> dict[str, Any]:
+    project = effective_project(project)  # type: ignore[assignment]
     assets = inventory_service.list_assets(session, project_id=project.id)
     services = inventory_service.list_services(session, project_id=project.id)
     endpoints = list_endpoints(session, project_id=project.id)
@@ -512,6 +516,7 @@ def recon_snapshot(session: Session, project: AssessmentProject) -> dict[str, An
 def recon_planning_context(
     session: Session, project: AssessmentProject
 ) -> dict[str, Any]:
+    project = effective_project(project)  # type: ignore[assignment]
     snapshot = recon_snapshot(session, project)
     endpoints = list_endpoints(session, project_id=project.id)
     return {
@@ -544,6 +549,7 @@ def recon_planning_context(
 
 
 def derive_recon_gaps(session: Session, project: AssessmentProject) -> list[dict[str, Any]]:
+    project = effective_project(project)  # type: ignore[assignment]
     snapshot = recon_snapshot(session, project)
     endpoints = list_endpoints(session, project_id=project.id)
     gaps: list[dict[str, Any]] = []
@@ -626,6 +632,7 @@ def derive_recon_gaps(session: Session, project: AssessmentProject) -> list[dict
 
 
 def correlate_recon(session: Session, project: AssessmentProject) -> dict[str, Any]:
+    project = effective_project(project)  # type: ignore[assignment]
     snapshot = recon_snapshot(session, project)
     endpoints = list_endpoints(session, project_id=project.id)
     coverage = list_coverage(session, project_id=project.id)

@@ -13,7 +13,9 @@ from broski.agents.loop import process_queued_loop_run
 from broski.agents.master import process_queued_plan
 from broski.agents.providers import build_provider
 from broski.core.config import Settings
-from broski.db.models import utcnow
+from broski.db.assessment_context import use_assessment_context
+from broski.db.models import Assessment, utcnow
+from broski.domain import assessments as assessments_service
 from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
 from broski.domain import plans as plans_service
@@ -58,13 +60,26 @@ class JobWorker:
                         provider = build_provider(self._settings)
                     except Exception:
                         provider = None
-                    process_queued_plan(
-                        session,
-                        settings=self._settings,
-                        plan_id=plan_id,
-                        actor_id="worker",
-                        provider=provider,
-                    )
+                    assessment = session.get(Assessment, plan_run.assessment_id)
+                    if assessment is not None:
+                        with use_assessment_context(
+                            assessments_service.assessment_context_for(assessment)
+                        ):
+                            process_queued_plan(
+                                session,
+                                settings=self._settings,
+                                plan_id=plan_id,
+                                actor_id="worker",
+                                provider=provider,
+                            )
+                    else:
+                        process_queued_plan(
+                            session,
+                            settings=self._settings,
+                            plan_id=plan_id,
+                            actor_id="worker",
+                            provider=provider,
+                        )
                 except Exception as exc:
                     logger.exception("Unhandled error while executing plan %s", plan_id)
                     session.rollback()
@@ -85,13 +100,26 @@ class JobWorker:
                         provider = build_provider(self._settings)
                     except Exception:
                         provider = None
-                    process_queued_loop_run(
-                        session,
-                        settings=self._settings,
-                        loop_run_id=loop_run_id,
-                        actor_id="worker",
-                        provider=provider,
-                    )
+                    assessment = session.get(Assessment, loop_run.assessment_id)
+                    if assessment is not None:
+                        with use_assessment_context(
+                            assessments_service.assessment_context_for(assessment)
+                        ):
+                            process_queued_loop_run(
+                                session,
+                                settings=self._settings,
+                                loop_run_id=loop_run_id,
+                                actor_id="worker",
+                                provider=provider,
+                            )
+                    else:
+                        process_queued_loop_run(
+                            session,
+                            settings=self._settings,
+                            loop_run_id=loop_run_id,
+                            actor_id="worker",
+                            provider=provider,
+                        )
                 except Exception as exc:
                     logger.exception("Unhandled error while executing loop run %s", loop_run_id)
                     session.rollback()
@@ -105,7 +133,14 @@ class JobWorker:
                 return False
             job_id = job.id
             try:
-                execute_job(session, settings=self._settings, job_id=job_id)
+                assessment = session.get(Assessment, job.assessment_id)
+                if assessment is not None:
+                    with use_assessment_context(
+                        assessments_service.assessment_context_for(assessment)
+                    ):
+                        execute_job(session, settings=self._settings, job_id=job_id)
+                else:
+                    execute_job(session, settings=self._settings, job_id=job_id)
             except Exception:
                 logger.exception("Unhandled error while executing job %s", job_id)
                 session.rollback()

@@ -984,3 +984,20 @@ td input[type="checkbox"] { margin: 0.2rem 0 0; }
 
 .project-delete { margin-top: 0.45rem; padding-top: 0.5rem; border-top: 1px solid rgba(255, 93, 108, 0.22); }
 .project-delete summary { color: var(--red); }
+
+/* Agent campaigns observability */
+.session-card { border: 1px solid var(--line); border-radius: 10px; padding: 0.75rem 0.9rem; margin-top: 0.75rem; background: rgba(255,255,255,0.015); }
+.session-card > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+.session-body { margin-top: 0.75rem; }
+.timeline { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 0.65rem; }
+.timeline-item { border-left: 2px solid var(--cyan); padding: 0.5rem 0.75rem; background: rgba(255,255,255,0.02); border-radius: 0 8px 8px 0; }
+.timeline-head { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; margin-bottom: 0.35rem; }
+.budget-meter { height: 0.45rem; margin-top: 0.45rem; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.02); }
+.budget-meter-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+.graph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.65rem; margin-top: 0.75rem; }
+.graph-node { border: 1px solid var(--line); border-radius: 9px; padding: 0.55rem 0.65rem; display: flex; flex-direction: column; gap: 0.25rem; background: rgba(255,255,255,0.02); overflow-wrap: anywhere; }
+.graph-node-session { border-color: rgba(96, 200, 255, 0.5); }
+.graph-node-capability { border-color: rgba(124, 255, 107, 0.45); }
+.graph-node-evidence, .graph-node-finding, .graph-node-research_item, .graph-node-validation_record { border-color: rgba(255, 196, 87, 0.5); }
+.graph-edges { list-style: none; padding: 0; margin: 0.5rem 0 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.78rem; overflow-wrap: anywhere; }
+.graph-edges li { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }

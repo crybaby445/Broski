@@ -274,3 +274,74 @@ flowchart TD
 | `validation_suite` (5 agents) | Deterministic | research dossier + research items | `validation_records`, research validation status, strategy |
 | `exploitation_suite` | Active, confirmed-only | confirmed validation records + catalog PoC applicability | `exploitation_requests`, copilot pending or auto gateway job |
 | `report_generate` | Deterministic | stored evidence/findings/research/validation/risk | draft report, never approved/published |
+
+
+## 7. Agent-centric bounded runtime loop (opt-in)
+
+```mermaid
+flowchart TD
+    A["Claim session lease<br/>status created -> thinking"] --> B["Refresh state<br/>cancel / pause / revocation / deadline / no-progress checks"]
+    B -->|"cancel"| CX["Finalize cancelled<br/>operator_cancelled"]
+    B -->|"pause_requested"| PAUSE["Suspend waiting_human<br/>operator_pause"]
+    B -->|"auth/scope revoked"| REV["Terminate<br/>authorization_revoked / scope_revoked"]
+    B -->|"budget/turn/token<br/>reservation failed"| TERM["Terminate with typed reason"]
+    B --> C["Reserve turn + token budgets<br/>claim inbox messages"]
+    C --> D{"LLM provider available?"}
+    D -->|"no"| FALLBACK["Deterministic fallback finish<br/>blocked / insufficient_evidence"]
+    D -->|"yes"| E["Call LLM with:<br/>allowed actions/capabilities,<br/>campaign state, recent actions, inbox"]
+    E --> PARSE{"Strict action contract<br/>valid?"}
+    PARSE -->|"invalid"| INV["Record invalid action<br/>streak++, continue/terminate"]
+    PARSE -->|"valid"| F{"Action type"}
+    F -->|"request_tool"| TOOL["Capability/method check -><br/>gateway submit_tool_job<br/>execute_sync or pending approval"]
+    F -->|"update_campaign_state / blackboard"| STATE["Versioned state update<br/>(mutable keys / optimistic version)"]
+    F -->|"send_message / delegate / await_result"| COORD["Message bus, child session +<br/>budget grant, wait/wake"]
+    F -->|"ask_human"| ASK["Suspend waiting_human<br/>needs_human"]
+    F -->|"finish"| FIN{"Success criteria<br/>review required?"}
+    FIN -->|"yes and not acknowledged"| REVREV["Suspend waiting_human<br/>await_review / needs_human"]
+    FIN -->|"no or acknowledged"| DONE["Finalize completed/terminated/blocked<br/>auto result message to parent"]
+    TOOL --> OBS["Persist action, observation,<br/>evidence/audit/provenance links"]
+    STATE --> PROG["Compute progress signature delta<br/>update streak / no-progress policy"]
+    COORD --> PROG
+    OBS --> PROG
+    PROG -->|"suspended"| WAIT["Suspend waiting_approval / waiting_child /<br/>waiting_message; release lease"]
+    PROG -->|"continue"| B
+    WAIT -->|"approval / result / message"| RESUME["Wake/requeue or resume session<br/>settle suspended action; budget checks"]
+    RESUME --> B
+```
+
+## 8. Capability supervisor / goal campaign loop (M1–Phase 6)
+
+```mermaid
+flowchart LR
+    OP["Operator / API / UI"] --> CAMP["Create goal campaign<br/>objective, success criteria, budgets,<br/>allowed agents, default caps"]
+    CAMP --> SUP["Supervisor session<br/>coordination-only actions"]
+    SUP -->|"delegate + budget grant"| CHILD["Child capability/specialist session<br/>parent link + message"]
+    CHILD --> RUN["Deterministic capability/specialist runner<br/>or bounded runtime loop"]
+    RUN --> HANDOFF["Typed handoff message<br/>recon/research/validation/<br/>analysis/exploitation/report/evidence"]
+    HANDOFF --> WAKE["Wake parent / settle await_result"]
+    WAKE --> SUP
+    SUP -->|"pause / cancel / ack review"| CTRL["Operator controls<br/>pause flags, cancel, review ack"]
+    SUP -->|"success criteria acknowledged"| FIN["Finish completed/terminated"]
+    FIN --> TRACE["Trace + budgets + approvals +<br/>provenance graph + audit"]
+    RUN -->|"active tool request"| GW["Gateway policy/approval<br/>(scope + approval gates)"]
+    GW --> APPROVAL["Pending approval<br/>operator approve/deny"]
+    APPROVAL --> WAKE
+    OP --> PRESET["Deterministic workflow presets<br/>standard / recon_report /<br/>recon_research_recon / etc."]
+    PRESET --> CAPS["Same capability services<br/>preconditions + hard gates"]
+```
+
+## 9. Provenance graph derivation
+
+```mermaid
+flowchart LR
+    S["Sessions"] -->|"member_of"| C["Campaign"]
+    S -->|"delegated_to"| CH["Child sessions"]
+    A["Actions"] -->|"produced_by"| S
+    S -->|"executed / requested"| CAP["Capability nodes"]
+    A -->|"performs"| CAP
+    S -->|"sent"| M["Messages"]
+    M -->|"delivered_to"| S
+    A -->|"references"| E["Evidence / findings / research /<br/>validation / reports / jobs / assets"]
+    M -->|"references"| E
+    L["entity_links + action/message refs"] --> E
+```

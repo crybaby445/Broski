@@ -51,6 +51,10 @@
           <span class="nav-mark">PR</span><span>Projects</span>
           <span class="nav-badge">{{ counts.get("projects", 0) }}</span>
         </a>
+        <a class="sidebar-link {% if nav_path == '/assessments' or nav_path.startswith('/assessments/') %}active{% endif %}" href="/assessments" {% if nav_path == '/assessments' or nav_path.startswith('/assessments/') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">AN</span><span>Assessments</span>
+          <span class="nav-badge">{{ counts.get("assessments", 0) }}</span>
+        </a>
         <a class="sidebar-link {% if nav_path.startswith('/findings') %}active{% endif %}" href="/findings" {% if nav_path.startswith('/findings') %}aria-current="page"{% endif %}>
           <span class="nav-mark">FN</span><span>Findings</span>
           <span class="nav-badge">{{ counts.get("findings", 0) }}</span>
@@ -91,6 +95,10 @@
         <a class="sidebar-link {% if nav_path.startswith('/reports') %}active{% endif %}" href="/reports" {% if nav_path.startswith('/reports') %}aria-current="page"{% endif %}>
           <span class="nav-mark">RP</span><span>Reports</span>
           {% if counts.get("draft_reports", 0) %}<span class="nav-badge">{{ counts.get("draft_reports", 0) }}</span>{% endif %}
+        </a>
+        <a class="sidebar-link {% if nav_path.startswith('/campaigns') %}active{% endif %}" href="/campaigns" {% if nav_path.startswith('/campaigns') %}aria-current="page"{% endif %}>
+          <span class="nav-mark">AG</span><span>Agent campaigns</span>
+          {% if counts.get("active_campaigns", 0) %}<span class="nav-badge">{{ counts.get("active_campaigns", 0) }}</span>{% endif %}
         </a>
         <div class="sidebar-group">Governance</div>
         <a class="sidebar-link {% if nav_path.startswith('/audit') %}active{% endif %}" href="/audit" {% if nav_path.startswith('/audit') %}aria-current="page"{% endif %}>

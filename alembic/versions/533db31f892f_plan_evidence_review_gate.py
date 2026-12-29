@@ -25,7 +25,7 @@ def upgrade() -> None:
                 'require_evidence_validation',
                 sa.Boolean(),
                 nullable=False,
-                server_default=sa.text('1'),
+                server_default=sa.true(),
             )
         )
         batch_op.add_column(
@@ -33,7 +33,7 @@ def upgrade() -> None:
                 'review_acknowledged',
                 sa.Boolean(),
                 nullable=False,
-                server_default=sa.text('0'),
+                server_default=sa.false(),
             )
         )
 

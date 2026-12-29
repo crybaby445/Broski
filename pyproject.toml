@@ -41,6 +41,9 @@ packages = ["src/broski"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "postgres: integration tests requiring BROSKI_TEST_POSTGRES_URL (PostgreSQL)",
+]
 
 [tool.ruff]
 line-length = 100

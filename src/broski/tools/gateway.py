@@ -667,7 +667,7 @@ def execute_job(
         return job_service.get_job(session, job.id)
 
     host = _normalized_host(job.target)
-    workspace = settings.app.data_dir / "tmp" / "jobs" / job.id
+    workspace = (settings.app.data_dir / "tmp" / "jobs" / job.id).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     context = ToolContext(
         job_id=job.id,

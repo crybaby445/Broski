@@ -164,6 +164,20 @@ def _service_for_text(
     return None
 
 
+def _fallback_service(dossier: dict[str, Any]) -> dict[str, Any] | None:
+    services = [
+        service
+        for service in dossier.get("services", [])
+        if isinstance(service, dict) and service.get("port") is not None
+    ]
+    if not services:
+        return None
+    for service in services:
+        if str(service.get("name") or "").lower() in ("http", "https"):
+            return service
+    return services[0]
+
+
 def _tomcat_version(dossier: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
     service = _service_for_text(dossier, "tomcat")
     if service is not None:
@@ -177,6 +191,8 @@ def _tomcat_version(dossier: dict[str, Any]) -> tuple[str | None, dict[str, Any]
     match = _TOMCAT_RE.search(_dossier_text(dossier))
     if match:
         version = match.group(1)
+        if service is None:
+            service = _fallback_service(dossier)
         return version, service
     return None, service
 
@@ -190,6 +206,8 @@ def _httpd_version(dossier: dict[str, Any]) -> tuple[str | None, dict[str, Any] 
             return match.group(0), service
     match = _HTTPD_RE.search(_dossier_text(dossier))
     if match:
+        if service is None:
+            service = _fallback_service(dossier)
         return match.group(1), service
     return None, service
 

@@ -21,4 +21,5 @@ class TaskResult(BaseModel):
     error: str | None = None
     loop_run_id: str | None = None
     report_id: str | None = None
+    agent_session_id: str | None = None
     retryable: bool = True

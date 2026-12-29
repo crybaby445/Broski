@@ -13,6 +13,7 @@ def test_sidebar_global_navigation_and_collection_pages(client: TestClient) -> N
     assert 'class="sidebar"' in home.text
     for href in (
         'href="/"',
+        'href="/assessments"',
         'href="/findings"',
         'href="/assets"',
         'href="/evidence"',
@@ -62,6 +63,7 @@ def test_sidebar_global_navigation_and_collection_pages(client: TestClient) -> N
     plan_id = plan.json()["id"]
 
     expected = {
+        "/assessments": ("Assessments", "Sidebar Lab", "Initial assessment"),
         "/findings": ("Findings", "SQL Injection in login", "Sidebar Lab"),
         "/assets": ("Assets &amp; services", "10.10.10.5", "Sidebar Lab"),
         "/evidence": ("Evidence", "phase3_report.csv", "Sidebar Lab"),

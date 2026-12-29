@@ -8,7 +8,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from broski.db.models import (
+    AgentCampaign,
     ApprovalRequest,
+    Assessment,
     AssessmentPlan,
     AssessmentProject,
     Asset,
@@ -26,6 +28,7 @@ from broski.domain import acl
 ACTIVE_JOB_STATUSES = ("pending_approval", "queued", "running")
 ACTIVE_PLAN_STATUSES = ("queued", "running", "awaiting_approval")
 ACTIVE_LOOP_STATUSES = ("queued", "running", "awaiting_approval")
+ACTIVE_CAMPAIGN_STATUSES = ("active",)
 
 
 def _count(
@@ -55,6 +58,7 @@ def sidebar_counts(session: Session, auth: Any) -> dict[str, int]:
         projects = len(allowed)
     return {
         "projects": projects,
+        "assessments": _count(session, Assessment, allowed),
         "findings": _count(session, Finding, allowed),
         "assets": _count(session, Asset, allowed),
         "evidence": _count(session, Evidence, allowed),
@@ -78,6 +82,9 @@ def sidebar_counts(session: Session, auth: Any) -> dict[str, int]:
         ),
         "active_loops": _count(
             session, LoopRun, allowed, statuses=ACTIVE_LOOP_STATUSES
+        ),
+        "active_campaigns": _count(
+            session, AgentCampaign, allowed, statuses=ACTIVE_CAMPAIGN_STATUSES
         ),
         "draft_reports": _count(
             session, Report, allowed, statuses=("draft",)

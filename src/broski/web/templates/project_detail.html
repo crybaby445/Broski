@@ -4,7 +4,7 @@
 <a class="back-link" href="/">← Back to projects</a>
 
 <section class="hero-panel" data-live-project="{{ project.id }}">
-  <p class="eyebrow">// assessment workspace · {{ project.id }}</p>
+  <p class="eyebrow">// project template · assessment workspace · {{ project.id }}</p>
   <div class="page-head">
     <div>
       <h1>{{ project.name }}</h1>
@@ -84,6 +84,15 @@
     <strong>Setup required:</strong> add at least one allow <a href="#scope">scope rule</a> before submitting jobs or running the recon loop.
   </div>
   {% endif %}
+  <div class="notice" role="status">
+    <strong>Current assessment:</strong>
+    {% if current_assessment %}
+    #{{ current_assessment.run_number }} · <span class="badge" data-status="{{ current_assessment.status }}">{{ current_assessment.status }}</span>
+    {% if current_assessment.label %}<span class="muted">{{ current_assessment.label }}</span>{% endif %}
+    · <a href="/assessments/{{ current_assessment.id }}">Open assessment</a>
+    {% endif %}
+    · <a href="#assessments">Assessment history</a>
+  </div>
   <div class="form-actions">
     <form method="post" action="/ui/projects/{{ project.id }}/loops/recon">
       <input type="hidden" name="max_iterations" value="3">
@@ -96,6 +105,7 @@
     <a href="#project-settings">Name</a>
     <a href="#authorization">Authorization</a>
     <a href="#scope">Scope</a>
+    <a href="#assessments">Assessments</a>
     <a href="#members">Members</a>
     <a href="#assets">Assets</a>
     <a href="#recon">Recon</a>
@@ -129,6 +139,84 @@
     </div>
     <div class="form-actions"><button class="btn-secondary" type="submit">Update project name</button></div>
   </form>
+  <h3>Template defaults</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/template">
+    <label for="project_default_objective">Default objective (optional)</label>
+    <textarea id="project_default_objective" name="default_objective" placeholder="Reusable default goal for new assessment runs">{{ project.default_objective or "" }}</textarea>
+    <label for="project_goals">Goals (comma or newline separated)</label>
+    <textarea id="project_goals" name="goals" placeholder="discover exposed services, validate candidates">{{ project.goals | join(", ") if project.goals else "" }}</textarea>
+    <div class="form-grid">
+      <div class="field">
+        <label for="project_default_max_tasks">Default max tasks (1-12)</label>
+        <input id="project_default_max_tasks" name="default_max_tasks" type="number" min="1" max="12" value="{{ project.default_max_tasks or 8 }}">
+      </div>
+      <div class="field">
+        <label for="project_default_orchestration">Default orchestration mode</label>
+        <select id="project_default_orchestration" name="default_orchestration_mode">
+          <option value="autonomous" {{ "selected" if project.default_orchestration_mode == "autonomous" else "" }}>autonomous</option>
+          <option value="standard" {{ "selected" if project.default_orchestration_mode == "standard" else "" }}>standard</option>
+        </select>
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="default_allow_recon_loop" value="true" {{ "checked" if project.default_allow_recon_loop else "" }}>
+      <span>Default allow bounded active recon loop</span>
+    </label>
+    <div class="form-actions"><button class="btn-secondary" type="submit">Save template defaults</button></div>
+  </form>
+</section>
+
+<section class="card" id="assessments">
+  <div class="card-head">
+    <h2>Assessments</h2>
+    <span class="muted mono">{{ assessments | length }} run(s)</span>
+  </div>
+  <p class="muted">Each execution creates a new independent assessment with frozen authorization/scope snapshots and its own runtime state.</p>
+  <form method="post" action="/ui/projects/{{ project.id }}/assessments">
+    <label for="assessment_objective">Objective (optional)</label>
+    <textarea id="assessment_objective" name="objective" placeholder="{{ project.default_objective or 'Describe the goal for this assessment run' }}"></textarea>
+    <div class="form-grid">
+      <div class="field">
+        <label for="assessment_execution_max_tasks">Max tasks (1-12)</label>
+        <input id="assessment_execution_max_tasks" name="max_tasks" type="number" min="1" max="12" value="{{ project.default_max_tasks or 8 }}">
+      </div>
+      <div class="field">
+        <label for="assessment_label">Label (optional)</label>
+        <input id="assessment_label" name="label" type="text" maxlength="255" placeholder="e.g. Weekly external test">
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="allow_recon_loop" value="true" {{ "checked" if project.default_allow_recon_loop else "" }}>
+      <span>Allow bounded active recon loop</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="background" value="true" checked>
+      <span>Run in background via worker</span>
+    </label>
+    <div class="form-actions"><button type="submit">Start new assessment</button></div>
+  </form>
+  {% if assessments %}
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <thead><tr><th>Run</th><th>Label</th><th>Status</th><th>Objective</th><th>Started</th><th>Finished</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for run in assessments %}
+        <tr>
+          <td><a href="/assessments/{{ run.id }}"><strong>#{{ run.run_number }}</strong> <code>{{ run.id[:8] }}</code></a></td>
+          <td>{{ run.label or "-" }}</td>
+          <td><span class="badge" data-status="{{ run.status }}">{{ run.status }}</span></td>
+          <td>{{ (run.objective or "-")[:120] }}</td>
+          <td class="muted">{{ run.started_at or "-" }}</td>
+          <td class="muted">{{ run.finished_at or "-" }}</td>
+          <td class="muted">{{ run.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No assessments yet.</p>
+  {% endif %}
 </section>
 
 <section class="card" id="authorization">
@@ -1129,6 +1217,67 @@
   </div>
   {% else %}
   <p class="muted">No assessment plans yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="agent-campaigns">
+  <div class="card-head">
+    <h2>Agent goal campaigns</h2>
+    <span class="badge">{{ agent_campaigns | length }} campaign(s)</span>
+  </div>
+  <p class="muted">Opt-in goal-driven supervisor coordination using capability-backed agents, hierarchical budgets, operator pause/cancel/resume, and human review gates. Default caps always apply.</p>
+  <h3>Start goal campaign</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/agent-campaigns">
+    <label for="campaign_objective">Objective</label>
+    <textarea id="campaign_objective" name="objective" required placeholder="Assess the authorized attack surface and produce a draft report"></textarea>
+    <label for="campaign_success_criteria">Success criteria (comma or newline separated; non-empty adds a human review gate)</label>
+    <textarea id="campaign_success_criteria" name="success_criteria" placeholder="Evidence-backed findings documented"></textarea>
+    <div class="form-grid">
+      <div class="field">
+        <label for="campaign_max_turns">Max turns (default cap if blank)</label>
+        <input id="campaign_max_turns" name="max_turns" type="number" min="0" placeholder="30">
+      </div>
+      <div class="field">
+        <label for="campaign_max_child_agents">Max child delegations</label>
+        <input id="campaign_max_child_agents" name="max_child_agents" type="number" min="0" placeholder="10">
+      </div>
+      <div class="field">
+        <label for="campaign_max_depth">Max delegation depth</label>
+        <input id="campaign_max_depth" name="max_delegation_depth" type="number" min="0" placeholder="1">
+      </div>
+      <div class="field">
+        <label for="campaign_max_concurrent">Max concurrent child tasks</label>
+        <input id="campaign_max_concurrent" name="max_concurrent_tasks" type="number" min="0" placeholder="2">
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="start" value="true" checked>
+      <span>Start goal run immediately (uses configured LLM provider).</span>
+    </label>
+    <div class="form-actions"><button type="submit">Create goal campaign</button></div>
+  </form>
+  {% if agent_campaigns %}
+  <div class="table-wrap" style="margin-top: 1rem;">
+    <table>
+      <thead><tr><th>Objective</th><th>Status</th><th>Outcome</th><th>Review</th><th>Controls</th></tr></thead>
+      <tbody>
+        {% for campaign in agent_campaigns %}
+        <tr>
+          <td><a href="/campaigns/{{ campaign.id }}">{{ campaign.objective }}</a></td>
+          <td><span class="badge" data-status="{{ campaign.status }}">{{ campaign.status }}</span></td>
+          <td>{{ campaign.outcome or "—" }}{% if campaign.termination_reason %}<br><span class="muted">{{ campaign.termination_reason }}</span>{% endif %}</td>
+          <td>{{ "acknowledged" if campaign.review_acknowledged else ("pending" if campaign.success_criteria else "not required") }}</td>
+          <td>
+            <form method="post" action="/ui/agent-campaigns/{{ campaign.id }}/pause" style="display:inline"><button class="btn-secondary btn-small" type="submit">Pause</button></form>
+            <form method="post" action="/ui/agent-campaigns/{{ campaign.id }}/acknowledge-review" style="display:inline"><button class="btn-secondary btn-small" type="submit">Ack review</button></form>
+            <form method="post" action="/ui/agent-campaigns/{{ campaign.id }}/resume" style="display:inline"><button class="btn-secondary btn-small" type="submit">Resume</button></form>
+            <form method="post" action="/ui/agent-campaigns/{{ campaign.id }}/cancel" style="display:inline"><button class="btn-danger btn-small" type="submit">Cancel</button></form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% endif %}
 </section>
 

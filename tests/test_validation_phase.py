@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -200,6 +202,18 @@ def test_validation_suite_confirms_refutes_and_inconclusive_items(
         research_by_id[cve_research["id"]]["details"]["validation_result"]["verdict"]
         == "confirmed"
     )
+    validation_findings = [
+        finding
+        for finding in client.get(f"/api/projects/{project_id}/findings").json()
+        if finding["source"] == "validation"
+    ]
+    assert validation_findings
+    assert any("CVE-2017-12617" in finding["cve_refs"] for finding in validation_findings)
+    assert any(
+        finding["id"] in cve_record["finding_ids"]
+        for finding in validation_findings
+        if "CVE-2017-12617" in finding["cve_refs"]
+    )
 
     csp_research = next(
         item
@@ -315,3 +329,20 @@ def test_validation_suite_confirms_refutes_and_inconclusive_items(
         "validation_evidence",
         "validation_strategy",
     }.issubset(catalog)
+
+
+def test_put_signal_parses_comma_space_allow_header() -> None:
+    from broski.domain.validation_rules import _put_signal
+
+    dossier = {
+        "fingerprint_texts": ["Apache Tomcat/8.5.19"],
+        "evidence": [
+            {
+                "id": "evidence-1",
+                "details_preview": json.dumps(
+                    {"headers": {"allow": "GET, HEAD, POST, PUT, DELETE, OPTIONS"}}
+                ),
+            }
+        ],
+    }
+    assert _put_signal(dossier) == ("present", [], ["evidence-1"])

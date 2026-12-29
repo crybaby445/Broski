@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Assessments — Broski AI{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h1>Assessments</h1>
+      <p class="subtitle">Independent assessment runs across accessible project templates.</p>
+    </div>
+    <a class="btn btn-secondary" href="/#create-project">+ New project</a>
+  </div>
+  {% if error %}<div class="notice" role="alert"><strong>Error:</strong> {{ error }}</div>{% endif %}
+  {% if assessments %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Run</th>
+          <th>Project</th>
+          <th>Label</th>
+          <th>Status</th>
+          <th>Objective</th>
+          <th>Started</th>
+          <th>Finished</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in assessments %}
+        <tr>
+          <td><a href="/assessments/{{ run.id }}"><strong>#{{ run.run_number }}</strong> <code>{{ run.id[:8] }}</code></a></td>
+          <td><a href="/projects/{{ run.project_id }}">{{ project_names.get(run.project_id, run.project_id) }}</a></td>
+          <td>{{ run.label or "-" }}</td>
+          <td><span class="badge" data-status="{{ run.status }}">{{ run.status }}</span></td>
+          <td>{{ (run.objective or "-")[:140] }}</td>
+          <td class="muted">{{ run.started_at or "-" }}</td>
+          <td class="muted">{{ run.finished_at or "-" }}</td>
+          <td class="muted">{{ run.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No assessments yet. Open a project and click "Start new assessment".</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,384 @@
+{% extends "base.html" %}
+{% block title %}Campaign {{ campaign_snapshot.id[:8] }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}#agent-campaigns">← Back to {{ project.name }} campaigns</a>
+
+<section class="hero-panel">
+  <p class="eyebrow">// agent goal campaign · {{ campaign_snapshot.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ campaign_snapshot.objective }}</h1>
+      <p class="subtitle">Project: <a href="/projects/{{ project.id }}">{{ project.name }}</a> · Created by {{ campaign_snapshot.created_by }}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ campaign_snapshot.status }}">{{ campaign_snapshot.status }}</span>
+      {% if campaign_snapshot.outcome %}<span class="badge" data-status="{{ campaign_snapshot.outcome }}">{{ campaign_snapshot.outcome }}</span>{% endif %}
+      {% if campaign_snapshot.termination_reason %}<span class="badge">{{ campaign_snapshot.termination_reason }}</span>{% endif %}
+      {% if campaign_snapshot.review_acknowledged %}<span class="badge" data-status="approved">review acknowledged</span>{% endif %}
+    </div>
+  </div>
+  <div class="stats-grid">
+    <div class="stat" data-tone="cyan"><div class="stat-value">{{ trace.counts.sessions }}</div><div class="stat-label">Sessions</div></div>
+    <div class="stat"><div class="stat-value">{{ trace.counts.actions }}</div><div class="stat-label">Actions</div></div>
+    <div class="stat"><div class="stat-value">{{ trace.counts.messages }}</div><div class="stat-label">Messages</div></div>
+    <div class="stat"><div class="stat-value">{{ graph.counts.nodes }}</div><div class="stat-label">Graph nodes</div></div>
+    <div class="stat"><div class="stat-value">{{ graph.counts.edges }}</div><div class="stat-label">Graph edges</div></div>
+  </div>
+  <div class="form-actions">
+    {% if campaign_snapshot.status == "active" %}
+    <form method="post" action="/ui/agent-campaigns/{{ campaign_snapshot.id }}/pause">
+      <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}">
+      <button class="btn-secondary" type="submit">Pause campaign</button>
+    </form>
+    {% endif %}
+    {% if campaign_snapshot.success_criteria and not campaign_snapshot.review_acknowledged %}
+    <form method="post" action="/ui/agent-campaigns/{{ campaign_snapshot.id }}/acknowledge-review">
+      <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}">
+      <button class="btn-secondary" type="submit">Acknowledge review</button>
+    </form>
+    {% endif %}
+    {% if campaign_snapshot.status == "active" %}
+    <form method="post" action="/ui/agent-campaigns/{{ campaign_snapshot.id }}/resume">
+      <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}">
+      <button type="submit">Resume campaign</button>
+    </form>
+    <form method="post" action="/ui/agent-campaigns/{{ campaign_snapshot.id }}/cancel">
+      <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}">
+      <button class="btn-danger" type="submit">Cancel campaign</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-secondary" href="/api/projects/{{ project.id }}/agent-campaigns/{{ campaign_snapshot.id }}/trace">JSON trace</a>
+  </div>
+  <nav class="quicknav" aria-label="Campaign sections">
+    <a href="#sessions">Sessions</a>
+    <a href="#budgets">Budgets</a>
+    <a href="#messages">Messages</a>
+    <a href="#blackboard">Blackboard</a>
+    <a href="#graph">Provenance graph</a>
+    <a href="#approvals">Approvals</a>
+    <a href="#audit">Audit</a>
+  </nav>
+</section>
+
+{% if campaign_snapshot.success_criteria and not campaign_snapshot.review_acknowledged %}
+<div class="notice"><strong>Success criteria review pending:</strong> {{ campaign_snapshot.success_criteria | join("; ") }}. The supervisor pauses before completion until acknowledged.</div>
+{% endif %}
+{% if campaign_snapshot.status == "active" %}
+<div class="notice"><strong>Active goal campaign:</strong> pause/resume/cancel controls are available above; child session controls appear in the session tree.</div>
+{% endif %}
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+<section class="card" id="sessions">
+  <div class="card-head">
+    <h2>Delegation tree and transcript</h2>
+    <span class="muted mono">{{ sessions_tree | length }} session(s) · {{ trace.counts.actions }} action(s)</span>
+  </div>
+  {% if sessions_tree %}
+  {% for agent_session, depth in sessions_tree %}
+  <details class="session-card" id="session-{{ agent_session.id }}" open style="margin-left: {{ depth * 1.1 }}rem;">
+    <summary>
+      <span class="badge">{{ agent_session.agent_definition_id }}</span>
+      <span class="badge" data-status="{{ agent_session.status }}">{{ agent_session.status }}</span>
+      {% if agent_session.outcome %}<span class="badge" data-status="{{ agent_session.outcome }}">{{ agent_session.outcome }}</span>{% endif %}
+      {% if agent_session.termination_reason %}<span class="badge">{{ agent_session.termination_reason }}</span>{% endif %}
+      <span class="muted mono">turns {{ agent_session.turn_count }} · actions {{ agent_session.action_count }} · streak {{ agent_session.progress_streak }}</span>
+      <span class="dim mono">{{ agent_session.id[:8] }}</span>
+    </summary>
+    <div class="session-body">
+      <div class="inline-form">
+        {% if agent_session.status not in ["completed", "terminated", "blocked", "cancelled", "failed"] %}
+        <form method="post" action="/ui/agent-sessions/{{ agent_session.id }}/pause">
+          <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}#session-{{ agent_session.id }}">
+          <button class="btn-secondary btn-small" type="submit">Pause session</button>
+        </form>
+        <form method="post" action="/ui/agent-sessions/{{ agent_session.id }}/resume">
+          <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}#session-{{ agent_session.id }}">
+          <button class="btn-secondary btn-small" type="submit">Resume session</button>
+        </form>
+        <form method="post" action="/ui/agent-sessions/{{ agent_session.id }}/cancel">
+          <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}#session-{{ agent_session.id }}">
+          <button class="btn-danger btn-small" type="submit">Cancel session</button>
+        </form>
+        {% endif %}
+      </div>
+      <div class="table-wrap">
+        <table>
+          <tr><th>Session ID</th><td><code>{{ agent_session.id }}</code></td></tr>
+          <tr><th>Parent session</th><td>{% if agent_session.parent_session_id %}<a href="#session-{{ agent_session.parent_session_id }}"><code>{{ agent_session.parent_session_id[:8] }}</code></a>{% else %}root supervisor{% endif %}</td></tr>
+          <tr><th>Goal</th><td>{{ agent_session.goal }}</td></tr>
+          <tr><th>Status / outcome</th><td>{{ agent_session.status }}{% if agent_session.outcome %} · {{ agent_session.outcome }}{% endif %}{% if agent_session.suspension_reason %} · {{ agent_session.suspension_reason }}{% endif %}</td></tr>
+          <tr><th>Termination reason</th><td>{{ agent_session.termination_reason or "—" }}</td></tr>
+          <tr><th>Progress streak</th><td>{{ agent_session.progress_streak }} (policy threshold {{ campaign_snapshot.no_progress_threshold }}, action {{ campaign_snapshot.no_progress_action }})</td></tr>
+          <tr><th>Provider / model</th><td>{{ agent_session.provider or "—" }} / {{ agent_session.model or "—" }} · {{ agent_session.llm_calls }} calls / {{ agent_session.llm_total_tokens }} tokens</td></tr>
+          <tr><th>Error</th><td>{{ agent_session.error or "—" }}</td></tr>
+          <tr><th>Last decision</th><td><pre class="result-json">{{ agent_session.last_decision | prettyjson }}</pre></td></tr>
+          {% if agent_session.result_summary %}<tr><th>Result summary</th><td><pre class="result-json">{{ agent_session.result_summary | prettyjson }}</pre></td></tr>{% endif %}
+        </table>
+      </div>
+      <h3>Transcript / actions</h3>
+      {% if agent_session.actions %}
+      <div class="timeline">
+        {% for action in agent_session.actions %}
+        <div class="timeline-item" id="action-{{ action.id }}">
+          <div class="timeline-head">
+            <span class="badge">turn {{ action.turn }}</span>
+            <code>{{ action.action_type }}</code>
+            <span class="badge" data-status="{{ action.status }}">{{ action.status }}</span>
+            {% if action.tool_job_id %}<a href="/jobs/{{ action.tool_job_id }}">job {{ action.tool_job_id[:8] }}</a>{% endif %}
+            {% if action.approval_request_id %}<a href="#approvals">approval {{ action.approval_request_id[:8] }}</a>{% endif %}
+            <span class="dim mono">{{ action.completed_at or action.created_at }}</span>
+          </div>
+          {% if action.error %}<div class="alert error">{{ action.error }}</div>{% endif %}
+          {% if action.progress_delta %}
+          <span class="muted mono">progress: {{ action.progress_delta.get("progress") }} · streak {{ action.progress_delta.get("streak") }}</span>
+          {% endif %}
+          {% if action.result is mapping %}
+            {% if action.result.get("evidence") %}
+            <div class="status-row">
+              <span class="muted">Evidence:</span>
+              {% for item in action.result.get("evidence", []) %}
+              {% if item is mapping and item.get("id") %}<a class="badge" href="/evidence/{{ item.get('id') }}">{{ item.get("filename") or item.get("id")[:8] }}</a>{% endif %}
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% if action.result.get("job_id") %}<a href="/jobs/{{ action.result.get('job_id') }}">job {{ action.result.get('job_id')[:8] }}</a>{% endif %}
+            {% if action.result.get("report_id") %}<a href="/reports/{{ action.result.get('report_id') }}">report {{ action.result.get('report_id')[:8] }}</a>{% endif %}
+            {% if action.result.get("payload") is mapping and action.result.get("payload", {}).get("report_id") %}<a href="/reports/{{ action.result['payload']['report_id'] }}">report {{ action.result['payload']['report_id'][:8] }}</a>{% endif %}
+          {% endif %}
+          <details class="result-details">
+            <summary>Request / result details</summary>
+            <pre class="result-json">{{ action.request | prettyjson }}</pre>
+            <pre class="result-json">{{ action.result | prettyjson }}</pre>
+          </details>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">No actions recorded for this session yet.</p>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+  {% else %}
+  <p class="muted">No sessions recorded.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="budgets">
+  <div class="card-head">
+    <h2>Budgets and usage ledger</h2>
+    <span class="muted mono">{{ budget_trace.grants | length }} grant(s)</span>
+  </div>
+  {% for grant in budget_trace.grants %}
+  <h3>{% if grant.session_id %}Session grant · <a href="#session-{{ grant.session_id }}"><code>{{ grant.session_id[:8] }}</code></a>{% else %}Campaign grant{% endif %}</h3>
+  <div class="stats-grid">
+    {% for dimension in ["turns", "tool_calls", "tokens", "cost_micros", "runtime_seconds", "child_agents"] %}
+    {% set item = grant.summary.get(dimension, {}) %}
+    {% if item.get("limit") is not none or item.get("used", 0) or item.get("reserved", 0) %}
+    {% set pct = ((item.get("used", 0) / item.get("limit") * 100) if item.get("limit") else 0) %}
+    {% if pct > 100 %}{% set pct = 100 %}{% endif %}
+    <div class="stat">
+      <div class="stat-value">{{ item.get("used", 0) }} / {{ item.get("limit") if item.get("limit") is not none else "∞" }}</div>
+      <div class="stat-label">{{ dimension }} · reserved {{ item.get("reserved", 0) }} · remaining {{ item.get("remaining") if item.get("remaining") is not none else "∞" }}</div>
+      <div class="budget-meter"><div class="budget-meter-fill" style="width: {{ pct }}%"></div></div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <h3>Recent usage events</h3>
+  {% if budget_trace.ledger %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Session</th><th>Dimension</th><th>Amount</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for event in budget_trace.ledger[:50] %}
+        <tr>
+          <td class="muted">{{ event.created_at }}</td>
+          <td>{% if event.session_id %}<a href="#session-{{ event.session_id }}"><code>{{ event.session_id[:8] }}</code></a>{% else %}—{% endif %}</td>
+          <td><span class="badge">{{ event.dimension }}</span></td>
+          <td class="mono">{{ event.amount }}</td>
+          <td>{{ event.reason or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No budget usage events yet.</p>
+  {% endif %}
+  {% if budget_trace.reservations %}
+  <h3>Recent reservations</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Grant</th><th>Dimension</th><th>Amount</th><th>Status</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for item in budget_trace.reservations[:50] %}
+        <tr>
+          <td class="muted">{{ item.created_at }}</td>
+          <td><code>{{ item.grant_id[:8] }}</code></td>
+          <td>{{ item.dimension }}</td>
+          <td class="mono">{{ item.amount }}</td>
+          <td><span class="badge" data-status="{{ item.status }}">{{ item.status }}</span></td>
+          <td>{{ item.reason or "" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card" id="messages">
+  <div class="card-head">
+    <h2>Messages</h2>
+    <span class="muted mono">{{ trace.messages | length }} message(s)</span>
+  </div>
+  {% if trace.messages %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Kind / status</th><th>From → To</th><th>Correlation</th><th>Payload</th></tr></thead>
+      <tbody>
+        {% for message in trace.messages %}
+        <tr id="message-{{ message.id }}">
+          <td class="muted">{{ message.created_at }}</td>
+          <td><span class="badge">{{ message.kind }}</span><br><span class="badge" data-status="{{ message.status }}">{{ message.status }}</span></td>
+          <td>
+            {% if message.from_session_id %}<a href="#session-{{ message.from_session_id }}"><code>{{ message.from_session_id[:8] }}</code></a>{% else %}—{% endif %}
+            → {% if message.to_session_id %}<a href="#session-{{ message.to_session_id }}"><code>{{ message.to_session_id[:8] }}</code></a>{% elif message.to_agent_id %}<code>{{ message.to_agent_id }}</code>{% elif message.topic %}<code>{{ message.topic }}</code>{% else %}—{% endif %}
+          </td>
+          <td><code>{{ message.correlation_id or "" }}</code></td>
+          <td><details class="result-details"><summary>{{ message.payload.get("kind", message.kind) }}</summary><pre class="result-json">{{ message.payload | prettyjson }}</pre></details></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No messages yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="blackboard">
+  <div class="card-head">
+    <h2>Shared blackboard</h2>
+    <span class="muted mono">{{ trace.blackboard | length }} entr{{ "y" if trace.blackboard | length == 1 else "ies" }}</span>
+  </div>
+  {% if trace.blackboard %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Namespace / key</th><th>Version</th><th>Updated by</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for entry in trace.blackboard %}
+        <tr>
+          <td><code>{{ entry.namespace }}/{{ entry.key }}</code></td>
+          <td class="mono">v{{ entry.version }}</td>
+          <td>{% if entry.updated_by_session_id %}<a href="#session-{{ entry.updated_by_session_id }}"><code>{{ entry.updated_by_session_id[:8] }}</code></a>{% else %}—{% endif %}</td>
+          <td><pre class="result-json">{{ entry.value | prettyjson }}</pre></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No blackboard entries yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="approvals">
+  <div class="card-head">
+    <h2>Approvals</h2>
+    <span class="muted mono">{{ trace.approvals | length }} request(s)</span>
+  </div>
+  {% if trace.approvals %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Status</th><th>Action / job</th><th>Requested by</th><th>Decided by</th><th>Reason</th><th>Control</th></tr></thead>
+      <tbody>
+        {% for approval in trace.approvals %}
+        <tr>
+          <td><span class="badge" data-status="{{ approval.status }}">{{ approval.status }}</span></td>
+          <td><code>{{ approval.action or approval.get("job_method") or "tool" }}</code>{% if approval.get("job_target") %} on <code>{{ approval.get("job_target") }}</code>{% endif %}<br><a href="/jobs/{{ approval.job_id }}"><code>{{ approval.job_id[:8] }}</code></a></td>
+          <td>{{ approval.requested_by }}</td>
+          <td>{{ approval.decided_by or "—" }}</td>
+          <td>{{ approval.reason or "" }}</td>
+          <td>
+            {% if approval.status == "pending" %}
+            <form method="post" action="/ui/approvals/{{ approval.id }}/approve">
+              <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}">
+              <input name="reason" type="text" placeholder="Reason (optional)">
+              <button class="btn-approve btn-small" type="submit">Approve</button>
+            </form>
+            <form method="post" action="/ui/approvals/{{ approval.id }}/deny">
+              <input type="hidden" name="next" value="/campaigns/{{ campaign_snapshot.id }}">
+              <input name="reason" type="text" placeholder="Reason (optional)">
+              <button class="btn-deny btn-small" type="submit">Deny</button>
+            </form>
+            {% else %}
+            <span class="muted">{{ approval.decided_at or "" }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No approvals requested for this campaign.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="graph">
+  <div class="card-head">
+    <h2>Provenance graph</h2>
+    <span class="muted mono">{{ graph.counts.nodes }} node(s) · {{ graph.counts.edges }} edge(s)</span>
+  </div>
+  <p class="muted">Derived from sessions, actions, messages, and entity links (no graph database). Agent → delegation → capability → evidence/entity links.</p>
+  <div class="graph-grid">
+    {% for node in graph.nodes %}
+    <div class="graph-node graph-node-{{ node.type }}">
+      <span class="badge">{{ node.type }}</span>
+      {% if node.url %}<a href="{{ node.url }}"><strong>{{ node.label }}</strong></a>{% else %}<strong>{{ node.label }}</strong>{% endif %}
+      {% if node.status %}<span class="muted mono">{{ node.status }}</span>{% endif %}
+      <span class="dim mono">{{ node.id }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <h3>Relations</h3>
+  {% if graph.edges %}
+  <ul class="graph-edges">
+    {% for edge in graph.edges %}
+    <li><code>{{ edge.from }}</code> <span class="muted">— {{ edge.relation }} →</span> <code>{{ edge.to }}</code></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No provenance edges yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="audit">
+  <div class="card-head">
+    <h2>Related audit events</h2>
+    <span class="muted mono">{{ audit_events | length }} event(s)</span>
+  </div>
+  {% if audit_events %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th></tr></thead>
+      <tbody>
+        {% for event in audit_events %}
+        <tr>
+          <td class="muted">{{ event.created_at }}</td>
+          <td>{{ event.actor_id }}</td>
+          <td><code>{{ event.action }}</code></td>
+          <td><span class="muted">{{ event.entity_type }}:{{ event.entity_id }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No related audit events.</p>
+  {% endif %}
+</section>
+{% endblock %}

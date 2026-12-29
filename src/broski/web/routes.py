@@ -14,19 +14,28 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from broski.agents.capability_supervisor import (
+    CAPABILITY_SUPERVISOR_DEFAULT_LIMITS,
+    create_goal_campaign,
+    drive_capability_supervisor_session,
+    resume_goal_campaign,
+)
 from broski.agents.loop import resume_recon_loop, run_recon_loop
 from broski.agents.master import create_assessment_plan, resume_assessment_plan
 from broski.agents.orchestrator import run_project_analysis
 from broski.agents.providers import LLMProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.research_specialists import run_research_analysis_suite
+from broski.agents.runtime import resume_agent_session
 from broski.agents.skills import list_skill_summaries
 from broski.agents.validation_specialists import run_validation_analysis_suite
 from broski.api.deps import get_actor_id, get_llm_provider, get_session, get_settings
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
-from broski.db.models import ApprovalRequest, Evidence, Finding
+from broski.db.models import ApprovalRequest, Assessment, Evidence, Finding
 from broski.domain import acl
+from broski.domain import agent_campaigns as agent_campaigns_service
+from broski.domain import assessments as assessments_service
 from broski.domain import evidence as evidence_service
 from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
@@ -41,6 +50,12 @@ from broski.domain import reports as reports_service
 from broski.domain import research as research_service
 from broski.domain import users as users_service
 from broski.domain import validation as validation_service
+from broski.domain.agent_trace import (
+    campaign_audit_events,
+    campaign_budget_trace,
+    campaign_trace,
+    provenance_graph,
+)
 from broski.domain.audit import list_audit_events
 from broski.domain.exploit_catalog import catalog_snapshot
 from broski.domain.nuclei_templates import discover_nuclei_templates
@@ -199,6 +214,10 @@ COLLECTION_META: dict[str, tuple[str, str]] = {
         "Audit log",
         "Append-only audit trail for projects you can access.",
     ),
+    "campaigns": (
+        "Agent campaigns",
+        "Goal-driven supervisor campaigns, budgets, approvals, and provenance.",
+    ),
 }
 
 
@@ -309,7 +328,33 @@ def _render_project_detail(
     loop_notice: dict[str, str] | None = None,
 ) -> Response:
     project = project_service.get_project(session, project_id)
+    with assessments_service.use_latest_assessment(
+        session, project_id
+    ) as current_assessment:
+        return _render_project_detail_inner(
+            request,
+            session,
+            project,
+            current_assessment,
+            error=error,
+            status_code=status_code,
+            loop_notice=loop_notice,
+        )
+
+
+def _render_project_detail_inner(
+    request: Request,
+    session: Session,
+    project: Any,
+    current_assessment: Any,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+    loop_notice: dict[str, str] | None = None,
+) -> Response:
+    project_id = project.id
     audit_events = list_audit_events(session, project_id=project_id, limit=100)
+    assessments = assessments_service.list_assessments(session, project_id=project_id)
     assets = inventory_service.list_assets(session, project_id=project_id)
     services = inventory_service.list_services(session, project_id=project_id)
     jobs = job_service.list_jobs(session, project_id=project_id)
@@ -319,6 +364,9 @@ def _render_project_detail(
     reports = reports_service.list_reports(session, project_id=project_id)
     loop_runs = loops_service.list_loop_runs(session, project_id=project_id)
     plans = plans_service.list_plans(session, project_id=project_id)
+    agent_campaigns = agent_campaigns_service.list_campaigns(
+        session, project_id=project_id
+    )
     members = acl.list_project_members(session, project_id)
     recon_endpoints = recon_service.list_endpoints(session, project_id=project_id)
     recon_coverage = recon_service.list_coverage(session, project_id=project_id)
@@ -369,6 +417,8 @@ def _render_project_detail(
         "project_detail.html",
         {
             "project": project,
+            "current_assessment": current_assessment,
+            "assessments": assessments,
             "audit_events": audit_events,
             "methods": _METHOD_OPTIONS,
             "assets": assets,
@@ -381,6 +431,7 @@ def _render_project_detail(
             "reports": reports,
             "loop_runs": loop_runs,
             "plans": plans,
+            "agent_campaigns": agent_campaigns,
             "members": members,
             "recon_endpoints": recon_endpoints,
             "recon_coverage": recon_coverage,
@@ -443,6 +494,65 @@ def _render_plan_detail(
             "tasks": tasks,
             "completed_tasks": completed,
             "checkpoints": checkpoints,
+            "error": error,
+        },
+        status_code=status_code,
+    )
+
+
+def _session_tree(sessions: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
+    by_id = {session["id"]: session for session in sessions}
+    children: dict[str, list[dict[str, Any]]] = {}
+    roots: list[dict[str, Any]] = []
+    for session in sessions:
+        parent_id = session.get("parent_session_id")
+        if isinstance(parent_id, str) and parent_id in by_id:
+            children.setdefault(parent_id, []).append(session)
+        else:
+            roots.append(session)
+
+    def sort_key(item: dict[str, Any]) -> str:
+        return str(item.get("created_at") or "")
+
+    ordered: list[tuple[dict[str, Any], int]] = []
+
+    def visit(session: dict[str, Any], depth: int) -> None:
+        ordered.append((session, depth))
+        for child in sorted(children.get(session["id"], []), key=sort_key):
+            visit(child, depth + 1)
+
+    for root in sorted(roots, key=sort_key):
+        visit(root, 0)
+    return ordered
+
+
+def _render_campaign_detail(
+    request: Request,
+    session: Session,
+    campaign_id: str,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    campaign = agent_campaigns_service.get_campaign(session, campaign_id)
+    project = project_service.get_project(session, campaign.project_id)
+    trace = campaign_trace(session, campaign_id)
+    budgets = campaign_budget_trace(session, campaign_id)
+    graph = provenance_graph(trace)
+    audit_events = campaign_audit_events(session, campaign_id, limit=100)
+    sessions_tree = _session_tree(trace["sessions"])
+    return templates.TemplateResponse(
+        request,
+        "campaign_detail.html",
+        {
+            "campaign": campaign,
+            "campaign_snapshot": trace["campaign"],
+            "project": project,
+            "trace": trace,
+            "budget_trace": budgets,
+            "graph": graph,
+            "audit_events": audit_events,
+            "sessions_tree": sessions_tree,
             "error": error,
         },
         status_code=status_code,
@@ -1168,6 +1278,48 @@ def ui_plans(
     )
 
 
+@router.get("/campaigns", response_class=HTMLResponse)
+def ui_campaigns(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> Response:
+    projects = _accessible_projects(session, request)
+    project_names = {project.id: project.name for project in projects}
+    campaigns: list[dict[str, Any]] = []
+    for project in projects:
+        campaigns.extend(
+            agent_campaigns_service.campaign_snapshot(campaign)
+            for campaign in agent_campaigns_service.list_campaigns(
+                session, project_id=project.id
+            )
+        )
+    campaigns.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    campaigns, pagination = _paginate(campaigns, page=page, per_page=per_page)
+    return _render_collection(
+        request,
+        "campaigns",
+        campaigns=campaigns,
+        pagination=pagination,
+        project_names=project_names,
+    )
+
+
+@router.get("/campaigns/{campaign_id}", response_class=HTMLResponse)
+def ui_campaign_detail(
+    campaign_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        return _render_campaign_detail(request, session, campaign_id)
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
 @router.get("/loops", response_class=HTMLResponse)
 def ui_loops(
     request: Request,
@@ -1329,6 +1481,51 @@ def ui_rename_project(
             actor_id=actor_id,
             project_id=project_id,
             changes={"name": name},
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(
+        url=f"/projects/{project_id}#project-settings", status_code=303
+    )
+
+
+@router.post("/ui/projects/{project_id}/template")
+def ui_update_project_template(
+    project_id: str,
+    request: Request,
+    default_objective: str = Form(default=""),
+    goals: str = Form(default=""),
+    default_max_tasks: str = Form(default="8"),
+    default_orchestration_mode: str = Form(default="autonomous"),
+    default_allow_recon_loop: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        try:
+            max_tasks_value = int(default_max_tasks.strip())
+        except ValueError as exc:
+            raise ValidationError(
+                "default_max_tasks must be an integer",
+                code="invalid_project_update",
+            ) from exc
+        project_service.update_project(
+            session,
+            actor_id=actor_id,
+            project_id=project_id,
+            changes={
+                "default_objective": default_objective.strip() or None,
+                "goals": _split_list(goals),
+                "default_max_tasks": max_tasks_value,
+                "default_orchestration_mode": default_orchestration_mode.strip(),
+                "default_allow_recon_loop": default_allow_recon_loop == "true",
+            },
         )
     except (BroskiError, ValueError) as exc:
         return _render_project_detail(
@@ -2020,20 +2217,23 @@ def ui_run_autonomous_recon(
             raise ValidationError(
                 "max_tasks must be an integer", code="invalid_plan_config"
             ) from exc
-        plan = create_assessment_plan(
-            session,
-            settings=settings,
-            project_id=project_id,
-            actor_id=actor_id,
-            objective=objective.strip()
-            or "Perform autonomous reconnaissance using passive recon agents and "
-            "bounded active discovery, then correlate gaps and draft a report.",
-            max_tasks=max_tasks_value,
-            allow_recon_loop=allow_recon_loop == "true",
-            background=background != "false",
-            orchestration_mode="autonomous",
-            provider=provider,
-        )
+        with assessments_service.use_runnable_assessment(
+            session, project_id, actor_id=actor_id
+        ):
+            plan = create_assessment_plan(
+                session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+                objective=objective.strip()
+                or "Perform autonomous reconnaissance using passive recon agents and "
+                "bounded active discovery, then correlate gaps and draft a report.",
+                max_tasks=max_tasks_value,
+                allow_recon_loop=allow_recon_loop == "true",
+                background=background != "false",
+                orchestration_mode="autonomous",
+                provider=provider,
+            )
     except (BroskiError, ValueError) as exc:
         return _render_project_detail(
             request,
@@ -2530,21 +2730,24 @@ def ui_create_plan(
             if scheduled_for.strip()
             else None
         )
-        plan = create_assessment_plan(
-            session,
-            settings=settings,
-            project_id=project_id,
-            actor_id=actor_id,
-            objective=objective or None,
-            max_tasks=max_tasks_value,
-            allow_recon_loop=allow_recon_loop == "true",
-            background=background == "true",
-            orchestration_mode=orchestration_mode
-            if orchestration_mode in ("standard", "autonomous")
-            else "standard",
-            scheduled_for=scheduled_value,
-            provider=provider,
-        )
+        with assessments_service.use_runnable_assessment(
+            session, project_id, actor_id=actor_id
+        ):
+            plan = create_assessment_plan(
+                session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+                objective=objective or None,
+                max_tasks=max_tasks_value,
+                allow_recon_loop=allow_recon_loop == "true",
+                background=background == "true",
+                orchestration_mode=orchestration_mode
+                if orchestration_mode in ("standard", "autonomous")
+                else "standard",
+                scheduled_for=scheduled_value,
+                provider=provider,
+            )
     except (BroskiError, ValueError) as exc:
         return _render_project_detail(
             request, session, project_id, error=_error_message(exc), status_code=_status_code(exc)
@@ -2714,3 +2917,443 @@ def ui_download_report(report_id: str, session: Session = Depends(get_session)) 
         media_type="text/markdown",
         headers={"Content-Disposition": f'attachment; filename="report-{report.id}.md"'},
     )
+
+def _parse_optional_nonnegative_int(raw: str, field: str) -> int | None:
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    try:
+        value = int(cleaned)
+    except ValueError as exc:
+        raise ValidationError(
+            f"{field} must be a non-negative integer", code="invalid_agent_budget"
+        ) from exc
+    if value < 0:
+        raise ValidationError(
+            f"{field} must be a non-negative integer", code="invalid_agent_budget"
+        )
+    return value
+
+
+@router.post("/ui/projects/{project_id}/agent-campaigns")
+def ui_create_agent_campaign(
+    project_id: str,
+    request: Request,
+    objective: str = Form(default=""),
+    success_criteria: str = Form(default=""),
+    max_turns: str = Form(default=""),
+    max_child_agents: str = Form(default=""),
+    max_delegation_depth: str = Form(default=""),
+    max_concurrent_tasks: str = Form(default=""),
+    start: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        overrides: dict[str, int] = {}
+        for field_name, raw_value in (
+            ("max_turns", max_turns),
+            ("max_child_agents", max_child_agents),
+            ("max_delegation_depth", max_delegation_depth),
+            ("max_concurrent_tasks", max_concurrent_tasks),
+        ):
+            parsed = _parse_optional_nonnegative_int(raw_value, field_name)
+            if parsed is not None:
+                overrides[field_name] = parsed
+        budget = (
+            CAPABILITY_SUPERVISOR_DEFAULT_LIMITS.model_copy(update=overrides)
+            if overrides
+            else None
+        )
+        campaign, supervisor = create_goal_campaign(
+            session,
+            project_id=project_id,
+            actor_id=actor_id,
+            objective=objective.strip()
+            or "Run an opt-in goal-driven capability assessment campaign.",
+            success_criteria=_split_list(success_criteria) or None,
+            budget_limits=budget,
+        )
+        if start == "true":
+            drive_capability_supervisor_session(
+                session,
+                settings=settings,
+                campaign=campaign,
+                agent_session=supervisor,
+                actor_id=actor_id,
+                provider=provider,
+            )
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#agent-campaigns", status_code=303)
+
+
+@router.post("/ui/agent-campaigns/{campaign_id}/pause")
+def ui_pause_agent_campaign(
+    campaign_id: str,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    campaign = agent_campaigns_service.get_campaign(session, campaign_id)
+    agent_campaigns_service.pause_agent_campaign(
+        session, campaign_id=campaign_id, actor_id=actor_id
+    )
+    return RedirectResponse(
+        url=_safe_next(next, f"/projects/{campaign.project_id}#agent-campaigns"),
+        status_code=303,
+    )
+
+
+@router.post("/ui/agent-campaigns/{campaign_id}/cancel")
+def ui_cancel_agent_campaign(
+    campaign_id: str,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    campaign = agent_campaigns_service.get_campaign(session, campaign_id)
+    agent_campaigns_service.cancel_agent_campaign(
+        session, campaign_id=campaign_id, actor_id=actor_id
+    )
+    return RedirectResponse(
+        url=_safe_next(next, f"/projects/{campaign.project_id}#agent-campaigns"),
+        status_code=303,
+    )
+
+
+@router.post("/ui/agent-campaigns/{campaign_id}/acknowledge-review")
+def ui_acknowledge_agent_campaign_review(
+    campaign_id: str,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    campaign = agent_campaigns_service.get_campaign(session, campaign_id)
+    agent_campaigns_service.acknowledge_campaign_review(
+        session, campaign_id=campaign_id, actor_id=actor_id
+    )
+    return RedirectResponse(
+        url=_safe_next(next, f"/projects/{campaign.project_id}#agent-campaigns"),
+        status_code=303,
+    )
+
+
+@router.post("/ui/agent-campaigns/{campaign_id}/resume")
+def ui_resume_agent_campaign(
+    campaign_id: str,
+    request: Request,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    campaign = agent_campaigns_service.get_campaign(session, campaign_id)
+    try:
+        resume_goal_campaign(
+            session,
+            settings=settings,
+            campaign_id=campaign_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+    except BroskiError as exc:
+        if next and next.startswith("/campaigns/"):
+            return _render_campaign_detail(
+                request,
+                session,
+                campaign_id,
+                error=_error_message(exc),
+                status_code=_status_code(exc),
+            )
+        return _render_project_detail(
+            request,
+            session,
+            campaign.project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(
+        url=_safe_next(next, f"/projects/{campaign.project_id}#agent-campaigns"),
+        status_code=303,
+    )
+
+@router.post("/ui/agent-sessions/{session_id}/pause")
+def ui_pause_agent_session(
+    session_id: str,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    agent_session = agent_campaigns_service.get_session(session, session_id)
+    agent_campaigns_service.pause_agent_session(
+        session, session_id=session_id, actor_id=actor_id
+    )
+    return RedirectResponse(
+        url=_safe_next(
+            next,
+            f"/campaigns/{agent_session.campaign_id}#session-{session_id}",
+        ),
+        status_code=303,
+    )
+
+
+@router.post("/ui/agent-sessions/{session_id}/cancel")
+def ui_cancel_agent_session(
+    session_id: str,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    agent_session = agent_campaigns_service.get_session(session, session_id)
+    agent_campaigns_service.cancel_agent_session(
+        session, session_id=session_id, actor_id=actor_id
+    )
+    return RedirectResponse(
+        url=_safe_next(
+            next,
+            f"/campaigns/{agent_session.campaign_id}#session-{session_id}",
+        ),
+        status_code=303,
+    )
+
+
+@router.post("/ui/agent-sessions/{session_id}/resume")
+def ui_resume_agent_session(
+    session_id: str,
+    request: Request,
+    next: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    agent_session = agent_campaigns_service.get_session(session, session_id)
+    try:
+        resume_agent_session(
+            session,
+            settings=settings,
+            session_id=session_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+    except BroskiError as exc:
+        return _render_campaign_detail(
+            request,
+            session,
+            agent_session.campaign_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(
+        url=_safe_next(
+            next,
+            f"/campaigns/{agent_session.campaign_id}#session-{session_id}",
+        ),
+        status_code=303,
+    )
+
+
+
+@router.get("/assessments", response_class=HTMLResponse)
+def ui_assessments(
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    auth = getattr(request.state, "auth", None)
+    allowed = acl.accessible_project_ids(session, auth)
+    projects = acl.filter_accessible_projects(
+        session, project_service.list_projects(session), auth
+    )
+    allowed_ids = {project.id for project in projects}
+    from sqlalchemy import select
+
+    stmt = (
+        select(Assessment)
+        .order_by(Assessment.created_at.desc(), Assessment.run_number.desc())
+        .limit(500)
+    )
+    assessments = list(session.scalars(stmt))
+    if allowed is not None or allowed_ids is not None:
+        assessments = [
+            item for item in assessments if item.project_id in allowed_ids
+        ]
+    return templates.TemplateResponse(
+        request,
+        "assessments.html",
+        {
+            "assessments": assessments,
+            "project_names": {project.id: project.name for project in projects},
+        },
+    )
+
+
+@router.get("/assessments/{assessment_id}", response_class=HTMLResponse)
+def ui_assessment_detail(
+    assessment_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> Response:
+    try:
+        with assessments_service.use_assessment(session, assessment_id) as assessment:
+            project = project_service.get_project(session, assessment.project_id)
+            findings = findings_service.list_findings(
+                session, project_id=assessment.project_id
+            )
+            evidences = evidence_service.list_evidence(
+                session, project_id=assessment.project_id
+            )
+            assets = inventory_service.list_assets(
+                session, project_id=assessment.project_id
+            )
+            services = inventory_service.list_services(
+                session, project_id=assessment.project_id
+            )
+            jobs = job_service.list_jobs(
+                session, project_id=assessment.project_id
+            )
+            plans = plans_service.list_plans(
+                session, project_id=assessment.project_id
+            )
+            reports = reports_service.list_reports(
+                session, project_id=assessment.project_id
+            )
+            research_items = research_service.list_research_items(
+                session, project_id=assessment.project_id
+            )
+            validation_records = validation_service.list_validation_records(
+                session, project_id=assessment.project_id
+            )
+            exploitation_requests = exploitation_service.list_exploitation_requests(
+                session, project_id=assessment.project_id
+            )
+            audit_events = list_audit_events(
+                session, assessment_id=assessment_id, limit=100
+            )
+            return templates.TemplateResponse(
+                request,
+                "assessment_detail.html",
+                {
+                    "assessment": assessment,
+                    "project": project,
+                    "findings": findings,
+                    "evidences": evidences,
+                    "assets": assets,
+                    "services": services,
+                    "jobs": jobs,
+                    "plans": plans,
+                    "reports": reports,
+                    "research_items": research_items,
+                    "validation_records": validation_records,
+                    "exploitation_requests": exploitation_requests,
+                    "audit_events": audit_events,
+                },
+            )
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+
+
+@router.post("/ui/projects/{project_id}/assessments")
+def ui_start_assessment(
+    project_id: str,
+    request: Request,
+    objective: str = Form(default=""),
+    label: str = Form(default=""),
+    max_tasks: str = Form(default="8"),
+    allow_recon_loop: str | None = Form(default=None),
+    background: str | None = Form(default=None),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> Response:
+    try:
+        try:
+            max_tasks_value = int(max_tasks.strip())
+        except ValueError as exc:
+            raise ValidationError(
+                "max_tasks must be an integer", code="invalid_plan_config"
+            ) from exc
+        project_service.get_project(session, project_id)
+        assessment = assessments_service.create_assessment(
+            session,
+            project_id=project_id,
+            actor_id=actor_id,
+            objective=objective.strip() or None,
+            label=label.strip() or None,
+            max_tasks=max_tasks_value,
+            allow_recon_loop=allow_recon_loop == "true",
+        )
+        try:
+            with assessments_service.use_assessment(
+                session, assessment.id
+            ) as current:
+                create_assessment_plan(
+                    session,
+                    settings=settings,
+                    project_id=project_id,
+                    actor_id=actor_id,
+                    objective=current.objective,
+                    max_tasks=current.max_tasks,
+                    allow_recon_loop=current.allow_recon_loop,
+                    background=background != "false",
+                    orchestration_mode=current.orchestration_mode,
+                    provider=provider,
+                )
+        except Exception:
+            session.rollback()
+            fresh = session.get(Assessment, assessment.id)
+            if fresh is not None:
+                session.delete(fresh)
+                session.commit()
+            raise
+    except (BroskiError, ValueError) as exc:
+        return _render_project_detail(
+            request,
+            session,
+            project_id,
+            error=_error_message(exc),
+            status_code=_status_code(exc),
+        )
+    return RedirectResponse(url=f"/assessments/{assessment.id}", status_code=303)
+
+
+@router.post("/ui/assessments/{assessment_id}/cancel")
+def ui_cancel_assessment(
+    assessment_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> Response:
+    try:
+        assessment = assessments_service.get_assessment(session, assessment_id)
+        plans = plans_service.list_plans(session, project_id=assessment.project_id)
+        for plan in plans:
+            if plan.assessment_id == assessment_id and plan.status not in (
+                "completed",
+                "failed",
+                "blocked",
+                "cancelled",
+            ):
+                plans_service.cancel_plan(session, plan_id=plan.id, actor_id=actor_id)
+        assessment = assessments_service.get_assessment(session, assessment_id)
+        assessments_service.update_assessment_status(
+            session, assessment, "cancelled", actor_id=actor_id
+        )
+        session.commit()
+    except BroskiError as exc:
+        return _render_projects(
+            request, session, error=exc.message, status_code=exc.status_code
+        )
+    return RedirectResponse(url=f"/assessments/{assessment_id}", status_code=303)

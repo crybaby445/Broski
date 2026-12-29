@@ -188,6 +188,7 @@ def test_plan_task_catalog_and_validation() -> None:
         "validation_suite",
         "exploitation_suite",
         "report_generate",
+        "agent_loop",
     } == set(catalog)
     assert validate_plan_task("analysis_recon", {}) == {}
     assert validate_plan_task("recon_loop", {}) == {"max_iterations": 3}

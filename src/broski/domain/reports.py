@@ -27,6 +27,7 @@ from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
 from broski.domain import research as research_service
 from broski.domain import validation as validation_service
+from broski.domain.assessments import effective_project
 from broski.domain.audit import record_audit_event
 
 REPORT_TYPES = ("technical", "executive", "attack_surface", "risk", "remediation")
@@ -154,6 +155,7 @@ def _header_lines(
 
 
 def _authorization_lines(project: Any) -> list[str]:
+    project = effective_project(project)
     lines = ["## Authorization and scope", ""]
     authorization = project.authorization
     if authorization is None:

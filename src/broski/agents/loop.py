@@ -41,6 +41,7 @@ from broski.domain import jobs as job_service
 from broski.domain import loops as loops_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
+from broski.domain.assessments import effective_project
 from broski.domain.audit import record_audit_event
 from broski.domain.policy import ALLOWED_AUTHORIZED_METHODS
 from broski.tools import gateway
@@ -52,6 +53,7 @@ _METHOD_RANK = {
     "subfinder": 1,
     "amass": 2,
     "http_get": 3,
+    "http_methods": 3,
     "httpx": 4,
     "whatweb": 5,
     "tls_check": 6,
@@ -156,6 +158,7 @@ def _job_key(job: Job) -> tuple[str, str, int | None, str | None]:
 
 
 def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Candidate]:
+    project = effective_project(project)  # type: ignore[assignment]
     authorization = project.authorization
     if authorization is None:
         return []
@@ -234,6 +237,10 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
             service_for_port = service_ports.get(port)
             if tcp_allowed and "http_get" in permitted_methods:
                 candidate = _Candidate("http_get", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
+            if tcp_allowed and "http_methods" in permitted_methods:
+                candidate = _Candidate("http_methods", identifier, port, "tcp")
                 if candidate.key() not in existing_jobs:
                     candidates.append(candidate)
             if tcp_allowed and "httpx" in permitted_methods:
@@ -555,6 +562,7 @@ def _drive_loop_run(
     stop_reason: str
     error_text: str | None = None
 
+    project = effective_project(project)  # type: ignore[assignment]
     if project.authorization is None:
         status = "blocked"
         stop_reason = "missing_authorization"

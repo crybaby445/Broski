@@ -18,8 +18,13 @@ from broski.api.routes import router as api_router
 from broski.core.config import Settings, ensure_data_dirs, load_settings
 from broski.core.errors import BroskiError
 from broski.core.logging import configure_logging
+from broski.db.assessment_context import (
+    reset_assessment_context,
+    set_assessment_context,
+)
 from broski.db.session import create_db_engine, create_session_factory, init_db
 from broski.domain import acl
+from broski.domain import assessments as assessments_service
 from broski.domain import nav as nav_service
 from broski.domain import users as users_service
 from broski.domain.scope import ScopeError
@@ -86,6 +91,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def auth_middleware(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        token = None
+        try:
+            with session_factory() as context_session:
+                assessment_context = assessments_service.resolve_context_for_path(
+                    context_session,
+                    request.url.path,
+                    request.query_params.get("assessment_id"),
+                )
+            if assessment_context is not None:
+                token = set_assessment_context(assessment_context)
+            return await _auth_dispatch(request, call_next)
+        finally:
+            if token is not None:
+                reset_assessment_context(token)
+
+    async def _auth_dispatch(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         path = request.url.path

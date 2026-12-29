@@ -38,6 +38,16 @@ def utcnow() -> datetime:
 
 
 PROJECT_STATUSES = ("draft", "active", "completed", "archived")
+ASSESSMENT_STATUSES = (
+    "draft",
+    "queued",
+    "running",
+    "awaiting_approval",
+    "completed",
+    "failed",
+    "cancelled",
+    "archived",
+)
 SCOPE_RULE_ACTIONS = ("allow", "exclude")
 SCOPE_RULE_TARGET_TYPES = ("cidr", "ip", "domain")
 JOB_STATUSES = (
@@ -136,6 +146,19 @@ class AssessmentProject(Base):
     exploitation_mode: Mapped[str] = mapped_column(
         String(16), nullable=False, default="copilot", server_default="copilot"
     )
+    default_objective: Mapped[str | None] = mapped_column(Text)
+    goals: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    default_max_tasks: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=12
+    )
+    default_allow_recon_loop: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    default_orchestration_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="autonomous"
+    )
     restrictions: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     schedule_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     schedule_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -156,6 +179,67 @@ class AssessmentProject(Base):
         cascade="all, delete-orphan",
         order_by="ScopeRule.created_at",
     )
+    assessments: Mapped[list[Assessment]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="Assessment.created_at",
+    )
+
+
+class Assessment(Base):
+    __tablename__ = "assessments"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "run_number", name="uq_assessments_project_run_number"
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'queued', 'running', 'awaiting_approval', "
+            "'completed', 'failed', 'cancelled', 'archived')",
+            name="ck_assessments_status",
+        ),
+        CheckConstraint(
+            "exploitation_mode IN ('copilot', 'auto')",
+            name="ck_assessments_exploitation_mode",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str | None] = mapped_column(String(255))
+    name: Mapped[str | None] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    objective: Mapped[str | None] = mapped_column(Text)
+    goals_snapshot: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    authorization_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    scope_snapshot: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    config_snapshot: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    config_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    exploitation_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="copilot"
+    )
+    orchestration_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="autonomous"
+    )
+    max_tasks: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    allow_recon_loop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    project: Mapped[AssessmentProject] = relationship(back_populates="assessments")
 
 
 class AuthorizationRecord(Base):
@@ -222,6 +306,7 @@ class AuditEvent(Base):
     entity_type: Mapped[str] = mapped_column(String(64), nullable=False)
     entity_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     project_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    assessment_id: Mapped[str | None] = mapped_column(String(36), index=True)
     before_state: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     after_state: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     details: Mapped[dict[str, Any] | None] = mapped_column(JSON)
@@ -243,6 +328,9 @@ class Job(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     method: Mapped[str] = mapped_column(String(32), nullable=False)
     target: Mapped[str] = mapped_column(String(512), nullable=False)
@@ -285,6 +373,9 @@ class ApprovalRequest(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
     action: Mapped[str | None] = mapped_column(String(64))
@@ -306,6 +397,9 @@ class Evidence(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     job_id: Mapped[str | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL"), index=True
@@ -329,12 +423,15 @@ class Evidence(Base):
 class Asset(Base):
     __tablename__ = "assets"
     __table_args__ = (
-        UniqueConstraint("project_id", "identifier", name="uq_assets_project_identifier"),
+        UniqueConstraint("assessment_id", "identifier", name="uq_assets_assessment_identifier"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     identifier: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -363,6 +460,9 @@ class Service(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     asset_id: Mapped[str] = mapped_column(
         ForeignKey("assets.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -386,13 +486,16 @@ class ReconEndpoint(Base):
     __tablename__ = "recon_endpoints"
     __table_args__ = (
         UniqueConstraint(
-            "project_id", "url", name="uq_recon_endpoints_project_url"
+            "assessment_id", "url", name="uq_recon_endpoints_assessment_url"
         ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     asset_id: Mapped[str | None] = mapped_column(
         ForeignKey("assets.id", ondelete="SET NULL"), index=True
@@ -418,13 +521,16 @@ class ReconLead(Base):
     __tablename__ = "recon_leads"
     __table_args__ = (
         UniqueConstraint(
-            "project_id", "kind", "value", name="uq_recon_leads_project_kind_value"
+            "assessment_id", "kind", "value", name="uq_recon_leads_assessment_kind_value"
         ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     kind: Mapped[str] = mapped_column(String(32), nullable=False, default="subdomain")
     value: Mapped[str] = mapped_column(String(512), nullable=False)
@@ -447,6 +553,9 @@ class ReconCoverage(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     method: Mapped[str] = mapped_column(String(32), nullable=False)
     target: Mapped[str] = mapped_column(String(512), nullable=False)
     port: Mapped[int | None] = mapped_column(Integer)
@@ -468,9 +577,9 @@ class ResearchItem(Base):
     __tablename__ = "research_items"
     __table_args__ = (
         UniqueConstraint(
-            "project_id",
+            "assessment_id",
             "dedupe_fingerprint",
-            name="uq_research_items_project_fingerprint",
+            name="uq_research_items_assessment_fingerprint",
         ),
         CheckConstraint(
             "confidence IN ('low', 'medium', 'high')",
@@ -485,6 +594,9 @@ class ResearchItem(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     asset_id: Mapped[str | None] = mapped_column(
         ForeignKey("assets.id", ondelete="SET NULL"), index=True
@@ -525,9 +637,9 @@ class ValidationRecord(Base):
     __tablename__ = "validation_records"
     __table_args__ = (
         UniqueConstraint(
-            "project_id",
+            "assessment_id",
             "research_item_id",
-            name="uq_validation_records_project_research_item",
+            name="uq_validation_records_assessment_research_item",
         ),
         CheckConstraint(
             "verdict IN ('confirmed', 'refuted', 'inconclusive', 'needs_review', 'error')",
@@ -542,6 +654,9 @@ class ValidationRecord(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     research_item_id: Mapped[str] = mapped_column(
         ForeignKey("research_items.id", ondelete="CASCADE"),
@@ -593,6 +708,9 @@ class ExploitationRequest(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     validation_record_id: Mapped[str] = mapped_column(
         ForeignKey("validation_records.id", ondelete="CASCADE"),
@@ -663,13 +781,16 @@ class Finding(Base):
             name="ck_findings_validation_status",
         ),
         UniqueConstraint(
-            "project_id", "dedupe_fingerprint", name="uq_findings_project_fingerprint"
+            "assessment_id", "dedupe_fingerprint", name="uq_findings_assessment_fingerprint"
         ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -723,6 +844,9 @@ class RiskAssessment(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     severity_score: Mapped[float] = mapped_column(Float, nullable=False)
     exploitability_score: Mapped[float] = mapped_column(Float, nullable=False)
     asset_criticality_score: Mapped[float] = mapped_column(Float, nullable=False)
@@ -758,6 +882,9 @@ class AgentRun(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     agent_name: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="succeeded")
     input_summary: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
@@ -791,6 +918,9 @@ class Report(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     report_type: Mapped[str] = mapped_column(String(32), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
@@ -826,6 +956,9 @@ class LoopRun(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     loop_type: Mapped[str] = mapped_column(String(32), nullable=False, default="recon")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
     stop_reason: Mapped[str | None] = mapped_column(String(64))
@@ -859,6 +992,9 @@ class LoopStep(Base):
     __tablename__ = "loop_steps"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     loop_run_id: Mapped[str] = mapped_column(
         ForeignKey("loop_runs.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -893,6 +1029,9 @@ class AssessmentPlan(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
     )
     objective: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
@@ -965,6 +1104,9 @@ class PlanCheckpoint(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     cycle: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     node: Mapped[str] = mapped_column(String(64), nullable=False)
     state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
@@ -990,6 +1132,9 @@ class PlanTask(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     task_type: Mapped[str] = mapped_column(String(32), nullable=False)
     parameters: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
@@ -1001,6 +1146,7 @@ class PlanTask(Base):
     error: Mapped[str | None] = mapped_column(Text)
     loop_run_id: Mapped[str | None] = mapped_column(String(36), index=True)
     report_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    agent_session_id: Mapped[str | None] = mapped_column(String(36), index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -1021,3 +1167,396 @@ def _forbid_audit_update(_mapper: Any, _connection: Any, _target: AuditEvent) ->
 @event.listens_for(AuditEvent, "before_delete")
 def _forbid_audit_delete(_mapper: Any, _connection: Any, _target: AuditEvent) -> None:
     raise AuditLogImmutableError("Audit events are append-only and cannot be deleted")
+
+
+class AgentCampaign(Base):
+    __tablename__ = "agent_campaigns"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'completed', 'terminated', 'blocked', 'cancelled', "
+            "'failed')",
+            name="ck_agent_campaigns_status",
+        ),
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN ('completed', 'terminated', 'blocked', "
+            "'cancelled', 'failed')",
+            name="ck_agent_campaigns_outcome",
+        ),
+        CheckConstraint(
+            "no_progress_action IN ('pause', 'terminate')",
+            name="ck_agent_campaigns_no_progress_action",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    objective: Mapped[str] = mapped_column(Text, nullable=False)
+    success_criteria: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    constraints: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    stop_criteria: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    outcome: Mapped[str | None] = mapped_column(String(32))
+    termination_reason: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    no_progress_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    no_progress_action: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="terminate"
+    )
+    review_acknowledged: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    sessions: Mapped[list[AgentSession]] = relationship(
+        back_populates="campaign",
+        cascade="all, delete-orphan",
+        order_by="AgentSession.created_at",
+    )
+
+
+class AgentSession(Base):
+    __tablename__ = "agent_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('created', 'thinking', 'acting', 'waiting_approval', "
+            "'waiting_child', 'waiting_message', 'waiting_human', 'completed', "
+            "'terminated', 'blocked', 'cancelled', 'failed')",
+            name="ck_agent_sessions_status",
+        ),
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN ('completed', 'terminated', 'blocked', "
+            "'cancelled', 'failed')",
+            name="ck_agent_sessions_outcome",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    agent_definition_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    goal: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="created")
+    outcome: Mapped[str | None] = mapped_column(String(32))
+    termination_reason: Mapped[str | None] = mapped_column(String(64))
+    suspension_reason: Mapped[str | None] = mapped_column(String(64))
+    turn_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    action_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    progress_streak: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_decision: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    result_summary: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    error: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str | None] = mapped_column(String(64))
+    model: Mapped[str | None] = mapped_column(String(128))
+    skill_id: Mapped[str | None] = mapped_column(String(128))
+    skill_version: Mapped[str | None] = mapped_column(String(32))
+    llm_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    llm_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    llm_total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    lease_owner: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    pause_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    campaign: Mapped[AgentCampaign] = relationship(back_populates="sessions")
+    actions: Mapped[list[AgentActionRecord]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="AgentActionRecord.turn",
+    )
+    budget_grant: Mapped[AgentBudgetGrant | None] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+
+
+class AgentActionRecord(Base):
+    __tablename__ = "agent_actions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('proposed', 'succeeded', 'failed', 'denied', 'invalid', "
+            "'suspended', 'duplicate', 'unavailable')",
+            name="ck_agent_actions_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    turn: Mapped[int] = mapped_column(Integer, nullable=False)
+    action_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="proposed")
+    request: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    action_fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    progress_delta: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    tool_job_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    approval_request_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    session: Mapped[AgentSession] = relationship(back_populates="actions")
+
+
+class AgentBudgetGrant(Base):
+    __tablename__ = "agent_budget_grants"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"), index=True
+    )
+    parent_grant_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_budget_grants.id", ondelete="SET NULL"), index=True
+    )
+    max_turns: Mapped[int | None] = mapped_column(Integer)
+    max_tool_calls: Mapped[int | None] = mapped_column(Integer)
+    max_tokens: Mapped[int | None] = mapped_column(Integer)
+    max_cost_micros: Mapped[int | None] = mapped_column(Integer)
+    max_runtime_seconds: Mapped[int | None] = mapped_column(Integer)
+    max_child_agents: Mapped[int | None] = mapped_column(Integer)
+    max_delegation_depth: Mapped[int | None] = mapped_column(Integer)
+    max_concurrent_tasks: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    session: Mapped[AgentSession | None] = relationship(back_populates="budget_grant")
+
+
+class AgentBudgetReservation(Base):
+    __tablename__ = "agent_budget_reservations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'consumed', 'released')",
+            name="ck_agent_budget_reservations_status",
+        ),
+        CheckConstraint("amount >= 0", name="ck_agent_budget_reservations_amount"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    grant_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_budget_grants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    dimension: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    reason: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class AgentUsageEvent(Base):
+    __tablename__ = "agent_usage_events"
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="ck_agent_usage_events_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    grant_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_budget_grants.id", ondelete="SET NULL"), index=True
+    )
+    reservation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_budget_reservations.id", ondelete="SET NULL"), index=True
+    )
+    dimension: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+
+class EntityLinkRecord(Base):
+    __tablename__ = "entity_links"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    from_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    relation: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    to_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    to_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    evidence_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+
+
+class AgentMessageRecord(Base):
+    __tablename__ = "agent_messages"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'delivered', 'processed', 'failed', 'cancelled')",
+            name="ck_agent_messages_status",
+        ),
+        CheckConstraint(
+            "kind IN ('delegate', 'result', 'handoff', 'question', 'answer', 'status')",
+            name="ck_agent_messages_kind",
+        ),
+        UniqueConstraint(
+            "campaign_id", "idempotency_key", name="uq_agent_messages_idempotency"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    to_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    to_agent_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    topic: Mapped[str | None] = mapped_column(String(128), index=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="status")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    correlation_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    parent_message_id: Mapped[str | None] = mapped_column(String(36))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+
+class AgentBlackboardEntry(Base):
+    __tablename__ = "agent_blackboard"
+    __table_args__ = (
+        UniqueConstraint(
+            "campaign_id",
+            "namespace",
+            "key",
+            name="uq_agent_blackboard_campaign_namespace_key",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str] = mapped_column(
+        ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    namespace: Mapped[str] = mapped_column(String(128), nullable=False)
+    key: Mapped[str] = mapped_column(String(128), nullable=False)
+    value: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_by_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )

@@ -10,6 +10,7 @@ from broski.tools.adapters.feroxbuster import FeroxbusterAdapter
 from broski.tools.adapters.ffuf import FfufAdapter
 from broski.tools.adapters.gobuster import GobusterAdapter
 from broski.tools.adapters.http_get import HttpGetAdapter
+from broski.tools.adapters.http_methods import HttpMethodsAdapter
 from broski.tools.adapters.httpx_probe import HttpxAdapter
 from broski.tools.adapters.katana import KatanaAdapter
 from broski.tools.adapters.naabu import NaabuAdapter
@@ -28,6 +29,7 @@ _ADAPTERS: dict[str, ToolAdapter] = {
     for adapter in (
         DnsLookupAdapter(),
         HttpGetAdapter(),
+        HttpMethodsAdapter(),
         TlsCheckAdapter(),
         NmapAdapter(),
         DirEnumAdapter(),

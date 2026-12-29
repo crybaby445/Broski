@@ -7,7 +7,9 @@ from broski.core.config import Settings
 from broski.db.models import AssessmentProject
 from broski.domain.policy import TOOL_SPECS, PolicyEngine, RiskTier
 from broski.tools.adapters import get_adapter, list_adapter_methods
+from broski.tools.adapters.common import HttpFetchOutcome
 from broski.tools.base import ToolContext
+from broski.tools.http_client import FetchedResponse, HttpTarget
 
 
 def _fake_binary(
@@ -70,8 +72,18 @@ def test_new_recon_tool_catalog_and_registry() -> None:
     assert TOOL_SPECS["wpscan"].requires_approval is True
     assert TOOL_SPECS["nikto"].tier == RiskTier.CONSEQUENTIAL
     assert TOOL_SPECS["nikto"].requires_approval is True
+    assert TOOL_SPECS["http_methods"].tier == RiskTier.PASSIVE
+    assert TOOL_SPECS["http_methods"].requires_approval is False
     methods = set(list_adapter_methods())
-    for method in ("whatweb", "amass", "feroxbuster", "gobuster", "wpscan", "nikto"):
+    for method in (
+        "whatweb",
+        "amass",
+        "feroxbuster",
+        "gobuster",
+        "wpscan",
+        "nikto",
+        "http_methods",
+    ):
         assert method in methods
         assert get_adapter(method) is not None
 
@@ -277,3 +289,40 @@ def test_nikto_adapter_text_findings(tmp_path: Path, settings: Settings) -> None
     assert result.findings[0].title == "Nikto 999996: /robots.txt"
     assert "-Tuning" in result.summary["command"]
     assert "123b" in result.summary["command"]
+
+
+def test_http_methods_adapter_probes_benign_path_for_allow_put(
+    tmp_path: Path, settings: Settings, monkeypatch: object
+) -> None:
+    calls: list[str] = []
+
+    def fake_fetch(context: ToolContext, target: HttpTarget, **kwargs: object) -> HttpFetchOutcome:
+        calls.append(target.path)
+        if len(calls) == 1:
+            status = 405
+            headers = {"allow": "GET, HEAD, POST"}
+            url = "http://127.0.0.1:8080/"
+        else:
+            status = 200
+            headers = {"allow": "GET, HEAD, POST, PUT, DELETE, OPTIONS"}
+            url = "http://127.0.0.1:8080/broski-options-probe.txt"
+        response = FetchedResponse(
+            url=url,
+            status_code=status,
+            headers=headers,
+            header_items=list(headers.items()),
+            body=b"",
+            truncated=False,
+        )
+        return HttpFetchOutcome(response=response, redirects=[], blocked_redirect=None)
+
+    import broski.tools.adapters.http_methods as http_methods_module
+
+    monkeypatch.setattr(http_methods_module, "fetch_with_redirects", fake_fetch)  # type: ignore[attr-defined]
+    result = get_adapter("http_methods").execute(
+        _context(settings, tmp_path, method="http_methods")
+    )
+    assert result.evidence_kind == "http_methods"
+    assert result.summary["put_allowed"] is True
+    assert result.summary["headers"]["allow"].endswith("PUT, DELETE, OPTIONS")
+    assert calls == ["/", "/broski-options-probe.txt"]

@@ -16,6 +16,7 @@ plans, and opt-in multi-user auth/RBAC/ACL support.
 
 - [Status](#status)
 - [Architecture](#architecture)
+- [Agent-centric runtime (opt-in)](#agent-centric-runtime-opt-in)
 - [Capabilities](#capabilities)
 - [External tool adapters](#external-tool-adapters)
 - [Quick start](#quick-start)
@@ -35,8 +36,9 @@ plans, and opt-in multi-user auth/RBAC/ACL support.
 ## Status
 
 - Version `0.1.0` (Python 3.11+).
-- Verification at last update: **201 tests collected/passed**, `ruff` clean, `mypy` clean
-  (98 source files), fresh Alembic upgrade through all migrations verified on SQLite.
+- Verification at last update: **268 tests passed** (8 PostgreSQL integration tests
+  skipped unless `BROSKI_TEST_POSTGRES_URL` is set), `ruff` clean, `mypy` clean
+  (115 source files), fresh Alembic upgrade verified on SQLite and live PostgreSQL 18.
 - Default mode: single operator on `127.0.0.1:8000`, SQLite, local artifacts, inline worker
   thread.
 - Optional mode: multi-user API keys/RBAC/per-project ACLs, reverse-proxy SSO header,
@@ -83,7 +85,49 @@ Key design boundaries:
 - **Graceful LLM degradation:** missing keys, invalid responses, or exhausted budgets fall
   back deterministically and record errors in `llm_errors`.
 
-## Capabilities
+## Agent-centric runtime (opt-in)
+
+The deterministic workflow engine (plans, recon loops, suites, presets) remains the
+**default and safe fallback**. Agent-centric goal execution is **opt-in** and built on
+the same domain services, gateway, approvals, evidence, and audit boundaries:
+
+- **Bounded agent runtime** (`agents/runtime.py`): one validated action per turn
+  (`request_tool`, `send_message`, `update_blackboard`, `update_campaign_state`,
+  `delegate`, `await_result`, `ask_human`, `finish`), turn/tool/token/time budgets,
+  hierarchical reservation ledger, deterministic termination evaluator, no-progress
+  detection, pause/cancel/resume, approval suspension/resumption, and human review gates.
+- **Capability catalog** (`domain/capabilities.py`): all seven domains (recon, analysis,
+  research, validation, exploitation, evidence, reporting) with passive domain
+  capabilities plus tool-backed capabilities derived from gateway policy metadata.
+  `GET /api/agent-capabilities` lists the catalog. Active/consequential tools still only
+  execute through the gateway (`request_tool`); exploitation remains confirmed-only.
+- **Capability-backed agents** (`agents/capability_agents.py`, `agents/registry.py`):
+  `recon_agent` (passive analysis + optional active tool capabilities), `analysis_agent`,
+  `research_agent`, `validation_agent`, `evidence_agent`, `exploitation_agent`,
+  `reporting_agent`, plus the M1 passive `recon_specialist`/`research_specialist` and the
+  coordination-only `supervisor`.
+- **Supervisor & goal campaigns** (`agents/minimal_supervisor.py`,
+  `agents/capability_supervisor.py`): state-driven delegation/await/replanning,
+  parent-child budgets with default caps, delegation depth/child/concurrency limits,
+  operator controls, scope/authorization revocation gate, success-criteria review gate,
+  and deterministic workflow presets (`agents/workflow_presets.py`) as fallback.
+- **Messaging/blackboard** (`domain/agent_messages.py`, `domain/agent_blackboard.py`):
+  idempotent messages, typed handoffs, inbox/wait/wake, versioned blackboard, Postgres
+  `FOR UPDATE SKIP LOCKED` claims, and payload size limits.
+- **Observability/UI** (`domain/agent_trace.py`): campaign/session trace APIs, budget
+  ledger, approvals, provenance graph derived from sessions/messages/actions/entity links
+  (no graph DB), `/campaigns` list and `/campaigns/{id}` detail UI with delegation tree,
+  transcript timeline, budget meters, approvals, graph, and related audit events.
+- **Provider protocol:** provider-agnostic strict JSON action envelopes (validated via
+  Pydantic) work across all current text-only providers; native tool-calling adapters are
+  optional future enhancements. Invalid/unavailable provider output degrades to bounded
+  determinism.
+- **Rollout/default mode:** deterministic plans/presets remain the default; agent
+  campaigns and `agent_loop` are opt-in. Hardening covers prompt injection attempts,
+  capability escalation, scope/self-approval/budget-edit attempts, payload limits,
+  evidence hash/audit integrity, concurrency races, cancellation, and lease recovery.
+  See `docs/agent-centric-design.md`, `docs/agent-workflows.md`,
+  `docs/knowledge-graph-gate.md`, and `docs/deployment.md` (migrations/rollback).
 
 ### Projects, authorization, and scope
 
@@ -100,6 +144,35 @@ Key design boundaries:
   tiers, prohibited methods, budgets, DNS rebinding/exclusions, metadata/loopback/link-local
   rules, and redirect escapes. Exposed at
   `POST /api/projects/{id}/policy/evaluate`; catalog at `GET /api/methods`.
+
+### Project templates and Assessment runs
+
+- **Project** is the reusable template: name/client/owner, team members, authorization
+  record, scope rules, restrictions, default objective/goals, default max tasks, default
+  recon-loop flag, default orchestration mode, and default exploitation mode.
+- **Assessment** is one independent execution of a project. Creating a run freezes
+  authorization, scope, goals and execution defaults into snapshots; project template edits
+  affect future runs only. Runtime state is assessment-scoped: plans/tasks, loops, jobs,
+  approvals, evidence, assets/services, recon, research, validation, exploitation, findings,
+  risk, reports, agent campaigns/sessions/budgets, messages, blackboard, entity links, and
+  audit entries.
+- API:
+  - `GET/POST /api/projects/{project_id}/assessments` — list runs or create/start a new
+    assessment (`objective`, `goals`, `label`, `exploitation_mode`, `orchestration_mode`,
+    `max_tasks`, `allow_recon_loop`, `start`, `background`).
+  - `GET /api/assessments/{assessment_id}`; `POST .../cancel`; `POST .../archive`.
+  - Assessment-scoped reads/actions: `GET /api/assessments/{id}/summary`, `/findings`,
+    `/evidence`, `/jobs`, `/assets`, `/services`, `/reports`, `/plans`, `/loops`,
+    `/research-items`, `/validation-records`, `/exploitation-requests`, `/approvals`,
+    `/recon-endpoints`, `/recon-leads`, `/recon-coverage`, `/audit`; writes include
+    `POST /api/assessments/{id}/plans`, `/jobs`, `/research/run`, `/validation/run`,
+    `/exploitation/run`, `/reports`.
+  - Legacy project runtime routes remain supported and resolve the latest assessment;
+    append `?assessment_id=` to target a specific run.
+- UI: project page now hosts **Start new assessment**, template defaults, and run history;
+  `/assessments/{id}` shows that run’s findings, evidence, plans, jobs, reports, and audit.
+- Existing project data migrates to one **Initial assessment** per project; every new run
+  after that is stored separately.
 
 ### Jobs, approvals, evidence, and inventory
 
@@ -978,10 +1051,11 @@ API root `/api`; interactive schema at `/docs`, health at `/healthz`. Major grou
 ## Testing and verification
 
 ```bash
-uv run pytest          # 201 tests collected (38 test files)
+uv run pytest          # 268 passed, 8 postgres tests skipped (48 test files)
 uv run ruff check .    # lint (line length 100, py311, strict rules)
-uv run mypy            # strict type check of src (98 source files)
+uv run mypy            # strict type check of src (115 source files)
 make check             # lint + typecheck + pytest
+make postgres-up && make test-postgres   # optional PostgreSQL integration suite
 ```
 
 Test coverage spans API/UI/security policy/scope/external adapter contracts/agent
@@ -989,7 +1063,9 @@ fallback/report workflow/loop persistence/plan DAG+leases+retries+replans/ACL/SS
 plus exploitation copilot/auto execution against live lab HTTP/AJP servers, PoC
 rollback, scope-drift/expiry/single-use gates, and mode switching.
 External tool tests use fake binaries; real Nuclei v3.8.0 and ffuf 2.1.0-dev were validated
-manually against loopback lab targets. Fresh `alembic upgrade head` verified on SQLite;
+manually against loopback lab targets. Fresh `alembic upgrade head` verified on SQLite. Live PostgreSQL 18 integration tests
+(`make test-postgres`, 8 passed) cover migrations/triggers, claims/leases, budget
+reservation races, message claiming, and idempotent send races.
 `docs/acceptance.md` maps results to intent criteria (note: some older historical notes in
 that file may predate later phases; the test/feature lists here reflect the current code).
 
@@ -1043,6 +1119,10 @@ tests/          Pytest suite
 - [docs/acceptance.md](docs/acceptance.md) — acceptance mapping and verification notes.
 - [docs/agent-workflows.md](docs/agent-workflows.md) — Mermaid diagrams of agent loops,
   orchestration flows, and data passed between agents.
+- [docs/agent-centric-design.md](docs/agent-centric-design.md) — agent-centric contracts,
+  runtime/capability/supervisor/campaign implementation notes, provenance, and verification.
+- [docs/knowledge-graph-gate.md](docs/knowledge-graph-gate.md) — gated criteria for the
+  future read-only knowledge-graph capability milestone.
 - [docs/future-multi-user.md](docs/future-multi-user.md) — earlier multi-user design
   notes (some items since implemented: auth/RBAC/ACLs, PostgreSQL triggers).
 - [skills/README.md](skills/README.md) — skill manifest format and adding packs.
@@ -1057,10 +1137,10 @@ tests/          Pytest suite
 - **Auth:** reverse-proxy SSO header and API-key login only; no native OIDC/OAuth client
   flow, no password reset, no per-action separation-of-duties beyond global/project roles
   (e.g., requester self-approval is not blocked server-side).
-- **Database:** PostgreSQL driver/migrations/triggers are provided but not runtime-tested
-  against a live PostgreSQL server in this environment; SQLite remains the tested default.
-  Local SQLite databases originally created via `create_all` may need Alembic stamping;
-  use migrations for managed upgrades.
+- **Database:** SQLite remains the default local database; PostgreSQL is the canonical
+  runtime DB for agent concurrency and is exercised by marked live integration tests
+  (`make test-postgres`). Local SQLite databases originally created via `create_all` may
+  need Alembic stamping; use migrations for managed upgrades.
 - **External binaries:** Katana, naabu, subfinder, and ProjectDiscovery httpx are
   contract-tested with fake binaries but not live-validated here; ensure binary versions
   match your environment and expected version pins.
@@ -1072,10 +1152,14 @@ tests/          Pytest suite
   budgets / audit; requester self-approval is flagged but not blocked.
 - **Artifacts:** evidence/authorization documents are local files under `data/`; back up
   DB and artifacts together.
-- **Orchestrator internals:** orchestration remains in a monolithic
-  `agents/master.py` with registry/result/checkpoint services extracted; no separate
-  node-package split or LangGraph adapter yet. Per-task hard timeout/cooperative
-  cancellation for synchronous Python agent threads is not implemented.
+- **Orchestrator internals:** legacy workflow orchestration remains in `agents/master.py`
+  with registry/result/checkpoint services extracted; the opt-in agent runtime lives in
+  `agents/runtime.py`/`capability_*` modules. No separate node-package split or LangGraph
+  adapter; per-task hard timeout/cooperative cancellation for synchronous Python agent
+  threads is not implemented.
+- **Knowledge graph:** `entity_links` + derived `provenance_graph` provide a read-only
+  provenance graph today; the full knowledge-graph/query capability is deferred behind
+  `docs/knowledge-graph-gate.md`.
 - **Approvals:** approval records carry action/requesting-agent/task-id fields, but
   plan-task approval linkage (`task_id`) and a scope-change approval workflow are not
   wired yet.

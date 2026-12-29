@@ -144,7 +144,8 @@ def _put_signal(dossier: dict[str, Any]) -> tuple[str, list[str], list[str]]:
     )
     for evidence_id, headers in _evidence_headers(dossier):
         allow = headers.get("allow", "").lower()
-        if "put" in allow.split(",") and evidence_id not in evidence_ids:
+        allowed_methods = {part.strip() for part in allow.split(",") if part.strip()}
+        if "put" in allowed_methods and evidence_id not in evidence_ids:
             evidence_ids.append(evidence_id)
     if finding_ids or evidence_ids:
         return "present", finding_ids, sorted(evidence_ids)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from broski.agents.base import AgentContext, AgentExecution, AgentOutcome, BaseAgent
 from broski.agents.providers.base import LLMProvider
 from broski.core.config import Settings
+from broski.domain import findings as findings_service
 from broski.domain import projects as project_service
 from broski.domain import research as research_service
 from broski.domain import validation as validation_service
@@ -101,6 +103,21 @@ class ValidationEvidenceAgent(_ValidationAnalysisAgent):
         verdicts: Counter[str] = Counter()
         for item in ordered:
             assessment = assess_research_item(item, dossier, parent_results)
+            if assessment.verdict == "confirmed" and (
+                assessment.evidence_ids or assessment.finding_ids
+            ):
+                finding = findings_service.upsert_finding_from_validation(
+                    context.session,
+                    actor_id=context.actor_id,
+                    project_id=context.project.id,
+                    research_item=item,
+                    rationale=assessment.rationale,
+                    evidence_ids=list(assessment.evidence_ids),
+                    confidence=assessment.confidence,
+                    validation_method=assessment.validation_method,
+                )
+                finding_ids = sorted({*assessment.finding_ids, finding.id})
+                assessment = replace(assessment, finding_ids=finding_ids)
             parent_results[item.id] = assessment
             record = validation_service.record_validation_result(
                 context.session,

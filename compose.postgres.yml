@@ -1,0 +1,17 @@
+# Local PostgreSQL 18 service for agent-runtime integration tests.
+# Binds to 127.0.0.1 only; ephemeral data (no volume) for safe test runs.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: broski
+      POSTGRES_PASSWORD: broski
+      POSTGRES_DB: broski_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U broski -d broski_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: "no"

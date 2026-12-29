@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from broski.core.errors import BroskiError, NotFoundError, ValidationError
 from broski.db.models import (
+    AgentCampaign,
+    AgentSession,
     ApprovalRequest,
+    Assessment,
     AssessmentPlan,
     AssessmentProject,
     Evidence,
@@ -29,6 +32,9 @@ from broski.domain.audit import record_audit_event
 
 PROJECT_MEMBER_ROLES = ("operator", "viewer")
 _ENTITY_ID_PATTERNS: tuple[tuple[re.Pattern[str], Any], ...] = (
+    (re.compile(r"^/(?:api/|ui/)?agent-campaigns/([^/]+)"), AgentCampaign),
+    (re.compile(r"^/(?:api/|ui/)?campaigns/([^/]+)"), AgentCampaign),
+    (re.compile(r"^/(?:api/|ui/)?agent-sessions/([^/]+)"), AgentSession),
     (re.compile(r"^/(?:api/|ui/)?plans/([^/]+)"), AssessmentPlan),
     (re.compile(r"^/(?:api/|ui/)?loops/([^/]+)"), LoopRun),
     (re.compile(r"^/(?:api/)?jobs/([^/]+)"), Job),
@@ -44,6 +50,7 @@ _ENTITY_ID_PATTERNS: tuple[tuple[re.Pattern[str], Any], ...] = (
     ),
 )
 _PROJECT_PATH_PATTERN = re.compile(r"^/(?:api/|ui/)?projects/([^/]+)")
+_ASSESSMENT_PATH_PATTERN = re.compile(r"^/(?:api/|ui/)?assessments/([^/]+)")
 
 
 def resolve_project_id_for_path(session: Session, path: str) -> str | None:
@@ -51,6 +58,12 @@ def resolve_project_id_for_path(session: Session, path: str) -> str | None:
     direct = _PROJECT_PATH_PATTERN.match(clean_path)
     if direct:
         return direct.group(1)
+    assessment_match = _ASSESSMENT_PATH_PATTERN.match(clean_path)
+    if assessment_match:
+        assessment = session.get(Assessment, assessment_match.group(1))
+        if assessment is None:
+            return None
+        return str(assessment.project_id)
     for pattern, model in _ENTITY_ID_PATTERNS:
         match = pattern.match(clean_path)
         if not match:

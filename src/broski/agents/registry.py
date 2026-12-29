@@ -7,6 +7,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from broski.agents.base import BaseAgent
+from broski.agents.contracts import (
+    SUPERVISOR_ACTION_SET,
+    ActionType,
+    AgentBudgetLimits,
+    AgentDefinitionSpec,
+)
 from broski.agents.evidence_validator import EvidenceValidatorAgent
 from broski.agents.recon import ReconAgent
 from broski.agents.recon_specialists import (
@@ -66,11 +72,23 @@ class AgentSpec:
 class AgentRegistry:
     def __init__(self) -> None:
         self._specs: dict[str, AgentSpec] = {}
+        self._definitions: dict[str, AgentDefinitionSpec] = {}
 
     def register(self, spec: AgentSpec) -> None:
         if spec.task_type in self._specs:
             raise ValueError(f"Task type '{spec.task_type}' already registered")
         self._specs[spec.task_type] = spec
+
+    def register_definition(self, definition: AgentDefinitionSpec) -> None:
+        if definition.id in self._definitions:
+            raise ValueError(f"Agent definition '{definition.id}' already registered")
+        self._definitions[definition.id] = definition
+
+    def get_definition(self, definition_id: str) -> AgentDefinitionSpec | None:
+        return self._definitions.get(definition_id)
+
+    def agent_definitions(self) -> list[AgentDefinitionSpec]:
+        return list(self._definitions.values())
 
     def get(self, task_type: str) -> AgentSpec | None:
         return self._specs.get(task_type)
@@ -87,6 +105,247 @@ class AgentRegistry:
 
 
 AGENT_REGISTRY = AgentRegistry()
+AGENT_REGISTRY.register_definition(
+    AgentDefinitionSpec(
+        id="bounded_agent",
+        display_name="Bounded Agent",
+        description=(
+            "General bounded agent for opt-in agent runtime tasks. Requests tools only "
+            "when a capability is explicitly allowed; default capability is passive "
+            "recon through the policy-checked gateway."
+        ),
+        allowed_capabilities=["recon_passive"],
+        allowed_actions=[
+            ActionType.REQUEST_TOOL,
+            ActionType.UPDATE_CAMPAIGN_STATE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        allow_delegation=False,
+        default_limits=AgentBudgetLimits(
+            max_turns=10,
+            max_tool_calls=5,
+            max_tokens=20000,
+            max_runtime_seconds=1800,
+            max_child_agents=0,
+            max_delegation_depth=0,
+            max_concurrent_tasks=1,
+        ),
+    )
+)
+AGENT_REGISTRY.register_definition(
+    AgentDefinitionSpec(
+        id="recon_specialist",
+        display_name="Recon Specialist",
+        description=(
+            "Passive read-only recon specialist: analyzes stored inventory/evidence "
+            "and emits a typed recon_summary handoff. No gateway tool execution."
+        ),
+        allowed_capabilities=["recon_analysis"],
+        allowed_actions=[ActionType.SEND_MESSAGE, ActionType.FINISH],
+        allow_delegation=False,
+        default_limits=AgentBudgetLimits(
+            max_turns=3,
+            max_tool_calls=0,
+            max_tokens=10000,
+            max_runtime_seconds=300,
+            max_child_agents=0,
+            max_delegation_depth=0,
+            max_concurrent_tasks=1,
+        ),
+    )
+)
+AGENT_REGISTRY.register_definition(
+    AgentDefinitionSpec(
+        id="research_specialist",
+        display_name="Research Specialist",
+        description=(
+            "Passive research specialist: analyzes recon dossier/knowledge matches "
+            "and emits a typed research_items handoff. No gateway tool execution."
+        ),
+        allowed_capabilities=["research_intelligence"],
+        allowed_actions=[ActionType.SEND_MESSAGE, ActionType.FINISH],
+        allow_delegation=False,
+        default_limits=AgentBudgetLimits(
+            max_turns=3,
+            max_tool_calls=0,
+            max_tokens=10000,
+            max_runtime_seconds=300,
+            max_child_agents=0,
+            max_delegation_depth=0,
+            max_concurrent_tasks=1,
+        ),
+    )
+)
+_CAPABILITY_AGENT_SPECS: tuple[
+    tuple[str, str, str, list[str], list[ActionType], int], ...
+] = (
+    (
+        "recon_agent",
+        "Recon Capability Agent",
+        (
+            "Capability-backed recon agent: passive recon analysis plus optional "
+            "gateway tool capabilities (active/consequential actions stay policy- and "
+            "approval-gated at the gateway)."
+        ),
+        [
+            "recon_analysis",
+            "recon_passive",
+            "recon_active",
+            "recon_consequential",
+        ],
+        [
+            ActionType.REQUEST_TOOL,
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        3,
+    ),
+    (
+        "analysis_agent",
+        "Analysis Capability Agent",
+        (
+            "Capability-backed analysis agent: vulnerability interpretation, "
+            "evidence validation, and risk scoring."
+        ),
+        ["analysis_findings"],
+        [
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        0,
+    ),
+    (
+        "research_agent",
+        "Research Capability Agent",
+        (
+            "Capability-backed research agent: deterministic knowledge matches plus "
+            "optional LLM research candidates."
+        ),
+        ["research_intelligence"],
+        [
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        0,
+    ),
+    (
+        "validation_agent",
+        "Validation Capability Agent",
+        (
+            "Capability-backed validation agent: deterministic verdicts and "
+            "precondition checks."
+        ),
+        ["validation_evidence"],
+        [
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        0,
+    ),
+    (
+        "evidence_agent",
+        "Evidence Capability Agent",
+        "Capability-backed cross-cutting evidence review/QA agent.",
+        ["evidence_review"],
+        [
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        0,
+    ),
+    (
+        "exploitation_agent",
+        "Exploitation Capability Agent",
+        (
+            "Capability-backed confirmed-only exploitation sweep agent "
+            "(copilot/auto modes unchanged)."
+        ),
+        ["exploitation_sweep"],
+        [
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        0,
+    ),
+    (
+        "reporting_agent",
+        "Reporting Capability Agent",
+        (
+            "Capability-backed reporting agent: draft reports only; approval/publish "
+            "stays human-gated."
+        ),
+        ["reporting_draft"],
+        [
+            ActionType.UPDATE_BLACKBOARD,
+            ActionType.SEND_MESSAGE,
+            ActionType.ASK_HUMAN,
+            ActionType.FINISH,
+        ],
+        0,
+    ),
+)
+for (
+    _cap_agent_id,
+    _cap_display_name,
+    _cap_description,
+    _cap_capabilities,
+    _cap_actions,
+    _cap_tool_calls,
+) in _CAPABILITY_AGENT_SPECS:
+    AGENT_REGISTRY.register_definition(
+        AgentDefinitionSpec(
+            id=_cap_agent_id,
+            display_name=_cap_display_name,
+            description=_cap_description,
+            allowed_capabilities=list(_cap_capabilities),
+            allowed_actions=list(_cap_actions),
+            allow_delegation=False,
+            default_limits=AgentBudgetLimits(
+                max_turns=6,
+                max_tool_calls=_cap_tool_calls,
+                max_tokens=12000,
+                max_runtime_seconds=600,
+                max_child_agents=0,
+                max_delegation_depth=0,
+                max_concurrent_tasks=1,
+            ),
+        )
+    )
+AGENT_REGISTRY.register_definition(
+    AgentDefinitionSpec(
+        id="supervisor",
+        display_name="Supervisor",
+        description=(
+            "Coordination-only agent for Minimal Supervisor milestone (M1): delegate, "
+            "await results, update campaign state, ask human, finish. No tool access."
+        ),
+        allowed_capabilities=[],
+        allowed_actions=sorted(SUPERVISOR_ACTION_SET, key=lambda action: action.value),
+        allow_delegation=True,
+        default_limits=AgentBudgetLimits(
+            max_turns=10,
+            max_tool_calls=0,
+            max_tokens=20000,
+            max_runtime_seconds=1800,
+            max_child_agents=2,
+            max_delegation_depth=1,
+            max_concurrent_tasks=1,
+        ),
+    )
+)
 
 AGENT_REGISTRY.register(
     AgentSpec(
@@ -443,6 +702,37 @@ AGENT_REGISTRY.register(
             },
             "additionalProperties": False,
         },
+        factory=None,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
+        agent_id="agent_runtime",
+        task_type="agent_loop",
+        description=(
+            "Run one bounded agent session with validated actions, budgets, termination "
+            "evaluation, and no-progress detection. This is the opt-in agent-centric "
+            "task type; existing task types are unchanged."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string", "minLength": 1, "maxLength": 4000},
+                "agent_id": {"type": "string", "minLength": 1, "maxLength": 64},
+                "max_turns": {"type": "integer", "minimum": 0, "maximum": 100},
+                "max_tool_calls": {"type": "integer", "minimum": 0, "maximum": 100},
+                "max_tokens": {"type": "integer", "minimum": 0},
+                "max_cost_micros": {"type": "integer", "minimum": 0},
+                "max_runtime_seconds": {"type": "integer", "minimum": 0},
+                "no_progress_threshold": {"type": "integer", "minimum": 1, "maximum": 20},
+                "no_progress_action": {"type": "string", "enum": ["terminate", "pause"]},
+            },
+            "required": ["goal"],
+            "additionalProperties": False,
+        },
+        execution_class="passive",
+        approval_policy="gateway_per_action",
+        requires_operator_approval=False,
         factory=None,
     )
 )

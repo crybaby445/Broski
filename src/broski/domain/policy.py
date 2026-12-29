@@ -14,6 +14,7 @@ from enum import IntEnum
 from pydantic import BaseModel, Field
 
 from broski.db.models import AssessmentProject, ScopeRule
+from broski.domain.assessments import effective_project
 from broski.domain.scope import (
     DNSResolver,
     ScopeError,
@@ -56,6 +57,13 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     ),
     "http_get": ToolSpec(
         "http_get", RiskTier.PASSIVE, False, True, "Single HTTP GET probe"
+    ),
+    "http_methods": ToolSpec(
+        "http_methods",
+        RiskTier.PASSIVE,
+        False,
+        True,
+        "Safe HTTP OPTIONS/Allow method discovery probe",
     ),
     "httpx": ToolSpec(
         "httpx", RiskTier.PASSIVE, False, True, "HTTP probe and technology fingerprinting"
@@ -181,6 +189,7 @@ DEFAULT_PROTOCOLS: dict[str, str] = {
     "dns_lookup": "udp",
     "subfinder": "udp",
     "http_get": "tcp",
+    "http_methods": "tcp",
     "httpx": "tcp",
     "tls_check": "tcp",
     "dir_enum": "tcp",
@@ -278,6 +287,7 @@ class PolicyEngine:
         protocol: str | None = None,
         now: datetime | None = None,
     ) -> PolicyDecision:
+        project = effective_project(project)  # type: ignore[assignment]
         method_key = method.strip().lower()
         spec = TOOL_SPECS.get(method_key)
         if method_key in PROHIBITED_METHODS:
@@ -603,6 +613,7 @@ class PolicyEngine:
         runtime_minutes: float = 0.0,
         requests_this_second: float = 0.0,
     ) -> PolicyDecision:
+        project = effective_project(project)  # type: ignore[assignment]
         restrictions = project.restrictions or {}
         checks: tuple[tuple[str, str, float], ...] = (
             ("max_steps", "step_budget_exceeded", float(steps_used)),

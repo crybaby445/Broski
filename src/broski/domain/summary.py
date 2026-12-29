@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from broski.db.assessment_context import current_assessment_id
 from broski.db.models import (
     ApprovalRequest,
     AssessmentPlan,
@@ -91,6 +92,7 @@ def build_project_summary(session: Session, project_id: str) -> dict[str, Any]:
     )
     summary: dict[str, Any] = {
         "project_id": project_id,
+        "assessment_id": current_assessment_id(),
         "active": active,
         "assets": assets,
         "services": services,

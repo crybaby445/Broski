@@ -77,6 +77,7 @@ def test_agent_registry_catalog_and_registration() -> None:
         "validation_suite",
         "exploitation_suite",
         "report_generate",
+        "agent_loop",
     }
     assert capabilities["analysis_recon"].agent_id == "asset_intelligence"
     assert capabilities["analysis_recon"].factory is not None

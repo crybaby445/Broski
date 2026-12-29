@@ -29,7 +29,47 @@
   </div>
 </section>
 
-{% if page_key == "findings" %}
+{% if page_key == "campaigns" %}
+<section class="card">
+  <div class="card-head">
+    <h2>Agent campaigns</h2>
+    <span class="muted mono">{{ pagination.total if pagination else campaigns | length }} campaign(s)</span>
+  </div>
+  {% if campaigns %}
+  <div class="filter-bar">
+    <input type="search" data-filter-input="campaigns" placeholder="Filter campaigns (objective, status, outcome, creator)…" aria-label="Filter campaigns">
+    <select data-filter-status="campaigns" aria-label="Filter campaigns by status">
+      <option value="">All statuses</option>
+      {% for status in ["active", "completed", "terminated", "blocked", "cancelled", "failed"] %}
+      <option value="{{ status }}">{{ status }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Objective</th><th>Project</th><th>Status</th><th>Outcome / reason</th><th>Review</th><th>Created by</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for campaign in campaigns %}
+        <tr data-filter-row="campaigns" data-status="{{ campaign.status }}" data-search="{{ campaign.objective }} {{ campaign.status }} {{ campaign.outcome or '' }} {{ campaign.termination_reason or '' }} {{ campaign.created_by }} {{ project_names.get(campaign.project_id, '') }}">
+          <td><a href="/campaigns/{{ campaign.id }}"><strong>{{ campaign.objective }}</strong></a><br><span class="dim mono">{{ campaign.id[:8] }}</span></td>
+          <td><a href="/projects/{{ campaign.project_id }}#agent-campaigns">{{ project_names.get(campaign.project_id, campaign.project_id) }}</a></td>
+          <td><span class="badge" data-status="{{ campaign.status }}">{{ campaign.status }}</span></td>
+          <td>{{ campaign.outcome or "—" }}{% if campaign.termination_reason %}<br><span class="muted">{{ campaign.termination_reason }}</span>{% endif %}</td>
+          <td>{{ "acknowledged" if campaign.review_acknowledged else ("pending" if campaign.success_criteria else "not required") }}</td>
+          <td>{{ campaign.created_by }}</td>
+          <td class="muted">{{ campaign.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager_nav(pagination, "/campaigns") }}
+  {% else %}
+  <div class="empty-state">No agent campaigns yet. Start a goal campaign from a project workspace.</div>
+  {% endif %}
+</section>
+
+{% elif page_key == "findings" %}
 <section class="card">
   <div class="card-head">
     <h2>Findings</h2>

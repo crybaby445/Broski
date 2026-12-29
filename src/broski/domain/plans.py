@@ -40,6 +40,7 @@ def plan_task_snapshot(task: PlanTask) -> dict[str, Any]:
         "error": task.error,
         "loop_run_id": task.loop_run_id,
         "report_id": task.report_id,
+        "agent_session_id": task.agent_session_id,
     }
 
 
@@ -155,6 +156,9 @@ def create_plan(
     )
     session.add(plan)
     session.flush()
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.sync_assessment_from_plan(session, plan)
     return plan
 
 
@@ -301,7 +305,12 @@ def claim_next_plan(
     session.commit()
     if plan_id is None:
         return None
-    return _load_plan(session, str(plan_id))
+    plan = _load_plan(session, str(plan_id))
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.sync_assessment_from_plan(session, plan)
+    session.commit()
+    return plan
 
 
 def heartbeat_plan(
@@ -418,6 +427,9 @@ def mark_plan_failed(
         project_id=plan.project_id,
         details={"error": plan.error, "failed_by": actor_id},
     )
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.sync_assessment_from_plan(session, plan)
     session.commit()
     return _load_plan(session, plan.id)
 
@@ -517,6 +529,9 @@ def cancel_plan(session: Session, *, plan_id: str, actor_id: str) -> AssessmentP
     plan.finished_at = utcnow()
     plan.updated_at = utcnow()
     session.flush()
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.sync_assessment_from_plan(session, plan)
     record_audit_event(
         session,
         actor_id=actor_id,

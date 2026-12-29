@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -243,6 +245,11 @@ def _project_snapshot(project: AssessmentProject) -> dict[str, Any]:
         "status": project.status,
         "owner_id": project.owner_id,
         "exploitation_mode": project.exploitation_mode,
+        "default_objective": project.default_objective,
+        "goals": list(project.goals or []),
+        "default_max_tasks": project.default_max_tasks,
+        "default_allow_recon_loop": project.default_allow_recon_loop,
+        "default_orchestration_mode": project.default_orchestration_mode,
         "restrictions": project.restrictions,
         "schedule_start": project.schedule_start.isoformat() if project.schedule_start else None,
         "schedule_end": project.schedule_end.isoformat() if project.schedule_end else None,
@@ -277,6 +284,236 @@ def _rule_snapshot(rule: ScopeRule) -> dict[str, Any]:
         "max_concurrency": rule.max_concurrency,
     }
 
+
+
+def _normalize_goals(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        raw_items = [part.strip() for part in value.replace("\n", ",").split(",")]
+    elif isinstance(value, list):
+        raw_items = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValidationError(
+                    "goals must be a list of strings", code="invalid_goals"
+                )
+            raw_items.append(item.strip())
+    else:
+        raise ValidationError("goals must be a list of strings", code="invalid_goals")
+    return [item[:500] for item in raw_items if item]
+
+
+
+def derive_target_url_fields(raw_url: str) -> dict[str, Any]:
+    value = raw_url.strip()
+    if not value:
+        raise ValidationError("target_url cannot be empty", code="invalid_target_url")
+    if "://" not in value:
+        value = f"http://{value}"
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+        port = parts.port
+    except ValueError as exc:
+        raise ValidationError(f"Invalid target URL: {raw_url}", code="invalid_target_url") from exc
+    if not host:
+        raise ValidationError(f"Target URL has no host: {raw_url}", code="invalid_target_url")
+    scheme = (parts.scheme or "http").lower()
+    if scheme not in ("http", "https"):
+        raise ValidationError(
+            "target_url scheme must be http or https", code="invalid_target_url"
+        )
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    if not 1 <= port <= 65535:
+        raise ValidationError("target_url port is out of range", code="invalid_target_url")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return {
+            "target_type": "domain",
+            "target_value": host.lower().rstrip("."),
+            "ports": [port],
+            "protocols": ["tcp"],
+            "authorized_targets": [host.lower().rstrip(".")],
+            "url": value,
+        }
+    prefix = 32 if ip.version == 4 else 128
+    return {
+        "target_type": "ip",
+        "target_value": str(ip),
+        "ports": [port],
+        "protocols": ["tcp"],
+        "authorized_targets": [f"{ip}/{prefix}"],
+        "url": value,
+    }
+
+
+def _authorization_covers_scope(
+    authorized_targets: list[str], scope_rule: dict[str, Any]
+) -> bool:
+    from broski.domain.scope import ScopeError, parse_pattern
+
+    try:
+        scope = parse_pattern(
+            str(scope_rule["target_value"]), str(scope_rule["target_type"])
+        )
+        auth_patterns = [parse_pattern(target) for target in authorized_targets]
+    except ScopeError:
+        return False
+    for auth in auth_patterns:
+        if scope.target_type == "ip" and scope.ip is not None:
+            if auth.ip is not None and auth.ip == scope.ip:
+                return True
+            if auth.network is not None and scope.ip in auth.network:
+                return True
+            if auth.domain is not None and auth.domain == str(scope.ip):
+                return True
+        elif scope.target_type == "cidr" and scope.network is not None:
+            if auth.network is not None and scope.network.subnet_of(auth.network):
+                return True
+            if auth.ip is not None and scope.network.num_addresses == 1 and auth.ip in scope.network:
+                return True
+        elif scope.target_type == "domain" and scope.domain is not None:
+            if auth.domain is not None:
+                if auth.domain == scope.domain:
+                    return True
+                if auth.wildcard and scope.domain.endswith("." + auth.domain):
+                    return True
+    return False
+
+
+def preflight_template_setup(
+    *,
+    authorizer: str | None = None,
+    approval_reference: str | None = None,
+    authorized_targets: list[str] | None = None,
+    target_type: str | None = None,
+    target_value: str | None = None,
+    ports: list[int] | None = None,
+    protocols: list[str] | None = None,
+    methods: list[str] | None = None,
+    exploitation_mode: str | None = None,
+    exploitation_mode_confirm: bool = False,
+    default_max_tasks: int | None = None,
+) -> dict[str, Any]:
+    errors: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+    normalized_auth: dict[str, Any] | None = None
+    normalized_scope: dict[str, Any] | None = None
+    has_auth_inputs = any(
+        [authorizer, approval_reference, *(authorized_targets or [])]
+    )
+    has_scope_inputs = any(
+        [target_type, target_value, ports, protocols, methods]
+    )
+    if has_auth_inputs or not has_scope_inputs:
+        try:
+            if not (authorizer or "").strip():
+                raise ValidationError("authorizer is required", code="invalid_authorization")
+            if not (approval_reference or "").strip():
+                raise ValidationError(
+                    "approval_reference is required", code="invalid_authorization"
+                )
+            targets = _normalize_authorized_targets(list(authorized_targets or []))
+            normalized_auth = {
+                "authorizer": authorizer.strip(),
+                "approval_reference": approval_reference.strip(),
+                "authorized_targets": targets,
+            }
+        except ValidationError as exc:
+            if has_auth_inputs:
+                errors.append({"code": exc.code, "message": exc.message})
+            else:
+                warnings.append(
+                    {
+                        "code": "missing_authorization",
+                        "message": "Authorization is not configured yet.",
+                    }
+                )
+    else:
+        warnings.append(
+            {
+                "code": "missing_authorization",
+                "message": "Authorization is not configured yet.",
+            }
+        )
+    if has_scope_inputs:
+        try:
+            normalized_type, normalized_value = _normalize_rule_target(
+                target_type or "", target_value or ""
+            )
+            normalized_ports = _normalize_ports(ports)
+            normalized_protocols = _normalize_protocols(protocols)
+            normalized_methods = _normalize_rule_methods(methods)
+            normalized_scope = {
+                "action": "allow",
+                "target_type": normalized_type,
+                "target_value": normalized_value,
+                "ports": normalized_ports,
+                "protocols": normalized_protocols,
+                "methods": normalized_methods,
+            }
+        except ValidationError as exc:
+            errors.append({"code": exc.code, "message": exc.message})
+    else:
+        warnings.append(
+            {
+                "code": "missing_scope",
+                "message": "No allow scope rule is configured yet.",
+            }
+        )
+    if normalized_auth is not None and normalized_scope is not None:
+        if not _authorization_covers_scope(
+            normalized_auth["authorized_targets"], normalized_scope
+        ):
+            errors.append(
+                {
+                    "code": "authorization_target_mismatch",
+                    "message": "Authorized targets do not cover the allow scope target.",
+                }
+            )
+    if exploitation_mode is not None:
+        mode = exploitation_mode.strip().lower()
+        if mode not in EXPLOITATION_MODES:
+            errors.append(
+                {
+                    "code": "invalid_exploitation_mode",
+                    "message": f"Invalid exploitation mode '{exploitation_mode}'.",
+                }
+            )
+        elif mode == "auto" and not exploitation_mode_confirm:
+            errors.append(
+                {
+                    "code": "confirmation_required",
+                    "message": "Auto-exploit requires explicit confirmation.",
+                }
+            )
+    if default_max_tasks is not None and (
+        isinstance(default_max_tasks, bool)
+        or not isinstance(default_max_tasks, int)
+        or not 1 <= default_max_tasks <= 12
+    ):
+        errors.append(
+            {
+                "code": "invalid_project_defaults",
+                "message": "default_max_tasks must be between 1 and 12.",
+            }
+        )
+    return {
+        "passed": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "authorization": normalized_auth,
+        "scope_rule": normalized_scope,
+        "ready_to_start": not errors and normalized_auth is not None and normalized_scope is not None,
+    }
+
+def _refresh_initial_assessment(session: Session, project: AssessmentProject) -> None:
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.refresh_draft_assessment_snapshot(session, project)
 
 def _load_project(session: Session, project_id: str) -> AssessmentProject:
     stmt = (
@@ -320,8 +557,27 @@ def create_project(
     schedule_start: datetime | None = None,
     schedule_end: datetime | None = None,
     owner_id: str | None = None,
+    default_objective: str | None = None,
+    goals: list[str] | None = None,
+    default_max_tasks: int = 12,
+    default_allow_recon_loop: bool = True,
+    default_orchestration_mode: str = "autonomous",
 ) -> AssessmentProject:
     normalized_start, normalized_end = _normalize_schedule(schedule_start, schedule_end)
+    if (
+        isinstance(default_max_tasks, bool)
+        or not isinstance(default_max_tasks, int)
+        or not 1 <= default_max_tasks <= 12
+    ):
+        raise ValidationError(
+            "default_max_tasks must be between 1 and 12", code="invalid_project_defaults"
+        )
+    normalized_orchestration = (default_orchestration_mode or "autonomous").strip().lower()
+    if normalized_orchestration not in ("standard", "autonomous"):
+        raise ValidationError(
+            "default_orchestration_mode must be standard or autonomous",
+            code="invalid_project_defaults",
+        )
     project = AssessmentProject(
         name=_clean_required(name, "name"),
         client=_clean_optional(client),
@@ -330,6 +586,11 @@ def create_project(
         restrictions=_normalize_restrictions(restrictions),
         schedule_start=normalized_start,
         schedule_end=normalized_end,
+        default_objective=_clean_optional(default_objective),
+        goals=_normalize_goals(goals),
+        default_max_tasks=default_max_tasks,
+        default_allow_recon_loop=bool(default_allow_recon_loop),
+        default_orchestration_mode=normalized_orchestration,
     )
     session.add(project)
     session.flush()
@@ -344,6 +605,16 @@ def create_project(
     )
     acl.ensure_creator_membership(
         session, project_id=project.id, actor_id=actor_id
+    )
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.create_assessment(
+        session,
+        project_id=project.id,
+        actor_id=actor_id,
+        label="Initial assessment",
+        status="draft",
+        commit=False,
     )
     session.commit()
     return _load_project(session, project.id)
@@ -364,6 +635,11 @@ def update_project(
         "schedule_start",
         "schedule_end",
         "owner_id",
+        "default_objective",
+        "goals",
+        "default_max_tasks",
+        "default_allow_recon_loop",
+        "default_orchestration_mode",
     }
     unknown = set(changes) - allowed_fields
     if unknown:
@@ -391,6 +667,28 @@ def update_project(
         normalized["status"] = status
     if "restrictions" in changes:
         normalized["restrictions"] = _normalize_restrictions(changes["restrictions"])
+    if "default_objective" in changes:
+        normalized["default_objective"] = _clean_optional(changes["default_objective"])
+    if "goals" in changes:
+        normalized["goals"] = _normalize_goals(changes["goals"])
+    if "default_max_tasks" in changes:
+        value = changes["default_max_tasks"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 12:
+            raise ValidationError(
+                "default_max_tasks must be between 1 and 12",
+                code="invalid_project_update",
+            )
+        normalized["default_max_tasks"] = value
+    if "default_allow_recon_loop" in changes:
+        normalized["default_allow_recon_loop"] = bool(changes["default_allow_recon_loop"])
+    if "default_orchestration_mode" in changes:
+        mode = str(changes["default_orchestration_mode"]).strip().lower()
+        if mode not in ("standard", "autonomous"):
+            raise ValidationError(
+                "default_orchestration_mode must be standard or autonomous",
+                code="invalid_project_update",
+            )
+        normalized["default_orchestration_mode"] = mode
 
     start = changes.get("schedule_start", project.schedule_start)
     end = changes.get("schedule_end", project.schedule_end)
@@ -404,6 +702,7 @@ def update_project(
         setattr(project, field, value)
     project.updated_at = utcnow()
     session.flush()
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -442,6 +741,7 @@ def set_exploitation_mode(
     project.exploitation_mode = normalized
     project.updated_at = utcnow()
     session.flush()
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -545,6 +845,7 @@ def set_authorization(
 
     project.updated_at = utcnow()
     session.flush()
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -614,6 +915,7 @@ def upload_authorization_document(
     authorization.updated_at = utcnow()
     project.updated_at = utcnow()
     session.flush()
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -677,6 +979,7 @@ def add_scope_rule(
     session.add(rule)
     project.updated_at = utcnow()
     session.flush()
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -737,6 +1040,8 @@ def update_scope_rule(
     rule.max_concurrency = _validate_positive_concurrency(max_concurrency)
     rule.updated_at = utcnow()
     session.flush()
+    project = _load_project(session, project_id)
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -765,6 +1070,9 @@ def delete_scope_rule(
     rule = _load_scope_rule(session, project_id, rule_id)
     before = _rule_snapshot(rule)
     session.delete(rule)
+    session.flush()
+    project = _load_project(session, project_id)
+    _refresh_initial_assessment(session, project)
     record_audit_event(
         session,
         actor_id=actor_id,

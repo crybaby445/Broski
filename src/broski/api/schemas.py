@@ -17,6 +17,11 @@ class ProjectCreate(BaseModel):
     restrictions: dict[str, Any] = Field(default_factory=dict)
     schedule_start: datetime | None = None
     schedule_end: datetime | None = None
+    default_objective: str | None = Field(default=None, max_length=4000)
+    goals: list[str] = Field(default_factory=list)
+    default_max_tasks: int = Field(default=12, ge=1, le=12)
+    default_allow_recon_loop: bool = True
+    default_orchestration_mode: Literal["standard", "autonomous"] = "autonomous"
 
 
 class ProjectUpdate(BaseModel):
@@ -29,6 +34,11 @@ class ProjectUpdate(BaseModel):
     restrictions: dict[str, Any] | None = None
     schedule_start: datetime | None = None
     schedule_end: datetime | None = None
+    default_objective: str | None = Field(default=None, max_length=4000)
+    goals: list[str] | None = None
+    default_max_tasks: int | None = Field(default=None, ge=1, le=12)
+    default_allow_recon_loop: bool | None = None
+    default_orchestration_mode: Literal["standard", "autonomous"] | None = None
 
 
 class AuthorizationUpsert(BaseModel):
@@ -54,6 +64,32 @@ class ScopeRuleCreate(BaseModel):
     max_rate_per_second: float | None = Field(default=None, gt=0)
     max_concurrency: int | None = Field(default=None, ge=1)
     confirm: bool = False
+
+
+class AgentBudgetLimitsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_turns: int | None = Field(default=None, ge=0)
+    max_tool_calls: int | None = Field(default=None, ge=0)
+    max_tokens: int | None = Field(default=None, ge=0)
+    max_cost_micros: int | None = Field(default=None, ge=0)
+    max_runtime_seconds: int | None = Field(default=None, ge=0)
+    max_child_agents: int | None = Field(default=None, ge=0)
+    max_delegation_depth: int | None = Field(default=None, ge=0)
+    max_concurrent_tasks: int | None = Field(default=None, ge=0)
+
+
+class AgentCampaignCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str = Field(min_length=1, max_length=4000)
+    success_criteria: list[str] = Field(default_factory=list)
+    constraints: dict[str, Any] = Field(default_factory=dict)
+    budget: AgentBudgetLimitsInput | None = None
+    no_progress_threshold: int = Field(default=2, ge=1, le=50)
+    no_progress_action: Literal["pause", "terminate"] = "terminate"
+    start: bool = True
+    allowed_agents: list[str] | None = None
 
 
 class PolicyEvaluateRequest(BaseModel):
@@ -103,6 +139,11 @@ class ProjectResponse(ORMResponse):
     status: str
     owner_id: str | None
     exploitation_mode: str = "copilot"
+    default_objective: str | None = None
+    goals: list[str] = Field(default_factory=list)
+    default_max_tasks: int = 12
+    default_allow_recon_loop: bool = True
+    default_orchestration_mode: str = "autonomous"
     restrictions: dict[str, Any]
     schedule_start: datetime | None
     schedule_end: datetime | None
@@ -112,6 +153,53 @@ class ProjectResponse(ORMResponse):
     scope_rules: list[ScopeRuleResponse] = Field(default_factory=list)
 
 
+class AssessmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: str | None = Field(default=None, max_length=4000)
+    goals: list[str] | None = None
+    label: str | None = Field(default=None, max_length=255)
+    name: str | None = Field(default=None, max_length=255)
+    exploitation_mode: Literal["copilot", "auto"] | None = None
+    orchestration_mode: Literal["standard", "autonomous"] | None = None
+    max_tasks: int | None = Field(default=None, ge=1, le=12)
+    allow_recon_loop: bool | None = None
+    start: bool = True
+    background: bool = True
+    scheduled_for: datetime | None = None
+
+
+class AssessmentResponse(BaseModel):
+    id: str
+    project_id: str
+    run_number: int
+    label: str | None = None
+    name: str | None = None
+    status: str
+    objective: str | None = None
+    goals_snapshot: list[str] = Field(default_factory=list)
+    authorization_snapshot: dict[str, Any] | None = None
+    scope_snapshot: list[dict[str, Any]] = Field(default_factory=list)
+    config_snapshot: dict[str, Any] = Field(default_factory=dict)
+    config_hash: str
+    exploitation_mode: str
+    orchestration_mode: str
+    max_tasks: int
+    allow_recon_loop: bool
+    created_by: str
+    created_at: datetime | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    updated_at: datetime | None = None
+    plan_id: str | None = None
+
+
+class AssessmentCancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(default=None, max_length=500)
+
+
 class AuditEventResponse(ORMResponse):
     id: int
     actor_id: str
@@ -119,6 +207,7 @@ class AuditEventResponse(ORMResponse):
     entity_type: str
     entity_id: str
     project_id: str | None
+    assessment_id: str | None = None
     before: dict[str, Any] | None = Field(default=None, validation_alias="before_state")
     after: dict[str, Any] | None = Field(default=None, validation_alias="after_state")
     details: dict[str, Any] | None = None
@@ -131,6 +220,23 @@ class ToolSpecResponse(BaseModel):
     requires_approval: bool
     implemented: bool
     description: str
+
+
+class AgentCapabilityResponse(BaseModel):
+    id: str
+    domain: str
+    description: str
+    execution_class: str
+    risk_tier: int
+    approval_policy: str
+    inputs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
+    preconditions: list[str] = Field(default_factory=list)
+    tool_methods: list[str] = Field(default_factory=list)
+    agent_definition_ids: list[str] = Field(default_factory=list)
+    produces_evidence: bool = False
+    evidence_kinds: list[str] = Field(default_factory=list)
+    progress_signals: list[str] = Field(default_factory=list)
 
 
 class NucleiTemplateResponse(BaseModel):
@@ -339,6 +445,7 @@ class AnalysisSummaryResponse(BaseModel):
 
 class ProjectSummaryResponse(BaseModel):
     project_id: str
+    assessment_id: str | None = None
     active: bool
     state_hash: str
     assets: int

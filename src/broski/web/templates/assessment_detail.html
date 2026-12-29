@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Assessment #{{ assessment.run_number }} — {{ project.name }} — Broski AI{% endblock %}
+{% block content %}
+<a class="back-link" href="/projects/{{ project.id }}">← Back to project template</a>
+<section class="hero-panel">
+  <p class="eyebrow">// assessment run · {{ assessment.id }}</p>
+  <div class="page-head">
+    <div>
+      <h1>{{ project.name }} · Run #{{ assessment.run_number }}</h1>
+      <p class="subtitle">{{ assessment.label or assessment.name or "Assessment run" }} · frozen snapshot {{ assessment.config_hash[:12] }}</p>
+    </div>
+    <div class="status-row">
+      <span class="badge" data-status="{{ assessment.status }}">{{ assessment.status }}</span>
+      <span class="badge">{{ assessment.exploitation_mode }}</span>
+    </div>
+  </div>
+  <p class="muted">Objective: {{ assessment.objective or "—" }}</p>
+  {% if assessment.goals_snapshot %}<p class="muted">Goals: {{ assessment.goals_snapshot | join(" · ") }}</p>{% endif %}
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-value">{{ assets | length }}</div><div class="stat-label">Assets</div></div>
+    <div class="stat"><div class="stat-value">{{ services | length }}</div><div class="stat-label">Services</div></div>
+    <div class="stat"><div class="stat-value">{{ findings | length }}</div><div class="stat-label">Findings</div></div>
+    <div class="stat"><div class="stat-value">{{ evidences | length }}</div><div class="stat-label">Evidence</div></div>
+    <div class="stat"><div class="stat-value">{{ jobs | length }}</div><div class="stat-label">Jobs</div></div>
+    <div class="stat"><div class="stat-value">{{ reports | length }}</div><div class="stat-label">Reports</div></div>
+  </div>
+  <div class="form-actions">
+    <form method="post" action="/ui/assessments/{{ assessment.id }}/cancel">
+      <button class="btn-secondary" type="submit">Cancel assessment</button>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Evidence and findings</h2></div>
+  {% if findings %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Severity</th><th>Title</th><th>Status</th><th>CVEs</th></tr></thead>
+    <tbody>{% for finding in findings %}<tr>
+      <td><span class="badge" data-priority="{{ finding.severity }}">{{ finding.severity }}</span></td>
+      <td><a href="/findings/{{ finding.id }}">{{ finding.title }}</a></td>
+      <td>{{ finding.validation_status }}</td>
+      <td>{{ finding.cve_refs | join(", ") }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No findings for this assessment.</p>{% endif %}
+  <h3>Evidence</h3>
+  {% if evidences %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Kind</th><th>File</th><th>SHA-256</th></tr></thead>
+    <tbody>{% for item in evidences %}<tr>
+      <td><a href="/evidence/{{ item.id }}"><code>{{ item.kind }}</code></a></td>
+      <td>{{ item.filename }}</td><td class="mono">{{ item.sha256[:16] }}…</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No evidence for this assessment.</p>{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Plans, jobs and reports</h2></div>
+  <h3>Plans</h3>
+  {% if plans %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Plan</th><th>Status</th><th>Tasks</th><th>Objective</th></tr></thead>
+    <tbody>{% for plan in plans %}<tr>
+      <td><a href="/plans/{{ plan.id }}"><code>{{ plan.id[:8] }}</code></a></td>
+      <td><span class="badge" data-status="{{ plan.status }}">{{ plan.status }}</span></td>
+      <td>{{ plan.tasks | length }} / {{ plan.max_tasks }}</td>
+      <td>{{ plan.objective or "" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No plans for this assessment.</p>{% endif %}
+  <h3>Jobs</h3>
+  {% if jobs %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Job</th><th>Method</th><th>Target</th><th>Status</th><th>Error</th></tr></thead>
+    <tbody>{% for job in jobs %}<tr>
+      <td><a href="/jobs/{{ job.id }}"><code>{{ job.id[:8] }}</code></a></td>
+      <td><code>{{ job.method }}</code></td><td>{{ job.target }}{% if job.port %}:{{ job.port }}{% endif %}</td>
+      <td><span class="badge" data-status="{{ job.status }}">{{ job.status }}</span></td>
+      <td>{{ job.error or "" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No jobs for this assessment.</p>{% endif %}
+  <h3>Reports</h3>
+  {% if reports %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Report</th><th>Type</th><th>Status</th><th>Generated</th></tr></thead>
+    <tbody>{% for report in reports %}<tr>
+      <td><a href="/reports/{{ report.id }}">{{ report.title }}</a></td>
+      <td>{{ report.report_type }}</td>
+      <td><span class="badge" data-status="{{ report.status }}">{{ report.status }}</span></td>
+      <td class="muted">{{ report.created_at }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No reports for this assessment.</p>{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Research, validation and exploitation</h2></div>
+  <p class="muted">Research items: {{ research_items | length }} · Validation records: {{ validation_records | length }} · Exploitation requests: {{ exploitation_requests | length }}</p>
+  {% if exploitation_requests %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Request</th><th>Action</th><th>Status</th><th>Outcome</th></tr></thead>
+    <tbody>{% for item in exploitation_requests %}<tr>
+      <td><a href="/exploitation/{{ item.id }}"><code>{{ item.id[:8] }}</code></a></td>
+      <td><code>{{ item.action }}</code></td>
+      <td><span class="badge" data-status="{{ item.status }}">{{ item.status }}</span></td>
+      <td>{{ item.outcome or "" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Assessment audit</h2></div>
+  {% if audit_events %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Action</th><th>Actor</th><th>Entity</th><th>Created</th></tr></thead>
+    <tbody>{% for event in audit_events %}<tr>
+      <td><code>{{ event.action }}</code></td><td>{{ event.actor_id }}</td>
+      <td>{{ event.entity_type }} <code>{{ event.entity_id[:8] }}</code></td>
+      <td class="muted">{{ event.created_at }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No audit events for this assessment.</p>{% endif %}
+</section>
+{% endblock %}

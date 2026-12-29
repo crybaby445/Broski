@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,12 +22,18 @@ from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.registry import AGENT_REGISTRY
 from broski.agents.research_specialists import run_research_analysis_suite
 from broski.agents.results import TaskResult
+from broski.agents.runtime import (
+    build_agent_limits,
+    resume_agent_session,
+    run_agent_loop,
+)
 from broski.agents.skills import Skill, build_system_prompt, get_skill
 from broski.agents.validation_specialists import run_validation_analysis_suite
 from broski.core.config import Settings
 from broski.core.errors import BroskiError, ValidationError
 from broski.db.models import (
     AgentRun,
+    Assessment,
     AssessmentPlan,
     AssessmentProject,
     Evidence,
@@ -35,6 +42,7 @@ from broski.db.models import (
     Report,
     utcnow,
 )
+from broski.domain import agent_campaigns as agent_campaigns_service
 from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import inventory as inventory_service
@@ -46,6 +54,10 @@ from broski.domain import recon as recon_service
 from broski.domain import reports as reports_service
 from broski.domain import research as research_service
 from broski.domain import validation as validation_service
+from broski.domain.assessments import (
+    assessment_context_for,
+    effective_project,
+)
 from broski.domain.audit import record_audit_event
 
 MAX_PLAN_TASKS = 12
@@ -145,6 +157,85 @@ def validate_plan_task(task_type: str, parameters: Any) -> dict[str, Any]:
                 code="invalid_plan_task",
             )
         return {}
+    if task_type == "agent_loop":
+        allowed = {
+            "goal",
+            "agent_id",
+            "max_turns",
+            "max_tool_calls",
+            "max_tokens",
+            "max_cost_micros",
+            "max_runtime_seconds",
+            "no_progress_threshold",
+            "no_progress_action",
+        }
+        unknown = set(parameters) - allowed
+        if unknown:
+            raise ValidationError(
+                f"Unknown agent_loop parameters: {sorted(unknown)}",
+                code="invalid_plan_task",
+            )
+        goal = parameters.get("goal")
+        if not isinstance(goal, str) or not goal.strip() or len(goal.strip()) > 4000:
+            raise ValidationError(
+                "agent_loop requires goal between 1 and 4000 characters",
+                code="invalid_plan_task",
+            )
+        agent_id = parameters.get("agent_id", "bounded_agent")
+        if (
+            not isinstance(agent_id, str)
+            or re.fullmatch(r"^[a-z][a-z0-9_]{0,63}$", agent_id) is None
+            or AGENT_REGISTRY.get_definition(agent_id) is None
+        ):
+            raise ValidationError(
+                f"Unknown agent_loop agent_id '{agent_id}'",
+                code="invalid_plan_task",
+            )
+        normalized: dict[str, Any] = {"goal": goal.strip(), "agent_id": agent_id}
+        for field_name in ("max_turns", "max_tool_calls", "max_cost_micros"):
+            if field_name in parameters:
+                value = parameters[field_name]
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise ValidationError(
+                        f"{field_name} must be a non-negative integer",
+                        code="invalid_plan_task",
+                    )
+                if field_name in ("max_turns", "max_tool_calls") and value > 100:
+                    raise ValidationError(
+                        f"{field_name} must be between 0 and 100",
+                        code="invalid_plan_task",
+                    )
+                normalized[field_name] = value
+        for field_name in ("max_tokens", "max_runtime_seconds"):
+            if field_name in parameters:
+                value = parameters[field_name]
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise ValidationError(
+                        f"{field_name} must be a non-negative integer",
+                        code="invalid_plan_task",
+                    )
+                normalized[field_name] = value
+        if "no_progress_threshold" in parameters:
+            threshold = parameters["no_progress_threshold"]
+            if (
+                isinstance(threshold, bool)
+                or not isinstance(threshold, int)
+                or not 1 <= threshold <= 20
+            ):
+                raise ValidationError(
+                    "no_progress_threshold must be an integer between 1 and 20",
+                    code="invalid_plan_task",
+                )
+            normalized["no_progress_threshold"] = threshold
+        if "no_progress_action" in parameters:
+            action = parameters["no_progress_action"]
+            if action not in ("terminate", "pause"):
+                raise ValidationError(
+                    "no_progress_action must be 'terminate' or 'pause'",
+                    code="invalid_plan_task",
+                )
+            normalized["no_progress_action"] = action
+        return normalized
     unknown = set(parameters) - {"report_type"}
     if unknown:
         raise ValidationError(
@@ -168,11 +259,13 @@ def _default_tasks(
 ) -> list[dict[str, Any]]:
     tasks: list[dict[str, Any]] = []
     if allow_recon_loop:
-        tasks.append({"task_type": "recon_loop", "parameters": {"max_iterations": 3}})
+        tasks.append({"task_type": "recon_loop", "parameters": {"max_iterations": 8}})
     if autonomous:
         tasks.append({"task_type": "recon_suite", "parameters": {}})
         tasks.append({"task_type": "research_suite", "parameters": {}})
         tasks.append({"task_type": "validation_suite", "parameters": {}})
+        if allow_recon_loop:
+            tasks.append({"task_type": "exploitation_suite", "parameters": {}})
         tasks.extend(
             [
                 {"task_type": "analysis_vuln", "parameters": {}},
@@ -184,7 +277,15 @@ def _default_tasks(
                 },
             ]
         )
-        return tasks[:max_tasks]
+        if len(tasks) <= max_tasks:
+            return tasks
+        selected = tasks[:max_tasks]
+        if max_tasks >= 1:
+            selected[-1] = {
+                "task_type": "report_generate",
+                "parameters": {"report_type": "technical"},
+            }
+        return selected
     tasks.extend(
         [
             {"task_type": "analysis_recon", "parameters": {}},
@@ -293,8 +394,13 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def _build_plan_preflight(
-    project: AssessmentProject, *, allow_recon_loop: bool
+    project: AssessmentProject,
+    *,
+    allow_recon_loop: bool,
+    use_snapshot: bool = True,
 ) -> dict[str, Any]:
+    if use_snapshot:
+        project = effective_project(project)  # type: ignore[assignment]
     now = utcnow()
     authorization = project.authorization
     authorization_present = authorization is not None
@@ -340,7 +446,7 @@ def _revalidate_plan_preflight(
     )
     requires_active = bool(plan.allow_recon_loop or has_active_task)
     preflight = _build_plan_preflight(
-        project, allow_recon_loop=requires_active
+        project, allow_recon_loop=requires_active, use_snapshot=False
     )
     preflight["active_required"] = requires_active
     preflight["passed"] = (
@@ -830,6 +936,7 @@ def _append_replan_tasks(
 
 
 def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str, Any]:
+    project = effective_project(project)  # type: ignore[assignment]
     return {
         "project_id": project.id,
         "name": project.name,
@@ -861,6 +968,20 @@ def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str,
             session, project
         ),
     }
+
+
+def _map_agent_session_status(session_status: str) -> str:
+    if session_status == "completed":
+        return "completed"
+    if session_status == "cancelled":
+        return "cancelled"
+    if session_status == "failed":
+        return "failed"
+    if session_status in ("blocked", "terminated"):
+        return "blocked"
+    if session_status.startswith("waiting_"):
+        return "awaiting_approval"
+    return "blocked"
 
 
 def _map_loop_status(loop_status: str) -> str:
@@ -907,6 +1028,60 @@ def _settle_awaiting_task(
     actor_id: str,
     provider: LLMProvider | None,
 ) -> None:
+    if task.task_type == "agent_loop":
+        if not task.agent_session_id:
+            task.status = "failed"
+            task.error = "Awaiting agent_loop task has no linked agent session"
+            task.finished_at = utcnow()
+            task.updated_at = utcnow()
+            session.flush()
+            record_audit_event(
+                session,
+                actor_id=actor_id,
+                action="plan.task_settled",
+                entity_type="plan_task",
+                entity_id=task.id,
+                project_id=plan.project_id,
+                details=plans_service.plan_task_snapshot(task),
+            )
+            session.commit()
+            return
+        agent_session = resume_agent_session(
+            session,
+            settings=settings,
+            session_id=task.agent_session_id,
+            actor_id=actor_id,
+            provider=provider,
+        )
+        task.status = _map_agent_session_status(agent_session.status)
+        task.output_summary = {
+            "agent_session": agent_campaigns_service.session_snapshot(agent_session),
+            "outcome": agent_session.outcome,
+            "termination_reason": agent_session.termination_reason,
+        }
+        if task.status == "awaiting_approval":
+            task.error = None
+        elif task.status in ("blocked", "failed", "cancelled"):
+            task.error = (
+                agent_session.error
+                or agent_session.termination_reason
+                or f"Agent session {agent_session.status}"
+            )
+        if task.status != "awaiting_approval":
+            task.finished_at = utcnow()
+        task.updated_at = utcnow()
+        session.flush()
+        record_audit_event(
+            session,
+            actor_id=actor_id,
+            action="plan.task_settled",
+            entity_type="plan_task",
+            entity_id=task.id,
+            project_id=plan.project_id,
+            details=plans_service.plan_task_snapshot(task),
+        )
+        session.commit()
+        return
     if task.task_type != "recon_loop" or not task.loop_run_id:
         task.status = "failed"
         task.error = "Awaiting task has no linked recon loop"
@@ -1153,6 +1328,9 @@ def _finalize_cycle(
         project_id=plan.project_id,
         details=core_summary,
     )
+    from broski.domain import assessments as assessments_service
+
+    assessments_service.sync_assessment_from_plan(session, plan)
     session.commit()
     return plans_service.get_plan(session, plan.id)
 
@@ -1165,6 +1343,7 @@ def _cancel_requested(session: Session, plan_id: str) -> bool:
 
 
 def _concurrency_limit(settings: Settings, project: AssessmentProject) -> int:
+    project = effective_project(project)  # type: ignore[assignment]
     configured = settings.plans.max_concurrent_tasks
     restriction = (project.restrictions or {}).get("max_concurrent_plan_tasks")
     if (
@@ -1181,12 +1360,50 @@ def _run_plan_task_in_thread(
     *,
     settings: Settings,
     project_id: str,
+    assessment_id: str | None = None,
     task_type: str,
     parameters: dict[str, Any],
     actor_id: str,
     provider: LLMProvider | None,
 ) -> dict[str, Any]:
     with Session(bind=session_bind, expire_on_commit=False) as task_session:
+        from broski.db.assessment_context import use_assessment_context
+
+        assessment = (
+            task_session.get(Assessment, assessment_id) if assessment_id else None
+        )
+        if assessment is None:
+            from broski.domain import assessments as assessments_service
+
+            assessment = assessments_service.latest_assessment(task_session, project_id)
+        context_manager = (
+            use_assessment_context(assessment_context_for(assessment))
+            if assessment is not None
+            else use_assessment_context(None)
+        )
+        with context_manager:
+            return _run_plan_task_body(
+                task_session,
+                settings=settings,
+                project_id=project_id,
+                task_type=task_type,
+                parameters=parameters,
+                actor_id=actor_id,
+                provider=provider,
+            )
+
+
+def _run_plan_task_body(
+    task_session: Session,
+    *,
+    settings: Settings,
+    project_id: str,
+    task_type: str,
+    parameters: dict[str, Any],
+    actor_id: str,
+    provider: LLMProvider | None,
+) -> dict[str, Any]:
+    if True:
         registry_spec = AGENT_REGISTRY.get(task_type)
         if registry_spec is None or not registry_spec.available:
             return {
@@ -1323,6 +1540,46 @@ def _run_plan_task_in_thread(
                 "error": error,
                 "retryable": retryable,
             }
+        if task_type == "agent_loop":
+            goal = str(parameters.get("goal", "")).strip()
+            agent_id = str(parameters.get("agent_id", "bounded_agent"))
+            limits = build_agent_limits(settings, parameters)
+            agent_session = run_agent_loop(
+                task_session,
+                settings=settings,
+                project_id=project_id,
+                actor_id=actor_id,
+                goal=goal,
+                agent_definition_id=agent_id,
+                budget_limits=limits,
+                no_progress_threshold=int(parameters.get("no_progress_threshold", 3)),
+                no_progress_action=str(
+                    parameters.get("no_progress_action", "terminate")
+                ),
+                provider=provider,
+                worker_id="plan-worker",
+            )
+            task_status = _map_agent_session_status(agent_session.status)
+            error = None
+            if task_status in ("blocked", "failed", "cancelled"):
+                error = (
+                    agent_session.error
+                    or agent_session.termination_reason
+                    or f"Agent session {agent_session.status}"
+                )
+            return {
+                "status": task_status,
+                "output_summary": {
+                    "agent_session": agent_campaigns_service.session_snapshot(
+                        agent_session
+                    ),
+                    "outcome": agent_session.outcome,
+                    "termination_reason": agent_session.termination_reason,
+                },
+                "agent_session_id": agent_session.id,
+                "error": error,
+                "retryable": False,
+            }
         if task_type == "report_generate":
             report_type = str(parameters.get("report_type", "technical"))
             report = reports_service.generate_report(
@@ -1364,6 +1621,9 @@ def _apply_task_result(
     loop_run_id = result.get("loop_run_id")
     if isinstance(loop_run_id, str) and loop_run_id:
         task.loop_run_id = loop_run_id
+    agent_session_id = result.get("agent_session_id")
+    if isinstance(agent_session_id, str) and agent_session_id:
+        task.agent_session_id = agent_session_id
     report_id = result.get("report_id")
     if isinstance(report_id, str) and report_id:
         task.report_id = report_id
@@ -1536,10 +1796,12 @@ def _execute_plan_cycle(
                     "Use authoritative tools only through allowlisted tasks; passive recon "
                     "agents before active recon_loop; run research_suite/research agents on "
                     "recon results, then validation_suite/validation agents to confirm or "
-                    "refute research items before vulnerability analysis and reporting; "
-                    "exploitation_suite may prepare catalog PoCs for confirmed items only "
-                    "(copilot mode waits for operator approval; auto mode executes within "
-                    "scope/policy gates); use "
+                    "refute research items before exploitation, vulnerability analysis and "
+                    "reporting; if allow_recon_loop is true and max_tasks allows, include "
+                    "exploitation_suite after validation_suite and keep report_generate as "
+                    "the final task; exploitation_suite may prepare catalog PoCs for "
+                    "confirmed items only (copilot mode waits for operator approval; auto "
+                    "mode executes within scope/policy gates); use "
                     "recon/research/validation gaps to prioritize and replan within limits. "
                     "Never expand scope or self-approve."
                 ),
@@ -1777,6 +2039,7 @@ def _execute_plan_cycle(
                                 session.get_bind(),
                                 settings=settings,
                                 project_id=plan.project_id,
+                                assessment_id=plan.assessment_id,
                                 task_type=task.task_type,
                                 parameters=dict(task.parameters),
                                 actor_id=actor_id,
