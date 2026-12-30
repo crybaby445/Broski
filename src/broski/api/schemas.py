@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+ReconApprovalPolicy = Literal["auto", "consequential", "active"]
+
 
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -17,11 +19,35 @@ class ProjectCreate(BaseModel):
     restrictions: dict[str, Any] = Field(default_factory=dict)
     schedule_start: datetime | None = None
     schedule_end: datetime | None = None
-    default_objective: str | None = Field(default=None, max_length=4000)
-    goals: list[str] = Field(default_factory=list)
+    description: str | None = Field(default=None, max_length=4000)
+    goal: str | None = Field(default=None, max_length=4000)
     default_max_tasks: int = Field(default=12, ge=1, le=12)
     default_allow_recon_loop: bool = True
     default_orchestration_mode: Literal["standard", "autonomous"] = "autonomous"
+    default_recon_approval_policy: ReconApprovalPolicy = "auto"
+
+
+class ProjectPreflightRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_url: str | None = Field(default=None, max_length=2048)
+    authorizer: str | None = Field(default=None, max_length=200)
+    approval_reference: str | None = Field(default=None, max_length=200)
+    authorized_targets: list[str] = Field(default_factory=list)
+    target_type: Literal["cidr", "ip", "domain"] | None = None
+    target_value: str | None = Field(default=None, max_length=255)
+    ports: list[int] | None = None
+    protocols: list[str] | None = None
+    methods: list[str] | None = None
+    exploitation_mode: Literal["copilot", "auto"] | None = None
+    exploitation_mode_confirm: bool = False
+    default_max_tasks: int | None = Field(default=None, ge=1, le=12)
+
+
+class ProjectCloneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class ProjectUpdate(BaseModel):
@@ -34,11 +60,12 @@ class ProjectUpdate(BaseModel):
     restrictions: dict[str, Any] | None = None
     schedule_start: datetime | None = None
     schedule_end: datetime | None = None
-    default_objective: str | None = Field(default=None, max_length=4000)
-    goals: list[str] | None = None
+    description: str | None = Field(default=None, max_length=4000)
+    goal: str | None = Field(default=None, max_length=4000)
     default_max_tasks: int | None = Field(default=None, ge=1, le=12)
     default_allow_recon_loop: bool | None = None
     default_orchestration_mode: Literal["standard", "autonomous"] | None = None
+    default_recon_approval_policy: ReconApprovalPolicy | None = None
 
 
 class AuthorizationUpsert(BaseModel):
@@ -139,11 +166,12 @@ class ProjectResponse(ORMResponse):
     status: str
     owner_id: str | None
     exploitation_mode: str = "copilot"
-    default_objective: str | None = None
-    goals: list[str] = Field(default_factory=list)
+    description: str | None = None
+    goal: str = ""
     default_max_tasks: int = 12
     default_allow_recon_loop: bool = True
     default_orchestration_mode: str = "autonomous"
+    default_recon_approval_policy: str = "auto"
     restrictions: dict[str, Any]
     schedule_start: datetime | None
     schedule_end: datetime | None
@@ -151,6 +179,15 @@ class ProjectResponse(ORMResponse):
     updated_at: datetime
     authorization: AuthorizationResponse | None = None
     scope_rules: list[ScopeRuleResponse] = Field(default_factory=list)
+
+
+class AssessmentLLMBudgetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_calls: int | None = Field(default=40, ge=1, le=1000)
+    max_total_tokens: int | None = Field(default=200000, ge=1)
+    phase_max_calls: dict[str, int] = Field(default_factory=dict)
+    unlimited_confirmed: bool = False
 
 
 class AssessmentCreate(BaseModel):
@@ -164,6 +201,8 @@ class AssessmentCreate(BaseModel):
     orchestration_mode: Literal["standard", "autonomous"] | None = None
     max_tasks: int | None = Field(default=None, ge=1, le=12)
     allow_recon_loop: bool | None = None
+    recon_approval_policy: ReconApprovalPolicy | None = None
+    llm_budget: AssessmentLLMBudgetInput | None = None
     start: bool = True
     background: bool = True
     scheduled_for: datetime | None = None
@@ -183,9 +222,14 @@ class AssessmentResponse(BaseModel):
     config_snapshot: dict[str, Any] = Field(default_factory=dict)
     config_hash: str
     exploitation_mode: str
+    recon_approval_policy: str = "auto"
     orchestration_mode: str
     max_tasks: int
     allow_recon_loop: bool
+    llm_budget: dict[str, Any] | None = None
+    llm_calls: int = 0
+    llm_total_tokens: int = 0
+    llm_phase_calls: dict[str, int] = Field(default_factory=dict)
     created_by: str
     created_at: datetime | None = None
     started_at: datetime | None = None
@@ -641,6 +685,9 @@ class ResearchSuiteResponse(BaseModel):
     item_count: int
     item_ids: list[str]
     cve_count: int
+    intel_status: str = "ok"
+    intel_errors: list[str] = Field(default_factory=list)
+    failure_codes: list[str] = Field(default_factory=list)
 
 
 class ValidationRecordResponse(ORMResponse):

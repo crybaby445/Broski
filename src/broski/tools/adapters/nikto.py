@@ -9,6 +9,7 @@ from broski.tools.adapters.external import (
     check_external_tool_version,
     target_http_target,
 )
+from broski.tools.adapters.fingerprint import derive_product_version
 from broski.tools.base import (
     FindingObservation,
     ServiceObservation,
@@ -21,6 +22,45 @@ from broski.tools.base import (
 from broski.tools.runner import run_command
 
 _FINDING_RE = re.compile(r"^\+\s+\[(\d+)\]\s+(\S+):\s+(.*)$")
+
+
+def _nikto_severity(message: str) -> tuple[str, str | None]:
+    lowered = message.lower()
+    if any(
+        token in lowered
+        for token in (
+            "put' allows clients",
+            "http method 'put'",
+            "file upload",
+            "remote code execution",
+            "command execution",
+            "sql injection",
+        )
+    ):
+        return "high", "CWE-434"
+    if any(
+        token in lowered
+        for token in (
+            "manager",
+            "host-manager",
+            "directory listing",
+            "authentication bypass",
+        )
+    ):
+        return "medium", "CWE-284"
+    if any(
+        token in lowered
+        for token in (
+            "missing",
+            "not set",
+            "deprecated",
+            "information disclosure",
+            "documentation",
+            "examples",
+        )
+    ):
+        return "low", "CWE-200"
+    return "info", None
 
 
 class NiktoAdapter(ToolAdapter):
@@ -36,13 +76,27 @@ class NiktoAdapter(ToolAdapter):
             version_args=("-Version",),
         )
         timeout_seconds = max(1, int(context.settings.http_timeout_seconds))
+        command_timeout = max(
+            5.0,
+            min(
+                float(context.settings.command_timeout_seconds),
+                float(context.settings.nikto_command_timeout_seconds),
+            ),
+        )
+        maxtime_seconds = max(
+            1,
+            min(
+                int(context.settings.nikto_maxtime_seconds),
+                max(1, int(command_timeout) - 2),
+            ),
+        )
         argv = [
             context.settings.nikto_path,
             "-host",
             target.display_url,
             "-nointeractive",
             "-maxtime",
-            f"{context.settings.nikto_maxtime_seconds}s",
+            f"{maxtime_seconds}s",
             "-timeout",
             str(timeout_seconds),
             "-Tuning",
@@ -55,12 +109,14 @@ class NiktoAdapter(ToolAdapter):
         result = run_command(
             argv,
             cwd=context.workspace,
-            timeout_seconds=context.settings.command_timeout_seconds,
+            timeout_seconds=command_timeout,
             max_output_bytes=context.settings.max_output_bytes,
         )
         stderr_preview = result.stderr.decode("utf-8", errors="replace")[:500]
         if result.timed_out:
-            raise ToolExecutionError("nikto timed out")
+            raise ToolExecutionError(
+                f"nikto timed out after {int(command_timeout)}s"
+            )
         if result.returncode != 0:
             raise ToolExecutionError(
                 f"nikto exited with code {result.returncode}: {stderr_preview}"
@@ -85,11 +141,13 @@ class NiktoAdapter(ToolAdapter):
                     "message": message.strip(),
                 }
             )
+            severity, cwe = _nikto_severity(message)
             observations.append(
                 FindingObservation(
                     title=f"Nikto {item_id}: {path}",
                     description=message.strip()[:2000],
-                    severity="info",
+                    severity=severity,
+                    cwe=cwe,
                     details={"scanner": "nikto", "item_id": item_id, "path": path},
                 )
             )
@@ -104,6 +162,9 @@ class NiktoAdapter(ToolAdapter):
             "stderr_preview": stderr_preview,
             "command": result.argv,
         }
+        product, version = derive_product_version(
+            " ".join(str(item.get("message") or "") for item in findings)
+        )
         scheme_name = "https" if target.scheme == "https" else "http"
         return ToolResult(
             summary=summary,
@@ -116,6 +177,8 @@ class NiktoAdapter(ToolAdapter):
                     port=target.port,
                     protocol="tcp",
                     name=scheme_name,
+                    product=product,
+                    version=version,
                     details={"scanner": "nikto", "finding_count": len(findings)},
                 )
             ],

@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import shutil
+import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -56,6 +59,7 @@ _METHOD_RANK = {
     "http_methods": 3,
     "httpx": 4,
     "whatweb": 5,
+    "http_crawl": 6,
     "tls_check": 6,
     "nmap": 7,
     "naabu": 8,
@@ -157,7 +161,65 @@ def _job_key(job: Job) -> tuple[str, str, int | None, str | None]:
     )
 
 
-def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Candidate]:
+_EXTERNAL_BINARY_ATTRS: dict[str, str] = {
+    "amass": "amass_path",
+    "feroxbuster": "feroxbuster_path",
+    "ffuf": "ffuf_path",
+    "gobuster": "gobuster_path",
+    "httpx": "httpx_path",
+    "katana": "katana_path",
+    "naabu": "naabu_path",
+    "nikto": "nikto_path",
+    "nmap": "nmap_path",
+    "nuclei": "nuclei_path",
+    "subfinder": "subfinder_path",
+    "whatweb": "whatweb_path",
+    "wpscan": "wpscan_path",
+}
+_TOOL_READY_CACHE: dict[tuple[str, str], bool] = {}
+
+
+def _tool_available(method: str, settings: Any) -> bool:
+    attr = _EXTERNAL_BINARY_ATTRS.get(method)
+    if attr is None:
+        return True
+    tool_settings = getattr(settings, "tools", settings)
+    configured = getattr(tool_settings, attr, None)
+    if not isinstance(configured, str) or not configured.strip():
+        return False
+    resolved = shutil.which(configured) or configured
+    cache_key = (method, resolved)
+    if cache_key in _TOOL_READY_CACHE:
+        return _TOOL_READY_CACHE[cache_key]
+    if not Path(resolved).is_file():
+        _TOOL_READY_CACHE[cache_key] = False
+        return False
+    if method == "httpx":
+        try:
+            probe = subprocess.run(
+                [resolved, "-version"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            ready = False
+        else:
+            combined = (probe.stdout + "\n" + probe.stderr).lower()
+            ready = probe.returncode == 0 and "httpx" in combined
+        _TOOL_READY_CACHE[cache_key] = ready
+        return ready
+    _TOOL_READY_CACHE[cache_key] = True
+    return True
+
+
+def _candidate_actions(
+    session: Session,
+    project: AssessmentProject,
+    *,
+    settings: Any = None,
+) -> list[_Candidate]:
     project = effective_project(project)  # type: ignore[assignment]
     authorization = project.authorization
     if authorization is None:
@@ -249,6 +311,14 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
                     candidates.append(candidate)
             if tcp_allowed and "whatweb" in permitted_methods:
                 candidate = _Candidate("whatweb", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
+            if (
+                tcp_allowed
+                and "http_crawl" in permitted_methods
+                and (identifier, port) in successful_http
+            ):
+                candidate = _Candidate("http_crawl", identifier, port, "tcp")
                 if candidate.key() not in existing_jobs:
                     candidates.append(candidate)
             if tcp_allowed and "tls_check" in permitted_methods:
@@ -357,7 +427,7 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
     unique: dict[tuple[str, str, int | None, str | None], _Candidate] = {}
     for candidate in candidates:
         unique.setdefault(candidate.key(), candidate)
-    return sorted(
+    ordered = sorted(
         unique.values(),
         key=lambda item: (
             _METHOD_RANK.get(item.method, 99),
@@ -365,6 +435,13 @@ def _candidate_actions(session: Session, project: AssessmentProject) -> list[_Ca
             item.port if item.port is not None else 0,
         ),
     )
+    if settings is not None:
+        ordered = [
+            candidate
+            for candidate in ordered
+            if _tool_available(candidate.method, settings)
+        ]
+    return ordered
 
 
 def _accumulate_usage(target: dict[str, Any], usage: dict[str, Any]) -> None:
@@ -545,16 +622,21 @@ def _drive_loop_run(
     remaining_tokens = max(
         0, settings.llm.max_total_tokens_per_analysis - initial_llm_tokens
     )
-    budgeted = (
-        BudgetedProvider(
-            provider,
-            max_calls=remaining_calls,
-            max_total_tokens=remaining_tokens,
+    budgeted: BudgetedProvider | None
+    if provider is not None and getattr(provider, "budget_managed", False):
+        budgeted = BudgetedProvider(provider)
+        llm_available = True
+    else:
+        budgeted = (
+            BudgetedProvider(
+                provider,
+                max_calls=remaining_calls,
+                max_total_tokens=remaining_tokens,
+            )
+            if provider is not None and remaining_calls > 0 and remaining_tokens > 0
+            else None
         )
-        if provider is not None and remaining_calls > 0 and remaining_tokens > 0
-        else None
-    )
-    llm_available = budgeted is not None
+        llm_available = budgeted is not None
     last_provider: str | None = None
     last_model: str | None = None
     usage_totals: dict[str, Any] = {}
@@ -573,7 +655,9 @@ def _drive_loop_run(
         while loop_run.iterations < loop_run.max_iterations:
             candidates = [
                 candidate
-                for candidate in _candidate_actions(session, project)
+                for candidate in _candidate_actions(
+                    session, project, settings=settings
+                )
                 if candidate.key() not in attempted
             ]
             if loop_skill is not None and loop_skill.manifest.allowed_methods:

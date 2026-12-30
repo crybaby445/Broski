@@ -246,8 +246,8 @@ def test_llm_config_endpoint_never_exposes_key_value(
     assert data["model"] == "deepseek-chat"
     assert data["api_key_env"] == "DEEPSEEK_API_KEY"
     assert data["api_key_present"] is True
-    assert data["max_calls_per_analysis"] == 8
-    assert data["max_total_tokens_per_analysis"] == 20000
+    assert data["max_calls_per_analysis"] == 40
+    assert data["max_total_tokens_per_analysis"] == 200000
     assert "super-secret-key-value" not in response.text
 
 

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Broski AI{% endblock %}
+{% block content %}
+<section class="hero-panel">
+  <p class="eyebrow">// operations overview</p>
+  <h1>Dashboard</h1>
+  <p class="subtitle">Assessment workspaces, active runs, and recent project templates at a glance.</p>
+  <div class="status-row" style="margin-top: 0.85rem;">
+    <span class="badge" data-status="active">Scope-gated execution</span>
+    <span class="badge" data-status="queued">Evidence hashed</span>
+    <span class="badge" data-status="approved">Human-approved reports</span>
+    <span class="badge">{{ stats.projects }} project template(s)</span>
+    <span class="badge">{{ stats.assessments }} assessment(s)</span>
+  </div>
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-value">{{ stats.projects }}</div><div class="stat-label">Project templates</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.assessments }}</div><div class="stat-label">Assessments</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.active }}</div><div class="stat-label">Active / draft runs</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.findings }}</div><div class="stat-label">Findings</div></div>
+    <div class="stat"><div class="stat-value">{{ stats.evidence }}</div><div class="stat-label">Evidence</div></div>
+    <div class="stat" data-tone="{{ 'warn' if stats.pending_approvals else '' }}"><div class="stat-value">{{ stats.pending_approvals }}</div><div class="stat-label">Pending approvals</div></div>
+  </div>
+  <div class="form-actions">
+    <a class="btn" href="/projects/new">+ New project template</a>
+    <a class="btn btn-secondary" href="/assessments">All assessments</a>
+    <a class="btn btn-secondary" href="/projects">All project templates</a>
+  </div>
+</section>
+
+<section class="card" id="assessment-workspaces">
+  <div class="card-head">
+    <h2>Assessment workspaces</h2>
+    <span class="muted mono">{{ projects | length }} total</span>
+  </div>
+  {% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+  {% if projects %}
+  <div class="project-grid">
+    {% for project in projects %}
+    {% set latest = latest_by_project.get(project.id) %}
+    <article class="project-card">
+      <h3><a href="/projects/{{ project.id }}">{{ project.name }}</a></h3>
+      <div class="project-meta">
+        <span class="badge" data-status="{{ project.status }}">{{ project.status }}</span>
+        <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "no authorization" }}</span>
+        <span class="badge" data-status="{{ project.exploitation_mode }}">exploit: {{ project.exploitation_mode }}</span>
+        {% if latest %}<span class="badge" data-status="{{ latest.status }}">run #{{ latest.run_number }}: {{ latest.status }}</span>{% endif %}
+      </div>
+      <div class="muted">{{ project.client or "Internal / no client set" }}</div>
+      <div class="project-stats">
+        <span><strong>{{ project.scope_rules | length }}</strong> scope rules</span>
+        <span>created {{ project.created_at }}</span>
+      </div>
+      <div class="form-actions">
+        {% if latest %}<a class="btn btn-small" href="/assessments/{{ latest.id }}">Open run #{{ latest.run_number }}</a>{% endif %}
+        <a class="btn btn-secondary btn-small" href="/projects/{{ project.id }}#assessments">Start assessment</a>
+      </div>
+      <details class="result-details project-delete">
+        <summary>Delete project</summary>
+        <form method="post" action="/ui/projects/{{ project.id }}/delete">
+          <label class="check">
+            <input type="checkbox" name="confirm" value="true" required>
+            <span>Confirm permanent deletion of this project</span>
+          </label>
+          <div class="form-actions"><button class="btn-danger btn-small" type="submit">Delete project</button></div>
+        </form>
+      </details>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">No assessment workspaces yet. Create a project template to get started.</div>
+  {% endif %}
+</section>
+
+<section class="card" id="recent-assessments">
+  <div class="card-head">
+    <h2>Recent assessments</h2>
+    <span class="muted mono">{{ assessments | length }} shown</span>
+  </div>
+  {% if assessments %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Run</th><th>Project</th><th>Status</th><th>Objective</th><th>Started</th><th>Finished</th></tr></thead>
+      <tbody>
+        {% for run in assessments %}
+        <tr>
+          <td><a href="/assessments/{{ run.id }}"><strong>#{{ run.run_number }}</strong> <code>{{ run.id[:8] }}</code></a></td>
+          <td><a href="/projects/{{ run.project_id }}">{{ project_names.get(run.project_id, run.project_id) }}</a></td>
+          <td><span class="badge" data-status="{{ run.status }}">{{ run.status }}</span></td>
+          <td>{{ (run.objective or "-")[:120] }}</td>
+          <td class="muted">{{ run.started_at or "-" }}</td>
+          <td class="muted">{{ run.finished_at or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No assessments yet. Open a project workspace and click "Start new assessment".</p>
+  {% endif %}
+</section>
+{% endblock %}

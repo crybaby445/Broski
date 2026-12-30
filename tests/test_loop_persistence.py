@@ -46,7 +46,13 @@ def _create_project(
     host: str,
     port: int,
 ) -> str:
-    created = client.post("/api/projects", json={"name": "Phase 6 Loop Lab"})
+    created = client.post(
+        "/api/projects",
+        json={
+            "name": "Phase 6 Loop Lab",
+            "default_recon_approval_policy": "consequential",
+        },
+    )
     assert created.status_code == 201
     project_id: str = created.json()["id"]
     auth = client.put(

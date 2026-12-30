@@ -92,7 +92,11 @@ def _create_loop_project(
 ) -> str:
     created = client.post(
         "/api/projects",
-        json={"name": "Loop Lab", "restrictions": restrictions or {}},
+        json={
+            "name": "Loop Lab",
+            "restrictions": restrictions or {},
+            "default_recon_approval_policy": "consequential",
+        },
     )
     assert created.status_code == 201
     project_id: str = created.json()["id"]

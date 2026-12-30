@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from broski.db.models import AssessmentProject, ScopeRule
 from broski.domain.assessments import effective_project
+from broski.domain.recon_approval import DEFAULT_RECON_APPROVAL_POLICY
 from broski.domain.scope import (
     DNSResolver,
     ScopeError,
@@ -64,6 +65,13 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         False,
         True,
         "Safe HTTP OPTIONS/Allow method discovery probe",
+    ),
+    "http_crawl": ToolSpec(
+        "http_crawl",
+        RiskTier.ACTIVE,
+        False,
+        True,
+        "Built-in same-origin HTML link crawler fallback",
     ),
     "httpx": ToolSpec(
         "httpx", RiskTier.PASSIVE, False, True, "HTTP probe and technology fingerprinting"
@@ -189,6 +197,7 @@ DEFAULT_PROTOCOLS: dict[str, str] = {
     "dns_lookup": "udp",
     "subfinder": "udp",
     "http_get": "tcp",
+    "http_crawl": "tcp",
     "http_methods": "tcp",
     "httpx": "tcp",
     "tls_check": "tcp",
@@ -549,9 +558,22 @@ class PolicyEngine:
         if concurrency_limits:
             limits["max_concurrency"] = min(concurrency_limits)
 
-        requires_approval = spec.requires_approval
-        if method_key == "exploit_poc" and project.exploitation_mode == "auto":
-            requires_approval = False
+        if method_key == "exploit_poc":
+            requires_approval = project.exploitation_mode != "auto"
+        else:
+            recon_policy = str(
+                getattr(project, "recon_approval_policy", None)
+                or getattr(project, "default_recon_approval_policy", None)
+                or DEFAULT_RECON_APPROVAL_POLICY
+            ).lower()
+            if recon_policy == "auto":
+                requires_approval = False
+            elif recon_policy == "active":
+                requires_approval = spec.tier >= RiskTier.ACTIVE
+            elif recon_policy == "consequential":
+                requires_approval = spec.tier >= RiskTier.CONSEQUENTIAL
+            else:
+                requires_approval = spec.tier >= RiskTier.CONSEQUENTIAL
 
         return _decision(
             allowed=True,

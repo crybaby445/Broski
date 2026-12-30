@@ -6,6 +6,10 @@ import base64
 import binascii
 from typing import Any
 
+from broski.tools.adapters.common import (
+    baseline_signature,
+    is_catch_all_match,
+)
 from broski.tools.adapters.external import (
     check_external_tool_version,
     effective_limit,
@@ -40,6 +44,7 @@ class FfufAdapter(ToolAdapter):
 
     def execute(self, context: ToolContext) -> ToolResult:
         target = target_http_target(context)
+        baseline = baseline_signature(context, target)
         wordlist = resolve_repo_path(context.settings.ffuf_wordlist)
         if not wordlist.is_file() or wordlist.stat().st_size == 0:
             raise ToolExecutionError(f"ffuf wordlist not found or empty: {wordlist}")
@@ -95,6 +100,7 @@ class FfufAdapter(ToolAdapter):
         expected_host = context.host.lower()
         discovered: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
+        catch_all_filtered: list[dict[str, Any]] = []
         seen_urls: set[str] = set()
         for entry in entries:
             url = entry.get("url")
@@ -118,20 +124,32 @@ class FfufAdapter(ToolAdapter):
             fuzz_value = _decode_fuzz_value(fuzz_raw)
             status = entry.get("status")
             length = entry.get("length")
-            discovered.append(
-                {
-                    "url": url,
-                    "path": f"/{fuzz_value}" if fuzz_value is not None else None,
-                    "status_code": status if isinstance(status, int) else None,
-                    "length": length if isinstance(length, int) else None,
-                    "content_type": entry.get("content-type")
-                    if isinstance(entry.get("content-type"), str)
-                    else entry.get("content_type"),
-                    "redirect_location": entry.get("redirectlocation")
-                    if isinstance(entry.get("redirectlocation"), str)
-                    else None,
-                }
+            status_code: int | None = (
+                status if isinstance(status, int) and not isinstance(status, bool) else None
             )
+            content_length: int | None = (
+                length if isinstance(length, int) and not isinstance(length, bool) else None
+            )
+            item = {
+                "url": url,
+                "path": f"/{fuzz_value}" if fuzz_value is not None else None,
+                "status_code": status_code,
+                "length": content_length,
+                "content_type": entry.get("content-type")
+                if isinstance(entry.get("content-type"), str)
+                else entry.get("content_type"),
+                "redirect_location": entry.get("redirectlocation")
+                if isinstance(entry.get("redirectlocation"), str)
+                else None,
+            }
+            if is_catch_all_match(
+                status_code=status_code,
+                length=content_length,
+                baseline=baseline,
+            ):
+                catch_all_filtered.append(item)
+                continue
+            discovered.append(item)
 
         summary = {
             "target_url": target.display_url,
@@ -142,6 +160,12 @@ class FfufAdapter(ToolAdapter):
             "discovered": discovered,
             "discovered_count": len(discovered),
             "skipped_out_of_scope": skipped,
+            "catch_all_filtered": catch_all_filtered,
+            "catch_all_filtered_count": len(catch_all_filtered),
+            "baseline": {
+                "status_code": baseline.status_code,
+                "content_length": baseline.content_length,
+            },
             "jsonl_entries": len(entries),
             "warnings": warnings,
             "output_truncated": result.output_truncated,

@@ -149,8 +149,10 @@ upgrade through all revisions verified.
 - Research intelligence phase: 6 passive research agents/skills (`research_intake`,
   `research_vuln`, `research_exposure`, `research_exploit`, `research_correlate`,
   `research_validate`), `research_suite` task and autonomous fallback ordering after
-  recon, deterministic Tomcat/Apache/exposure knowledge matching with CVE/CWE/known
-  exploitation context, `research_items` model + migration `research_items_001`,
+  recon, LLM-only research candidates grounded in local authoritative intel snapshot
+  records and cited recon evidence, strict critic/verifier rejection of ungrounded
+  claims, explicit `llm_unavailable`/`intel_unavailable` failure codes, `research_items`
+  model + migration `research_items_001`,
   research APIs/UI/report section, and QA gating for LLM-generated candidates
   (`tests/test_research_phase.py`).
 - Research UI integration: sidebar **Research** link with count badge, global `/research`

@@ -64,10 +64,12 @@ from broski.api.schemas import (
     PlanResponse,
     PlanTaskTypeResponse,
     PolicyEvaluateRequest,
+    ProjectCloneRequest,
     ProjectCreate,
     ProjectMemberCreateRequest,
     ProjectMemberResponse,
     ProjectMemberUpdateRequest,
+    ProjectPreflightRequest,
     ProjectResponse,
     ProjectSummaryResponse,
     ProjectUpdate,
@@ -97,7 +99,7 @@ from broski.api.schemas import (
     ValidationSuiteResponse,
 )
 from broski.core.config import Settings
-from broski.core.errors import BroskiError, NotFoundError
+from broski.core.errors import BroskiError, NotFoundError, ValidationError
 from broski.db.models import (
     AgentRun,
     ApprovalRequest,
@@ -146,6 +148,11 @@ from broski.domain.agent_trace import (
 from broski.domain.audit import list_audit_events
 from broski.domain.capabilities import list_capabilities
 from broski.domain.exploit_catalog import catalog_snapshot
+from broski.domain.llm_budget import (
+    AssessmentBudgetProvider,
+    ledger_for_assessment,
+    save_assessment_budget_usage,
+)
 from broski.domain.nuclei_templates import discover_nuclei_templates
 from broski.domain.pdf import markdown_to_pdf
 from broski.domain.policy import TOOL_SPECS, PolicyDecision, PolicyEngine
@@ -844,6 +851,44 @@ def list_projects(
     )
 
 
+@router.post("/projects/preflight")
+def preflight_project_template(
+    payload: ProjectPreflightRequest,
+) -> dict[str, Any]:
+    target_url = payload.target_url
+    derived: dict[str, Any] = {}
+    if target_url and target_url.strip():
+        try:
+            derived = project_service.derive_target_url_fields(target_url)
+        except ValidationError as exc:
+            return {
+                "passed": False,
+                "ready_to_start": False,
+                "errors": [{"code": exc.code, "message": exc.message}],
+                "warnings": [],
+                "authorization": None,
+                "scope_rule": None,
+            }
+    authorized_targets = list(payload.authorized_targets or derived.get("authorized_targets") or [])
+    target_type = payload.target_type or derived.get("target_type")
+    target_value = payload.target_value or derived.get("target_value")
+    ports = payload.ports if payload.ports is not None else derived.get("ports")
+    protocols = payload.protocols if payload.protocols is not None else derived.get("protocols")
+    return project_service.preflight_template_setup(
+        authorizer=payload.authorizer,
+        approval_reference=payload.approval_reference,
+        authorized_targets=authorized_targets,
+        target_type=target_type,
+        target_value=target_value,
+        ports=ports,
+        protocols=protocols,
+        methods=payload.methods,
+        exploitation_mode=payload.exploitation_mode,
+        exploitation_mode_confirm=payload.exploitation_mode_confirm,
+        default_max_tasks=payload.default_max_tasks,
+    )
+
+
 @router.post(
     "/projects",
     response_model=ProjectResponse,
@@ -863,11 +908,12 @@ def create_project(
         restrictions=payload.restrictions,
         schedule_start=payload.schedule_start,
         schedule_end=payload.schedule_end,
-        default_objective=payload.default_objective,
-        goals=payload.goals,
+        description=payload.description,
+        goal=payload.goal,
         default_max_tasks=payload.default_max_tasks,
         default_allow_recon_loop=payload.default_allow_recon_loop,
         default_orchestration_mode=payload.default_orchestration_mode,
+        default_recon_approval_policy=payload.default_recon_approval_policy,
     )
 
 
@@ -919,6 +965,12 @@ def create_assessment_endpoint(
         orchestration_mode=payload.orchestration_mode,
         max_tasks=payload.max_tasks,
         allow_recon_loop=payload.allow_recon_loop,
+        recon_approval_policy=payload.recon_approval_policy,
+        llm_budget=(
+            payload.llm_budget.model_dump()
+            if payload.llm_budget is not None
+            else None
+        ),
     )
     plan_id: str | None = None
     if payload.start:
@@ -1027,6 +1079,25 @@ def update_project(
         actor_id=actor_id,
         project_id=project_id,
         changes=payload.model_dump(exclude_unset=True),
+    )
+
+
+@router.post(
+    "/projects/{project_id}/clone",
+    response_model=ProjectResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def clone_project_endpoint(
+    project_id: str,
+    payload: ProjectCloneRequest | None = None,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> AssessmentProject:
+    return project_service.clone_project(
+        session,
+        actor_id=actor_id,
+        project_id=project_id,
+        name=payload.name if payload is not None else None,
     )
 
 
@@ -1808,13 +1879,24 @@ def run_research_endpoint(
     settings: Settings = Depends(get_settings),
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> ResearchSuiteResponse:
+    assessment = assessments_service.latest_assessment(session, project_id)
+    runtime_provider: LLMProvider = provider
+    ledger = None
+    if assessment is not None:
+        ledger = ledger_for_assessment(assessment, settings)
+        runtime_provider = AssessmentBudgetProvider(
+            provider, ledger, phase="research"
+        )
     suite = run_research_analysis_suite(
         session,
         settings=settings,
         project_id=project_id,
         actor_id=actor_id,
-        provider=provider,
+        provider=runtime_provider,
     )
+    if assessment is not None and ledger is not None:
+        save_assessment_budget_usage(assessment, ledger)
+        session.commit()
     return ResearchSuiteResponse.model_validate(suite.model_dump())
 
 
@@ -2425,13 +2507,18 @@ def run_assessment_research(
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> ResearchSuiteResponse:
     assessment = assessments_service.get_assessment(session, assessment_id)
+    ledger = ledger_for_assessment(assessment, settings)
     suite = run_research_analysis_suite(
         session,
         settings=settings,
         project_id=assessment.project_id,
         actor_id=actor_id,
-        provider=provider,
+        provider=AssessmentBudgetProvider(
+            provider, ledger, phase="research"
+        ),
     )
+    save_assessment_budget_usage(assessment, ledger)
+    session.commit()
     return ResearchSuiteResponse.model_validate(suite.model_dump())
 
 

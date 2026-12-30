@@ -1,48 +1,245 @@
 {% extends "base.html" %}
 {% block title %}Assessments — Broski AI{% endblock %}
 {% block content %}
-<section class="card">
-  <div class="card-head">
+<style>
+  .assessment-tabs { display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.75rem; }
+  .assessment-tab { display:inline-flex; align-items:center; gap:0.4rem; padding:0.4rem 0.65rem; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-family:var(--mono); font-size:0.7rem; }
+  .assessment-tab:hover { color:var(--text); border-color:var(--line-bright); text-decoration:none; }
+  .assessment-tab.active { color:var(--accent); border-color:rgba(124,255,107,0.45); background:var(--accent-soft); }
+  .pipeline-mini { display:flex; flex-wrap:wrap; gap:0.25rem; }
+  .pipeline-mini .chip { font-family:var(--mono); font-size:0.62rem; padding:0.12rem 0.32rem; border:1px solid var(--line); border-radius:4px; color:var(--muted); white-space:nowrap; }
+  .pipeline-mini .chip[data-status="complete"] { color:var(--accent); border-color:rgba(124,255,107,0.35); }
+  .pipeline-mini .chip[data-status="awaiting_approval"] { color:var(--amber); border-color:rgba(255,180,84,0.45); }
+  .pipeline-mini .chip[data-status="in_progress"] { color:var(--cyan); border-color:rgba(77,215,255,0.35); }
+  tr[data-tone="attention"] td { background:rgba(255,180,84,0.035); }
+  tr[data-tone="danger"] td { background:rgba(255,93,108,0.035); }
+  .assessment-row-actions { display:flex; flex-wrap:wrap; gap:0.3rem; align-items:center; }
+  .assessment-filters { display:grid; grid-template-columns:minmax(220px,2fr) repeat(4,minmax(120px,1fr)); gap:0.6rem; align-items:end; }
+  @media (max-width: 1000px) { .assessment-filters { grid-template-columns:1fr 1fr; } }
+  @media (max-width: 640px) { .assessment-filters { grid-template-columns:1fr; } }
+</style>
+
+<section class="hero-panel">
+  <p class="eyebrow">// assessment runs</p>
+  <div class="page-head">
     <div>
       <h1>Assessments</h1>
-      <p class="subtitle">Independent assessment runs across accessible project templates.</p>
+      <p class="subtitle">Independent assessment runs across accessible project templates, with live status, operator attention, and history.</p>
     </div>
-    <a class="btn btn-secondary" href="/#create-project">+ New project</a>
+    <div class="status-row">
+      {% if live_refresh %}<span class="badge live-badge" data-live-indicator title="Auto-refreshes while active or awaiting runs exist">live polling</span>{% endif %}
+    </div>
+  </div>
+  <div class="stats-grid">
+    <div class="stat"><div class="stat-value">{{ tabs_counts.get("active", 0) }}</div><div class="stat-label">Active runs</div></div>
+    <div class="stat" data-tone="{{ 'warn' if tabs_counts.get("awaiting", 0) else '' }}"><div class="stat-value">{{ tabs_counts.get("awaiting", 0) }}</div><div class="stat-label">Awaiting approval</div></div>
+    <div class="stat"><div class="stat-value">{{ tabs_counts.get("completed", 0) }}</div><div class="stat-label">Completed</div></div>
+    <div class="stat"><div class="stat-value">{{ tabs_counts.get("drafts", 0) }}</div><div class="stat-label">Drafts</div></div>
+    <div class="stat"><div class="stat-value">{{ tabs_counts.get("all", 0) }}</div><div class="stat-label">Total assessments</div></div>
+  </div>
+  <nav class="assessment-tabs" aria-label="Assessment status tabs">
+    {% for tab in tabs %}
+    <a class="assessment-tab {% if tab.active %}active{% endif %}" href="{{ tab.href }}" {% if tab.active %}aria-current="page"{% endif %}>
+      {{ tab.label }} <span class="muted">{{ tab.count }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+</section>
+
+<section class="card" id="assessment-filters">
+  <div class="card-head">
+    <h2>Find assessments</h2>
+    <span class="muted mono">{{ pagination.total }} result(s)</span>
+  </div>
+  <form method="get" action="/assessments" class="assessment-filters">
+    <div class="field" style="margin:0;">
+      <label for="assessment_search">Search</label>
+      <input id="assessment_search" name="q" type="search" value="{{ filters.q }}" placeholder="Project, label, goal, or assessment ID">
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="assessment_project_filter">Project template</label>
+      <select id="assessment_project_filter" name="project_id">
+        <option value="">All templates</option>
+        {% for project in projects %}
+        <option value="{{ project.id }}" {{ "selected" if filters.project_id == project.id else "" }}>{{ project.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="assessment_status_filter">Status</label>
+      <select id="assessment_status_filter" name="status">
+        {% for value, label in status_options %}
+        <option value="{{ value }}" {{ "selected" if filters.status == value else "" }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field" style="margin:0;">
+      <label for="assessment_mode_filter">Exploitation</label>
+      <select id="assessment_mode_filter" name="exploitation_mode">
+        <option value="">Any mode</option>
+        <option value="copilot" {{ "selected" if filters.exploitation_mode == 'copilot' else "" }}>copilot</option>
+        <option value="auto" {{ "selected" if filters.exploitation_mode == 'auto' else "" }}>auto</option>
+      </select>
+    </div>
+    <div class="form-actions" style="margin:0;">
+      <button class="btn" type="submit">Apply filters</button>
+      {% if filters_active %}<a class="btn btn-secondary" href="{{ clear_url }}">Clear</a>{% endif %}
+    </div>
+  </form>
+</section>
+
+<section class="card" id="assessment-results">
+  <div class="card-head">
+    <h2>Assessment runs</h2>
+    <span class="muted mono">
+      {% if pagination.total %}
+      Showing {{ (pagination.page - 1) * pagination.per_page + 1 }}–{{ [pagination.page * pagination.per_page, pagination.total] | min }} of {{ pagination.total }}
+      {% else %}0 results{% endif %}
+    </span>
   </div>
   {% if error %}<div class="notice" role="alert"><strong>Error:</strong> {{ error }}</div>{% endif %}
-  {% if assessments %}
+  {% if rows %}
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th>Run</th>
-          <th>Project</th>
-          <th>Label</th>
+          <th>Assessment</th>
           <th>Status</th>
-          <th>Objective</th>
-          <th>Started</th>
-          <th>Finished</th>
-          <th>Created</th>
+          <th>Progress</th>
+          <th>Goal</th>
+          <th>Results</th>
+          <th>Timing</th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody>
-        {% for run in assessments %}
-        <tr>
-          <td><a href="/assessments/{{ run.id }}"><strong>#{{ run.run_number }}</strong> <code>{{ run.id[:8] }}</code></a></td>
-          <td><a href="/projects/{{ run.project_id }}">{{ project_names.get(run.project_id, run.project_id) }}</a></td>
-          <td>{{ run.label or "-" }}</td>
-          <td><span class="badge" data-status="{{ run.status }}">{{ run.status }}</span></td>
-          <td>{{ (run.objective or "-")[:140] }}</td>
-          <td class="muted">{{ run.started_at or "-" }}</td>
-          <td class="muted">{{ run.finished_at or "-" }}</td>
-          <td class="muted">{{ run.created_at }}</td>
+        {% for row in rows %}
+        {% set run = row.assessment %}
+        <tr data-assessment-row data-status="{{ run.status }}" data-tone="{{ row.tone }}">
+          <td>
+            <a href="/assessments/{{ run.id }}"><strong>{{ row.project_name }} · Run #{{ run.run_number }}</strong></a>
+            <div class="muted">
+              <code title="{{ run.id }}">{{ row.short_id }}</code>
+              <button type="button" class="btn-secondary btn-small" data-copy-id="{{ run.id }}" title="Copy full assessment ID">copy</button>
+            </div>
+            <div class="muted">{{ row.label }}</div>
+          </td>
+          <td>
+            <span class="badge" data-status="{{ run.status }}">{{ run.status }}</span>
+            {% if row.pending_approvals %}<div><span class="badge" data-status="pending_approval">{{ row.pending_approvals }} approval(s) pending</span></div>{% endif %}
+            {% if row.pending_exploitation %}<div><span class="badge" data-status="pending_approval">{{ row.pending_exploitation }} exploit approval(s)</span></div>{% endif %}
+            <div class="muted" style="font-size:0.75rem;margin-top:0.25rem;">{{ run.exploitation_mode }} · {{ run.orchestration_mode }}</div>
+          </td>
+          <td>
+            <div class="pipeline-mini" aria-label="Pipeline progress">
+              {% for phase in row.pipeline %}
+              <span class="chip" data-status="{{ phase.status }}" title="{{ phase.label }}: {{ phase.status }}">{{ phase.label }}</span>
+              {% endfor %}
+            </div>
+          </td>
+          <td title="{{ row.goal }}">
+            {{ row.goal[:150] }}{% if row.goal|length > 150 %}…{% endif %}
+          </td>
+          <td>
+            <div><strong>{{ row.findings_total }}</strong> finding(s){% if row.findings_high %} · <span class="badge" data-priority="high">{{ row.findings_high }} high/critical</span>{% endif %}</div>
+            {% if row.report_count %}
+            <div class="muted">{{ row.report_count }} report(s){% if row.latest_report_status %} · latest {{ row.latest_report_status }}{% endif %}</div>
+            {% else %}<div class="muted">No report yet</div>{% endif %}
+          </td>
+          <td>
+            <div title="Created {{ row.created_label }}">Created {{ row.created_label }}</div>
+            <div class="muted" title="Started {{ row.started_label }} · Finished {{ row.finished_label }}">Duration {{ row.duration }}</div>
+          </td>
+          <td>
+            <div class="assessment-row-actions">
+              <a class="btn btn-small" href="/assessments/{{ run.id }}">Open</a>
+              {% if row.attention %}<a class="btn btn-secondary btn-small" href="/assessments/{{ run.id }}#pipeline">Review approvals</a>{% endif %}
+              <details class="result-details" style="margin:0;">
+                <summary>More</summary>
+                {% if row.latest_plan_id %}<div style="margin-bottom:0.35rem;"><a href="/plans/{{ row.latest_plan_id }}">View plan ({{ row.latest_plan_status }})</a></div>{% endif %}
+                <div style="margin-bottom:0.35rem;"><a href="/projects/{{ run.project_id }}#assessments">Run again / start new</a></div>
+                {% if run.status in ("draft", "queued", "running", "awaiting_approval") %}
+                <form method="post" action="/ui/assessments/{{ run.id }}/cancel" style="margin-bottom:0.35rem;" onsubmit="return confirm('Cancel this assessment?');">
+                  <input type="hidden" name="next" value="/assessments">
+                  <input type="hidden" name="confirm" value="true">
+                  <button class="btn-secondary btn-small" type="submit">Cancel assessment</button>
+                </form>
+                {% endif %}
+                {% if run.status != "archived" %}
+                <form method="post" action="/ui/assessments/{{ run.id }}/archive">
+                  <input type="hidden" name="next" value="/assessments">
+                  <button class="btn-secondary btn-small" type="submit">Archive</button>
+                </form>
+                {% endif %}
+              </details>
+            </div>
+          </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if pagination.pages > 1 %}
+  <div class="form-actions" style="justify-content:center;margin-top:1rem;">
+    {% if pagination.prev_url %}<a class="btn btn-secondary btn-small" href="{{ pagination.prev_url }}">← Previous</a>{% endif %}
+    {% for item in pagination.page_numbers %}
+    {% if item.active %}<span class="badge">{{ item.number }}</span>{% else %}<a class="btn btn-secondary btn-small" href="{{ item.href }}">{{ item.number }}</a>{% endif %}
+    {% endfor %}
+    {% if pagination.next_url %}<a class="btn btn-secondary btn-small" href="{{ pagination.next_url }}">Next →</a>{% endif %}
+  </div>
+  {% endif %}
   {% else %}
-  <p class="muted">No assessments yet. Open a project and click "Start new assessment".</p>
+  <div class="empty-state">
+    {% if filters_active %}
+    <p><strong>No assessments match these filters.</strong></p>
+    <p class="muted">Adjust or clear the filters to see more runs.</p>
+    <a class="btn btn-secondary" href="{{ clear_url }}">Clear filters</a>
+    {% else %}
+    <p><strong>No assessments yet.</strong></p>
+    <p class="muted">Create a project template with a goal, authorization, and scope, then start an assessment run.</p>
+    <div class="form-actions">
+      <a class="btn" href="/projects/new">Create project template</a>
+      <a class="btn btn-secondary" href="/projects">Open project templates</a>
+    </div>
+    {% endif %}
+  </div>
   {% endif %}
 </section>
+
+<script>
+(function () {
+  document.querySelectorAll('[data-copy-id]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const value = button.getAttribute('data-copy-id') || '';
+      if (!value) { return; }
+      const done = function () {
+        const original = button.textContent;
+        button.textContent = 'copied';
+        setTimeout(function () { button.textContent = original; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(done).catch(function () {});
+      } else {
+        const input = document.createElement('input');
+        input.value = value;
+        document.body.appendChild(input);
+        input.select();
+        try { document.execCommand('copy'); done(); } catch (err) {}
+        document.body.removeChild(input);
+      }
+    });
+  });
+  {% if live_refresh %}
+  const liveRefresh = function () {
+    if (document.hidden) { return; }
+    const active = document.activeElement;
+    if (active && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName)) { return; }
+    window.location.reload();
+  };
+  window.setTimeout(function () {
+    window.setInterval(liveRefresh, 10000);
+  }, 10000);
+  {% endif %}
+})();
+</script>
 {% endblock %}

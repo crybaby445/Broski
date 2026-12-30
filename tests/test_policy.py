@@ -42,12 +42,14 @@ def _project(
     authorized_targets: list[str] | None = None,
     restrictions: dict[str, Any] | None = None,
     auth: bool = True,
+    recon_policy: str = "consequential",
 ) -> AssessmentProject:
     project = AssessmentProject(
         id="p1",
         name="Project",
         status="active",
         restrictions=restrictions or {},
+        default_recon_approval_policy=recon_policy,
     )
     if auth:
         project.authorization = AuthorizationRecord(
@@ -434,3 +436,34 @@ def test_budget_checks() -> None:
     assert engine.check_budget(project, steps_used=2).code == "step_budget_exceeded"
     assert engine.check_budget(project, runtime_minutes=10).code == "runtime_budget_exceeded"
     assert engine.check_budget(project, requests_this_second=5).code == "rate_budget_exceeded"
+
+
+def test_recon_approval_policies_default_auto_and_overrides() -> None:
+    engine = _engine()
+    project = _project(recon_policy="auto")
+    for method in ("nmap", "nikto", "vuln_scan", "wpscan"):
+        decision = engine.evaluate_target(
+            project, target="10.0.0.5", method=method, port=443, protocol="tcp", now=NOW
+        )
+        assert decision.allowed is True
+        assert decision.requires_approval is False
+
+    project.default_recon_approval_policy = "consequential"
+    consequential = engine.evaluate_target(
+        project, target="10.0.0.5", method="nikto", port=443, protocol="tcp", now=NOW
+    )
+    active = engine.evaluate_target(
+        project, target="10.0.0.5", method="nmap", port=443, protocol="tcp", now=NOW
+    )
+    assert consequential.requires_approval is True
+    assert active.requires_approval is False
+
+    project.default_recon_approval_policy = "active"
+    active_gated = engine.evaluate_target(
+        project, target="10.0.0.5", method="nmap", port=443, protocol="tcp", now=NOW
+    )
+    passive = engine.evaluate_target(
+        project, target="10.0.0.5", method="http_get", port=443, protocol="tcp", now=NOW
+    )
+    assert active_gated.requires_approval is True
+    assert passive.requires_approval is False

@@ -178,7 +178,10 @@ def _project(
     exploit_mode: str = "copilot",
 ) -> str:
     project = project_service.create_project(
-        session, actor_id="tester", name=name
+        session,
+        actor_id="tester",
+        name=name,
+        default_recon_approval_policy="consequential",
     )
     session.commit()
     if auth:

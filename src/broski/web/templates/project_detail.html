@@ -94,13 +94,23 @@
     · <a href="#assessments">Assessment history</a>
   </div>
   <div class="form-actions">
-    <form method="post" action="/ui/projects/{{ project.id }}/loops/recon">
-      <input type="hidden" name="max_iterations" value="3">
-      <button type="submit">Run recon loop</button>
-    </form>
-    <a class="btn btn-secondary" href="#jobs">Customize loop / submit job</a>
-    <a class="btn btn-secondary" href="#ingest">Ingest report</a>
+    {% if current_assessment %}
+    <a class="btn" href="/assessments/{{ current_assessment.id }}">Open current assessment</a>
+    {% endif %}
+    <a class="btn btn-secondary" href="#assessments">Start new assessment</a>
+    <a class="btn btn-secondary" href="/assessments">All assessments</a>
   </div>
+  <details class="advanced-manual" id="quick-manual-actions">
+    <summary>Legacy/manual quick actions</summary>
+    <div class="form-actions">
+      <form method="post" action="/ui/projects/{{ project.id }}/loops/recon">
+        <input type="hidden" name="max_iterations" value="3">
+        <button type="submit">Run recon loop</button>
+      </form>
+      <a class="btn btn-secondary" href="#jobs">Customize loop / submit job</a>
+      <a class="btn btn-secondary" href="#ingest">Ingest report</a>
+    </div>
+  </details>
   <nav class="quicknav" aria-label="Project sections">
     <a href="#project-settings">Name</a>
     <a href="#authorization">Authorization</a>
@@ -141,10 +151,10 @@
   </form>
   <h3>Template defaults</h3>
   <form method="post" action="/ui/projects/{{ project.id }}/template">
-    <label for="project_default_objective">Default objective (optional)</label>
-    <textarea id="project_default_objective" name="default_objective" placeholder="Reusable default goal for new assessment runs">{{ project.default_objective or "" }}</textarea>
-    <label for="project_goals">Goals (comma or newline separated)</label>
-    <textarea id="project_goals" name="goals" placeholder="discover exposed services, validate candidates">{{ project.goals | join(", ") if project.goals else "" }}</textarea>
+    <label for="project_description">Description (optional)</label>
+    <textarea id="project_description" name="description" placeholder="Short overview, context, or scope notes for this project template">{{ project.description or "" }}</textarea>
+    <label for="project_goal">Goal (required)</label>
+    <textarea id="project_goal" name="goal" required placeholder="Outcome-focused goal used by the supervisor/orchestrator to plan the assessment">{{ project.goal }}</textarea>
     <div class="form-grid">
       <div class="field">
         <label for="project_default_max_tasks">Default max tasks (1-12)</label>
@@ -157,12 +167,30 @@
           <option value="standard" {{ "selected" if project.default_orchestration_mode == "standard" else "" }}>standard</option>
         </select>
       </div>
+      <div class="field">
+        <label for="project_default_recon_policy">Recon/scanner approval policy</label>
+        <select id="project_default_recon_policy" name="default_recon_approval_policy">
+          <option value="auto" {{ "selected" if project.default_recon_approval_policy == "auto" else "" }}>auto — allow all recon tools in scope</option>
+          <option value="consequential" {{ "selected" if project.default_recon_approval_policy == "consequential" else "" }}>approve consequential scanners</option>
+          <option value="active" {{ "selected" if project.default_recon_approval_policy == "active" else "" }}>approve all active + consequential recon</option>
+        </select>
+      </div>
     </div>
     <label class="check">
       <input type="checkbox" name="default_allow_recon_loop" value="true" {{ "checked" if project.default_allow_recon_loop else "" }}>
       <span>Default allow bounded active recon loop</span>
     </label>
     <div class="form-actions"><button class="btn-secondary" type="submit">Save template defaults</button></div>
+  </form>
+  <h3>Clone template</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/clone">
+    <div class="form-grid">
+      <div class="field">
+        <label for="clone_name">New project name (optional)</label>
+        <input id="clone_name" name="name" type="text" maxlength="200" placeholder="Copy of {{ project.name }}">
+      </div>
+    </div>
+    <div class="form-actions"><button class="btn-secondary" type="submit">Clone template</button></div>
   </form>
 </section>
 
@@ -174,7 +202,7 @@
   <p class="muted">Each execution creates a new independent assessment with frozen authorization/scope snapshots and its own runtime state.</p>
   <form method="post" action="/ui/projects/{{ project.id }}/assessments">
     <label for="assessment_objective">Objective (optional)</label>
-    <textarea id="assessment_objective" name="objective" placeholder="{{ project.default_objective or 'Describe the goal for this assessment run' }}"></textarea>
+    <textarea id="assessment_objective" name="objective" placeholder="{{ project.goal or 'Optional goal override for this assessment run' }}"></textarea>
     <div class="form-grid">
       <div class="field">
         <label for="assessment_execution_max_tasks">Max tasks (1-12)</label>
@@ -184,7 +212,72 @@
         <label for="assessment_label">Label (optional)</label>
         <input id="assessment_label" name="label" type="text" maxlength="255" placeholder="e.g. Weekly external test">
       </div>
+      <div class="field">
+        <label for="assessment_exploitation_mode">Exploitation override</label>
+        <select id="assessment_exploitation_mode" name="exploitation_mode">
+          <option value="copilot" {{ "selected" if project.exploitation_mode == "copilot" else "" }}>copilot — approve each PoC</option>
+          <option value="auto" {{ "selected" if project.exploitation_mode == "auto" else "" }}>auto — unattended PoCs</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="assessment_orchestration_mode">Orchestration override</label>
+        <select id="assessment_orchestration_mode" name="orchestration_mode">
+          <option value="autonomous" {{ "selected" if project.default_orchestration_mode == "autonomous" else "" }}>autonomous</option>
+          <option value="standard" {{ "selected" if project.default_orchestration_mode == "standard" else "" }}>standard</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="assessment_recon_approval_policy">Scanner approvals override</label>
+        <select id="assessment_recon_approval_policy" name="recon_approval_policy">
+          <option value="" selected>Use project default ({{ project.default_recon_approval_policy }})</option>
+          <option value="auto">auto — allow all recon tools in scope</option>
+          <option value="consequential">approve consequential scanners</option>
+          <option value="active">approve all active + consequential recon</option>
+        </select>
+      </div>
     </div>
+    <details class="advanced-manual" id="assessment-llm-budget">
+      <summary>Advanced: LLM budget</summary>
+      <p class="field-hint">Per-assessment cap shared across planning, recon, research, validation, and analysis. Enable unlimited below to remove the call/token caps (requires confirmation).</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="assessment_llm_max_calls">Max LLM calls</label>
+          <input id="assessment_llm_max_calls" name="llm_max_calls" type="number" min="1" value="40">
+        </div>
+        <div class="field">
+          <label for="assessment_llm_max_total_tokens">Max LLM tokens</label>
+          <input id="assessment_llm_max_total_tokens" name="llm_max_total_tokens" type="number" min="1" value="200000">
+        </div>
+        <div class="field">
+          <label for="assessment_llm_phase_recon">Recon phase call cap (optional)</label>
+          <input id="assessment_llm_phase_recon" name="llm_phase_recon" type="number" min="1" placeholder="No phase cap">
+        </div>
+        <div class="field">
+          <label for="assessment_llm_phase_research">Research phase call cap (optional)</label>
+          <input id="assessment_llm_phase_research" name="llm_phase_research" type="number" min="1" placeholder="No phase cap">
+        </div>
+        <div class="field">
+          <label for="assessment_llm_phase_validation">Validation phase call cap (optional)</label>
+          <input id="assessment_llm_phase_validation" name="llm_phase_validation" type="number" min="1" placeholder="No phase cap">
+        </div>
+        <div class="field">
+          <label for="assessment_llm_phase_analysis">Analysis phase call cap (optional)</label>
+          <input id="assessment_llm_phase_analysis" name="llm_phase_analysis" type="number" min="1" placeholder="No phase cap">
+        </div>
+      </div>
+      <label class="check">
+        <input type="checkbox" name="llm_unlimited" value="true">
+        <span>Use unlimited LLM budget (no call/token cap for this assessment)</span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="llm_unlimited_confirm" value="true">
+        <span>I understand unlimited LLM usage has no platform cap for this assessment.</span>
+      </label>
+    </details>
+    <label class="check">
+      <input type="checkbox" name="exploitation_mode_confirm" value="true">
+      <span>Confirm auto-exploit override if selected above.</span>
+    </label>
     <label class="check">
       <input type="checkbox" name="allow_recon_loop" value="true" {{ "checked" if project.default_allow_recon_loop else "" }}>
       <span>Allow bounded active recon loop</span>
@@ -228,9 +321,10 @@
   <div class="table-wrap">
     <table>
       <tr><th>Authorizer</th><td>{{ project.authorization.authorizer }}</td></tr>
-      <tr><th>Approval reference</th><td>{{ project.authorization.approval_reference }}</td></tr>
+      {% if project.authorization.approval_reference %}<tr><th>Approval reference</th><td>{{ project.authorization.approval_reference }}</td></tr>{% endif %}
       <tr><th>Authorized targets</th><td>{{ project.authorization.authorized_targets | join(", ") }}</td></tr>
       <tr><th>Exploitation mode</th><td><span class="badge" data-status="{{ project.exploitation_mode }}">{{ project.exploitation_mode }}</span> <span class="muted">{{ "auto — PoCs run without approval" if project.exploitation_mode == "auto" else "copilot — each PoC needs approval" }}</span></td></tr>
+      <tr><th>Recon/scanner approvals</th><td><span class="badge">{{ project.default_recon_approval_policy }}</span> <span class="muted">{{ "all allowlisted recon tools run without per-scan approval" if project.default_recon_approval_policy == "auto" else ("consequential scanners need approval" if project.default_recon_approval_policy == "consequential" else "active and consequential recon need approval") }}</span></td></tr>
     </table>
   </div>
   {% else %}
@@ -428,6 +522,10 @@
     <div class="form-actions"><button type="submit">Add member</button></div>
   </form>
 </section>
+
+<details class="advanced-manual" id="advanced-runtime">
+  <summary><strong>Advanced / manual operations</strong> — legacy controls for the current assessment (prefer the assessment page)</summary>
+  <p class="muted">Normal flow: configure the project template, then use <strong>Start new assessment</strong> or open the current assessment. These controls are kept for recovery/debugging and backwards compatibility.</p>
 
 <section class="card" id="assets">
   <div class="card-head">
@@ -1488,11 +1586,21 @@
   {% endif %}
 </section>
 
+</details>
+
 <section class="card" id="danger-zone">
   <div class="card-head">
     <h2>Danger zone</h2>
     <span class="badge" data-status="denied">destructive</span>
   </div>
+  <h3>Archive template</h3>
+  <form method="post" action="/ui/projects/{{ project.id }}/archive">
+    <label class="check">
+      <input type="checkbox" name="confirm" value="true" required>
+      <span>Confirm archiving this template (existing assessments remain intact).</span>
+    </label>
+    <div class="form-actions"><button class="btn-secondary" type="submit">Archive project</button></div>
+  </form>
   <p class="muted">Deleting this project permanently removes its authorization, scope rules, jobs, findings, evidence references, plans, reports, research, validation, and approval records. This cannot be undone.</p>
   <form method="post" action="/ui/projects/{{ project.id }}/delete">
     <label class="check">

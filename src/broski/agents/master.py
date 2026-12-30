@@ -16,8 +16,8 @@ from broski.agents.base import AgentContext, AgentOutcome
 from broski.agents.json_utils import extract_json
 from broski.agents.loop import resume_recon_loop, run_recon_loop
 from broski.agents.prompts import PLAN_PLANNER_SYSTEM_PROMPT
+from broski.agents.providers import build_provider
 from broski.agents.providers.base import LLMMessage, LLMProvider
-from broski.agents.providers.budget import BudgetedProvider
 from broski.agents.recon_specialists import run_recon_analysis_suite
 from broski.agents.registry import AGENT_REGISTRY
 from broski.agents.research_specialists import run_research_analysis_suite
@@ -59,6 +59,12 @@ from broski.domain.assessments import (
     effective_project,
 )
 from broski.domain.audit import record_audit_event
+from broski.domain.llm_budget import (
+    AssessmentBudgetProvider,
+    AssessmentLLMBudget,
+    LLMBudgetLedger,
+    resolve_assessment_llm_budget,
+)
 
 MAX_PLAN_TASKS = 12
 DEFAULT_PLAN_TASKS = 8
@@ -298,6 +304,91 @@ def _default_tasks(
     return tasks[:max_tasks]
 
 
+
+def _phase_for_task_type(task_type: str) -> str:
+    if task_type in ("recon_suite", "recon_loop") or task_type.startswith("recon_"):
+        return "recon"
+    if task_type.startswith("research_"):
+        return "research"
+    if task_type.startswith("validation_"):
+        return "validation"
+    if task_type in ANALYSIS_TASK_TYPES or task_type == "agent_loop":
+        return "analysis"
+    if task_type == "exploitation_suite":
+        return "exploitation"
+    if task_type == "report_generate":
+        return "report"
+    return "other"
+
+
+def _budget_provider_for_task(
+    provider: LLMProvider | None,
+    ledger: LLMBudgetLedger,
+    task_type: str,
+) -> LLMProvider | None:
+    if provider is None:
+        return None
+    return AssessmentBudgetProvider(
+        provider, ledger, phase=_phase_for_task_type(task_type)
+    )
+
+
+def _prune_redundant_suite_agent_tasks(
+    tasks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    drop_types: set[str] = set()
+    types = {item["task_type"] for item in tasks}
+    if "recon_suite" in types:
+        drop_types.update(RECON_AGENT_TASK_TYPES)
+    if "research_suite" in types:
+        drop_types.update(RESEARCH_AGENT_TASK_TYPES)
+    if "validation_suite" in types:
+        drop_types.update(VALIDATION_AGENT_TASK_TYPES)
+    if not drop_types or not any(item["task_type"] in drop_types for item in tasks):
+        return tasks
+    deps_by_index: dict[int, list[int]] = {}
+    dropped: set[int] = set()
+    for index, item in enumerate(tasks, start=1):
+        raw_deps = item.get("depends_on_indexes")
+        deps_by_index[index] = list(raw_deps) if isinstance(raw_deps, list) else []
+        if item["task_type"] in drop_types:
+            dropped.add(index)
+    old_to_new: dict[int, int] = {}
+    resolved: dict[int, list[int]] = {}
+
+    def resolve(index: int) -> list[int]:
+        if index in resolved:
+            return resolved[index]
+        if index in dropped:
+            result: list[int] = []
+            for dependency in deps_by_index.get(index, []):
+                for mapped in resolve(dependency):
+                    if mapped not in result:
+                        result.append(mapped)
+            resolved[index] = result
+            return result
+        mapped_index = old_to_new.get(index)
+        result = [mapped_index] if mapped_index is not None else []
+        resolved[index] = result
+        return result
+
+    kept: list[dict[str, Any]] = []
+    for index, item in enumerate(tasks, start=1):
+        if index in dropped:
+            continue
+        new_deps: list[int] | None = None
+        if item.get("depends_on_indexes") is not None:
+            merged: list[int] = []
+            for dependency in deps_by_index[index]:
+                for mapped in resolve(dependency):
+                    if mapped not in merged:
+                        merged.append(mapped)
+            new_deps = merged
+        new_item = {**item, "depends_on_indexes": new_deps}
+        kept.append(new_item)
+        old_to_new[index] = len(kept)
+    return kept
+
 def _normalize_planned_tasks(
     raw_tasks: Any, *, max_tasks: int, allow_recon_loop: bool
 ) -> list[dict[str, Any]]:
@@ -373,6 +464,7 @@ def _normalize_planned_tasks(
                 "depends_on_indexes": depends_on_indexes,
             }
         )
+    normalized = _prune_redundant_suite_agent_tasks(normalized)
     if not normalized:
         raise ValidationError(
             "Planner returned no usable tasks", code="invalid_plan_planner"
@@ -757,7 +849,7 @@ def _request_replan_tasks(
     observation: dict[str, Any],
     *,
     settings: Settings,
-    budgeted: BudgetedProvider | None,
+    budgeted: LLMProvider | None,
     llm_errors: list[str],
 ) -> tuple[list[dict[str, Any]], str]:
     available_slots = plan.max_tasks - len(plan.tasks)
@@ -858,7 +950,7 @@ def _append_replan_tasks(
     observation: dict[str, Any],
     *,
     settings: Settings,
-    budgeted: BudgetedProvider | None,
+    budgeted: LLMProvider | None,
     actor_id: str,
     llm_errors: list[str],
 ) -> tuple[list[PlanTask], str]:
@@ -1161,7 +1253,9 @@ def _finalize_cycle(
     skill_id: str | None,
     skill_version: str | None,
     llm_errors: list[str],
-    budgeted: BudgetedProvider | None,
+    budget_ledger: LLMBudgetLedger | None,
+    initial_assessment_calls: int,
+    initial_assessment_tokens: int,
     initial_calls: int,
     initial_tokens: int,
     execution_started: Any,
@@ -1182,12 +1276,27 @@ def _finalize_cycle(
             outcome=outcome_by_status.get(plan.status, "complete"),
             reason=plan.stop_reason or plan.status,
         )
-    cycle_calls = budgeted.calls if budgeted is not None else 0
-    cycle_tokens = budgeted.total_tokens if budgeted is not None else 0
+    cycle_calls = (
+        budget_ledger.calls - initial_assessment_calls
+        if budget_ledger is not None
+        else 0
+    )
+    cycle_tokens = (
+        budget_ledger.total_tokens - initial_assessment_tokens
+        if budget_ledger is not None
+        else 0
+    )
     plan.llm_calls = initial_calls + cycle_calls
     plan.llm_total_tokens = initial_tokens + cycle_tokens
     plan.llm_used = bool(plan.llm_used or cycle_calls > 0)
     plan.llm_errors = llm_errors
+    if budget_ledger is not None:
+        assessment = session.get(Assessment, plan.assessment_id)
+        if assessment is not None:
+            assessment.llm_calls = budget_ledger.calls
+            assessment.llm_total_tokens = budget_ledger.total_tokens
+            assessment.llm_phase_calls = dict(budget_ledger.phase_calls)
+            assessment.updated_at = utcnow()
     if plan.status in ("awaiting_approval", "completed", "blocked", "failed", "cancelled"):
         plan.claimed_by = None
         plan.lease_expires_at = None
@@ -1365,9 +1474,22 @@ def _run_plan_task_in_thread(
     parameters: dict[str, Any],
     actor_id: str,
     provider: LLMProvider | None,
+    budget_ledger: LLMBudgetLedger | None = None,
 ) -> dict[str, Any]:
     with Session(bind=session_bind, expire_on_commit=False) as task_session:
         from broski.db.assessment_context import use_assessment_context
+
+        if provider is None:
+            try:
+                built = build_provider(settings)
+            except Exception:
+                built = None
+            if built is not None and budget_ledger is not None:
+                provider = AssessmentBudgetProvider(
+                    built, budget_ledger, phase=_phase_for_task_type(task_type)
+                )
+            else:
+                provider = built
 
         assessment = (
             task_session.get(Assessment, assessment_id) if assessment_id else None
@@ -1668,17 +1790,27 @@ def _execute_plan_cycle(
     skill_version = skill.manifest.version if skill is not None else None
     initial_calls = plan.llm_calls
     initial_tokens = plan.llm_total_tokens
-    remaining_calls = max(0, settings.llm.max_calls_per_analysis - initial_calls)
-    remaining_tokens = max(
-        0, settings.llm.max_total_tokens_per_analysis - initial_tokens
+    assessment = session.get(Assessment, plan.assessment_id)
+    assessment_budget = (
+        resolve_assessment_llm_budget(assessment, settings)
+        if assessment is not None
+        else AssessmentLLMBudget.from_payload(None, settings=settings)
     )
+    budget_ledger = LLMBudgetLedger(
+        assessment_budget,
+        initial_calls=assessment.llm_calls if assessment is not None else 0,
+        initial_tokens=assessment.llm_total_tokens if assessment is not None else 0,
+        initial_phase_calls=(
+            dict(assessment.llm_phase_calls or {})
+            if assessment is not None
+            else None
+        ),
+    )
+    initial_assessment_calls = budget_ledger.calls
+    initial_assessment_tokens = budget_ledger.total_tokens
     budgeted = (
-        BudgetedProvider(
-            provider,
-            max_calls=remaining_calls,
-            max_total_tokens=remaining_tokens,
-        )
-        if provider is not None and remaining_calls > 0 and remaining_tokens > 0
+        AssessmentBudgetProvider(provider, budget_ledger, phase="planning")
+        if provider is not None
         else None
     )
     execution_started = utcnow()
@@ -1746,7 +1878,9 @@ def _execute_plan_cycle(
             skill_id=skill_id,
             skill_version=skill_version,
             llm_errors=llm_errors,
-            budgeted=budgeted,
+            budget_ledger=budget_ledger,
+            initial_assessment_calls=initial_assessment_calls,
+            initial_assessment_tokens=initial_assessment_tokens,
             initial_calls=initial_calls,
             initial_tokens=initial_tokens,
             execution_started=execution_started,
@@ -1770,10 +1904,14 @@ def _execute_plan_cycle(
 
     if not is_resume:
         if budgeted is None:
-            if provider is None:
-                llm_errors.append("planner: No LLM provider configured")
-            else:
-                llm_errors.append("planner: LLM call/token budget exhausted")
+            llm_errors.append("planner: No LLM provider configured")
+            planned_tasks = _default_tasks(
+                plan.allow_recon_loop,
+                plan.max_tasks,
+                autonomous=plan.orchestration_mode == "autonomous",
+            )
+        elif not budget_ledger.has_capacity("planning"):
+            llm_errors.append("planner: LLM budget exhausted")
             planned_tasks = _default_tasks(
                 plan.allow_recon_loop,
                 plan.max_tasks,
@@ -1902,7 +2040,9 @@ def _execute_plan_cycle(
                 plan=plan,
                 task=awaiting,
                 actor_id=actor_id,
-                provider=budgeted,
+                provider=_budget_provider_for_task(
+                    provider, budget_ledger, awaiting.task_type
+                ),
             )
             if awaiting.status == "awaiting_approval":
                 plan.status = "awaiting_approval"
@@ -2043,7 +2183,10 @@ def _execute_plan_cycle(
                                 task_type=task.task_type,
                                 parameters=dict(task.parameters),
                                 actor_id=actor_id,
-                                provider=budgeted,
+                                provider=_budget_provider_for_task(
+                                    provider, budget_ledger, task.task_type
+                                ),
+                                budget_ledger=budget_ledger,
                             )
                             active[future] = task.id
 
@@ -2460,7 +2603,9 @@ def _execute_plan_cycle(
         skill_id=skill_id,
         skill_version=skill_version,
         llm_errors=llm_errors,
-        budgeted=budgeted,
+        budget_ledger=budget_ledger,
+        initial_assessment_calls=initial_assessment_calls,
+        initial_assessment_tokens=initial_assessment_tokens,
         initial_calls=initial_calls,
         initial_tokens=initial_tokens,
         execution_started=execution_started,

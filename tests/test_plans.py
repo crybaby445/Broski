@@ -131,6 +131,11 @@ def _create_project(client: TestClient, name: str = "Plan Lab") -> str:
 
 def _setup_loop_project(client: TestClient, host: str, port: int) -> str:
     project_id = _create_project(client, name="Plan Loop Lab")
+    updated = client.patch(
+        f"/api/projects/{project_id}",
+        json={"default_recon_approval_policy": "consequential"},
+    )
+    assert updated.status_code == 200
     auth = client.put(
         f"/api/projects/{project_id}/authorization",
         json={

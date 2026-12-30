@@ -17,7 +17,7 @@ AUTH_PAYLOAD: dict[str, Any] = {
 def _create_project(client: TestClient, name: str = "Lab") -> dict[str, Any]:
     response = client.post(
         "/api/projects",
-        json={"name": name, "client": "Acme"},
+        json={"name": name, "client": "Acme", "default_recon_approval_policy": "consequential"},
         headers={"X-Actor-Id": "tester1"},
     )
     assert response.status_code == 201

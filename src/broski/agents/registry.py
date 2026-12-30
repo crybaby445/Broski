@@ -223,8 +223,8 @@ _CAPABILITY_AGENT_SPECS: tuple[
         "research_agent",
         "Research Capability Agent",
         (
-            "Capability-backed research agent: deterministic knowledge matches plus "
-            "optional LLM research candidates."
+            "Capability-backed research agent: LLM research candidates grounded in "
+            "authoritative intel records and cited recon evidence."
         ),
         ["research_intelligence"],
         [

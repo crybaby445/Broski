@@ -293,13 +293,17 @@ def _as_technology(item: dict[str, Any]) -> list[str]:
 def extract_endpoints(summary: dict[str, Any]) -> list[dict[str, Any]]:
     extracted: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for key in ("endpoints", "discovered", "results"):
+    for key in ("endpoints", "discovered", "results", "links", "findings"):
         items = summary.get(key)
         if not isinstance(items, list):
             continue
         for item in items:
             if not isinstance(item, dict):
                 continue
+            if key == "findings":
+                path = item.get("path")
+                if not isinstance(path, str) or not path.startswith("/"):
+                    continue
             url = item.get("url") or item.get("endpoint")
             if not isinstance(url, str) or not url.strip().startswith(("http://", "https://")):
                 path = item.get("path")
@@ -616,6 +620,27 @@ def derive_recon_gaps(session: Session, project: AssessmentProject) -> list[dict
                 "severity": "low",
                 "message": "Some endpoints have no supporting evidence references.",
                 "endpoint_ids": endpoints_without_evidence,
+            }
+        )
+    failed_jobs = list(
+        session.scalars(
+            select(Job).where(
+                Job.project_id == project.id,
+                Job.status == "failed",
+            )
+        )
+    )
+    if failed_jobs:
+        gaps.append(
+            {
+                "code": "tool_failures",
+                "severity": "medium",
+                "count": len(failed_jobs),
+                "methods": sorted({job.method for job in failed_jobs}),
+                "message": (
+                    "Some recon tool jobs failed; inspect job errors before treating "
+                    "coverage as complete."
+                ),
             }
         )
     for method in snapshot["allowed_methods"]:

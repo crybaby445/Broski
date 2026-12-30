@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from broski.tools.adapters.common import (
+    baseline_signature,
+    is_catch_all_match,
+)
 from broski.tools.adapters.external import (
     check_external_tool_version,
     effective_limit,
@@ -28,6 +32,7 @@ class FeroxbusterAdapter(ToolAdapter):
 
     def execute(self, context: ToolContext) -> ToolResult:
         target = target_http_target(context)
+        baseline = baseline_signature(context, target)
         wordlist = resolve_repo_path(context.settings.feroxbuster_wordlist)
         if not wordlist.is_file() or wordlist.stat().st_size == 0:
             raise ToolExecutionError(f"feroxbuster wordlist not found or empty: {wordlist}")
@@ -103,6 +108,7 @@ class FeroxbusterAdapter(ToolAdapter):
         expected_host = context.host.lower()
         discovered: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
+        catch_all_filtered: list[dict[str, Any]] = []
         seen_urls: set[str] = set()
         for entry in entries:
             if entry.get("type") != "response":
@@ -123,21 +129,35 @@ class FeroxbusterAdapter(ToolAdapter):
                 if isinstance(headers, dict)
                 else None
             )
-            discovered.append(
-                {
-                    "url": url,
-                    "path": entry.get("path") if isinstance(entry.get("path"), str) else None,
-                    "status_code": entry.get("status")
-                    if isinstance(entry.get("status"), int)
-                    else None,
-                    "length": entry.get("content_length")
-                    if isinstance(entry.get("content_length"), int)
-                    else None,
-                    "content_type": content_type
-                    if isinstance(content_type, str)
-                    else None,
-                }
+            raw_status = entry.get("status")
+            raw_length = entry.get("content_length")
+            status_code: int | None = (
+                raw_status
+                if isinstance(raw_status, int) and not isinstance(raw_status, bool)
+                else None
             )
+            content_length: int | None = (
+                raw_length
+                if isinstance(raw_length, int) and not isinstance(raw_length, bool)
+                else None
+            )
+            item = {
+                "url": url,
+                "path": entry.get("path") if isinstance(entry.get("path"), str) else None,
+                "status_code": status_code,
+                "length": content_length,
+                "content_type": content_type
+                if isinstance(content_type, str)
+                else None,
+            }
+            if is_catch_all_match(
+                status_code=status_code,
+                length=content_length,
+                baseline=baseline,
+            ):
+                catch_all_filtered.append(item)
+                continue
+            discovered.append(item)
         summary = {
             "target_url": target.display_url,
             "tool_version": version_line,
@@ -147,6 +167,12 @@ class FeroxbusterAdapter(ToolAdapter):
             "discovered": discovered,
             "discovered_count": len(discovered),
             "skipped_out_of_scope": skipped,
+            "catch_all_filtered": catch_all_filtered,
+            "catch_all_filtered_count": len(catch_all_filtered),
+            "baseline": {
+                "status_code": baseline.status_code,
+                "content_length": baseline.content_length,
+            },
             "jsonl_entries": len(entries),
             "warnings": warnings,
             "output_truncated": result.output_truncated,

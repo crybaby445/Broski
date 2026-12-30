@@ -144,7 +144,12 @@ class ObservablePipelineProvider(LLMProvider):
 
 
 def _project(session: Session, name: str, *, auth: bool = False) -> str:
-    project = project_service.create_project(session, actor_id="tester", name=name)
+    project = project_service.create_project(
+        session,
+        actor_id="tester",
+        name=name,
+        default_recon_approval_policy="consequential",
+    )
     session.commit()
     if auth:
         project_service.set_authorization(

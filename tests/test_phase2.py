@@ -153,7 +153,11 @@ def _setup_project(
 ) -> str:
     project = client.post(
         "/api/projects",
-        json={"name": "Phase 2 Lab", "restrictions": restrictions or {}},
+        json={
+            "name": "Phase 2 Lab",
+            "restrictions": restrictions or {},
+            "default_recon_approval_policy": "consequential",
+        },
     )
     assert project.status_code == 201
     project_id: str = project.json()["id"]

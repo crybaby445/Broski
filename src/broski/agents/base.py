@@ -27,6 +27,8 @@ class AgentContext:
     actor_id: str
     provider: LLMProvider | None
     skill: Skill | None = None
+    intel_provider: Any = None
+    intel_result: Any = None
 
 
 @dataclass
@@ -140,6 +142,21 @@ class BaseAgent(ABC):
             usage=execution.usage,
             error=execution.error,
         )
+
+
+def llm_failure_code(error: str | None) -> str:
+    if not error:
+        return "llm_unavailable"
+    lowered = error.lower()
+    if "budget exceeded" in lowered:
+        return "llm_budget_exhausted"
+    if (
+        "no llm provider" in lowered
+        or "llmconfigurationerror" in lowered
+        or "api key environment variable" in lowered
+    ):
+        return "llm_unavailable"
+    return "llm_call_failed"
 
 
 def call_llm(

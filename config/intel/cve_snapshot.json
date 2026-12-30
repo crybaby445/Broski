@@ -1,0 +1,426 @@
+{
+  "version": 1,
+  "description": "Offline authoritative intel snapshot for Broski research grounding. Update from NVD/OSV/vendor advisories as part of normal data refresh; this file is data, not code.",
+  "records": [
+    {
+      "id": "http-put-file-write",
+      "kind": "behavior",
+      "title": "HTTP PUT file-write exposure",
+      "description": "The HTTP server accepts PUT requests that allow clients to write files into a served location. This is a behavioral exposure; impact and exploitability depend on servlet/default configuration, file extensions, and write permissions.",
+      "product": "http",
+      "aliases": [
+        "http",
+        "web server"
+      ],
+      "cwe_refs": [
+        "CWE-434"
+      ],
+      "severity": "high",
+      "cvss_score": 7.5,
+      "known_exploitation": "unknown",
+      "signal_tokens": [
+        "http method 'put' allows clients to save files",
+        "put method enabled",
+        "allow: get, head, post, put",
+        "allow: get, post, put",
+        "put method allows",
+        "put, delete",
+        "put, options"
+      ],
+      "references": [
+        {
+          "title": "CWE-434: Unrestricted Upload of File with Dangerous Type",
+          "url": "https://cwe.mitre.org/data/definitions/434.html"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "http_put_enabled",
+          "description": "Captured OPTIONS/Allow or scanner finding evidence confirms HTTP PUT is accepted."
+        }
+      ],
+      "validation_steps": [
+        "Confirm HTTP PUT support with captured OPTIONS/Allow header or scanner evidence.",
+        "Verify write location and served-file behavior using a harmless, non-executable marker with operator approval.",
+        "Confirm rollback removes any test artifact."
+      ],
+      "exploitation_context": "Public tooling can abuse writable HTTP PUT endpoints; only a harmless upload/read/delete proof is allowed in this platform."
+    },
+    {
+      "id": "tomcat-cve-2017-12617",
+      "cve_id": "CVE-2017-12617",
+      "kind": "cve",
+      "title": "Apache Tomcat remote code execution via PUT JSP upload",
+      "description": "Apache Tomcat versions with a write-enabled DefaultServlet and HTTP PUT support allow remote code execution by uploading a JSP file. Affected lines include 9.0.0-M1 through 9.0.0, 8.5.0 through 8.5.22, and 7.0.0 through 7.0.82.",
+      "product": "Apache Tomcat",
+      "aliases": [
+        "tomcat",
+        "apache tomcat"
+      ],
+      "affected_ranges": [
+        {
+          "min": "9.0.0",
+          "max": "9.0.0"
+        },
+        {
+          "min": "8.5.0",
+          "max": "8.5.22"
+        },
+        {
+          "min": "7.0.0",
+          "max": "7.0.82"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-434"
+      ],
+      "severity": "high",
+      "cvss_score": 8.1,
+      "known_exploitation": "public_poc",
+      "references": [
+        {
+          "title": "NVD CVE-2017-12617",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2017-12617"
+        },
+        {
+          "title": "Apache Tomcat 8 security page",
+          "url": "https://tomcat.apache.org/security-8.html"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "http_put_enabled",
+          "description": "A write-enabled DefaultServlet accepts HTTP PUT requests."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the fingerprinted Tomcat version falls within the affected ranges.",
+        "Confirm HTTP PUT is enabled with captured OPTIONS/Allow or PUT behavior evidence.",
+        "Do not upload executable JSP content; use only a harmless marker PoC with operator approval."
+      ],
+      "exploitation_context": "Public proof-of-concept exploits upload a JSP file via HTTP PUT; Broski restricts any proof to the fixed harmless text-marker catalog PoC."
+    },
+    {
+      "id": "tomcat-cve-2025-24813",
+      "cve_id": "CVE-2025-24813",
+      "kind": "cve",
+      "title": "Apache Tomcat remote code execution / information disclosure via partial PUT",
+      "description": "Apache Tomcat can be vulnerable to remote code execution or information disclosure when the default servlet is write-enabled, partial PUT is enabled, and file-based session persistence is configured. Affected lines include 9.0.0-M1 through 9.0.98, 10.1.0-M1 through 10.1.34, and 11.0.0-M1 through 11.0.2.",
+      "product": "Apache Tomcat",
+      "aliases": [
+        "tomcat",
+        "apache tomcat"
+      ],
+      "affected_ranges": [
+        {
+          "min": "9.0.0",
+          "max": "9.0.98"
+        },
+        {
+          "min": "10.1.0",
+          "max": "10.1.34"
+        },
+        {
+          "min": "11.0.0",
+          "max": "11.0.2"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-502",
+        "CWE-434"
+      ],
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "known_exploitation": "known_in_the_wild",
+      "references": [
+        {
+          "title": "NVD CVE-2025-24813",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-24813"
+        },
+        {
+          "title": "Apache Tomcat 9 security page",
+          "url": "https://tomcat.apache.org/security-9.html"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "http_put_enabled",
+          "description": "The default servlet is write-enabled and accepts PUT requests."
+        },
+        {
+          "name": "session_persistence_or_partial_put",
+          "description": "File-based session persistence and/or partial PUT behavior is present."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the observed Tomcat version is in the affected range.",
+        "Confirm write-enabled default servlet / HTTP PUT evidence.",
+        "Confirm session persistence or partial-PUT configuration evidence before claiming impact."
+      ],
+      "exploitation_context": "Known in-the-wild exploitation targets write-enabled Tomcat default servlets with partial PUT and session persistence; Broski only performs non-destructive validation."
+    },
+    {
+      "id": "tomcat-cve-2024-50379",
+      "cve_id": "CVE-2024-50379",
+      "kind": "cve",
+      "title": "Apache Tomcat remote code execution via case-insensitive filesystem race",
+      "description": "Apache Tomcat on a case-insensitive filesystem with a write-enabled default servlet is vulnerable to remote code execution through a concurrent write/execute race condition. Affected lines include 9.0.0-M1 through 9.0.97, 10.1.0-M1 through 10.1.33, and 11.0.0-M1 through 11.0.1.",
+      "product": "Apache Tomcat",
+      "aliases": [
+        "tomcat",
+        "apache tomcat"
+      ],
+      "affected_ranges": [
+        {
+          "min": "9.0.0",
+          "max": "9.0.97"
+        },
+        {
+          "min": "10.1.0",
+          "max": "10.1.33"
+        },
+        {
+          "min": "11.0.0",
+          "max": "11.0.1"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-367",
+        "CWE-434"
+      ],
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "known_exploitation": "public_poc",
+      "references": [
+        {
+          "title": "NVD CVE-2024-50379",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-50379"
+        },
+        {
+          "title": "Apache Tomcat 9 security page",
+          "url": "https://tomcat.apache.org/security-9.html"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "http_put_enabled",
+          "description": "The default servlet is write-enabled and accepts PUT requests."
+        },
+        {
+          "name": "case_insensitive_filesystem",
+          "description": "The target uses a case-insensitive filesystem such as a Windows host."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the observed Tomcat version is in the affected range.",
+        "Confirm HTTP PUT/write-enabled default servlet evidence.",
+        "Confirm case-insensitive filesystem evidence before claiming impact."
+      ],
+      "exploitation_context": "Public analysis describes a race condition on case-insensitive filesystems; Broski does not attempt executable uploads or race exploitation."
+    },
+    {
+      "id": "tomcat-cve-2020-1938",
+      "cve_id": "CVE-2020-1938",
+      "kind": "cve",
+      "title": "Apache Tomcat Ghostcat AJP connector file read",
+      "description": "The AJP connector in affected Tomcat versions can allow an attacker to read application files or potentially achieve code execution when the connector is exposed. Affected lines include 9.0.0-M1 through 9.0.30, 8.5.0 through 8.5.50, and 7.0.0 through 7.0.99.",
+      "product": "Apache Tomcat",
+      "aliases": [
+        "tomcat",
+        "apache tomcat"
+      ],
+      "affected_ranges": [
+        {
+          "min": "9.0.0",
+          "max": "9.0.30"
+        },
+        {
+          "min": "8.5.0",
+          "max": "8.5.50"
+        },
+        {
+          "min": "7.0.0",
+          "max": "7.0.99"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-22"
+      ],
+      "severity": "high",
+      "cvss_score": 9.8,
+      "known_exploitation": "public_poc",
+      "references": [
+        {
+          "title": "NVD CVE-2020-1938",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-1938"
+        },
+        {
+          "title": "Apache Tomcat 9 security page",
+          "url": "https://tomcat.apache.org/security-9.html"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "ajp_connector",
+          "description": "An AJP connector, typically port 8009, is reachable from the assessed scope."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the observed Tomcat version is in the affected range.",
+        "Confirm an exposed AJP connector before claiming impact.",
+        "Use only the fixed read-only catalog proof with operator approval."
+      ],
+      "exploitation_context": "Public Ghostcat PoCs read WEB-INF/web.xml through an exposed AJP connector; Broski restricts execution to the fixed read-only catalog PoC."
+    },
+    {
+      "id": "tomcat-cve-2018-11784",
+      "cve_id": "CVE-2018-11784",
+      "kind": "cve",
+      "title": "Apache Tomcat open redirect via DefaultServlet",
+      "description": "Apache Tomcat versions before the fixed releases can redirect to an attacker-controlled URL under certain path handling conditions. Affected lines include 9.0.0-M1 through 9.0.11, 8.5.0 through 8.5.33, and 7.0.0 through 7.0.90.",
+      "product": "Apache Tomcat",
+      "aliases": [
+        "tomcat",
+        "apache tomcat"
+      ],
+      "affected_ranges": [
+        {
+          "min": "9.0.0",
+          "max": "9.0.11"
+        },
+        {
+          "min": "8.5.0",
+          "max": "8.5.33"
+        },
+        {
+          "min": "7.0.0",
+          "max": "7.0.90"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-601"
+      ],
+      "severity": "medium",
+      "cvss_score": 5.4,
+      "known_exploitation": "none_known",
+      "references": [
+        {
+          "title": "NVD CVE-2018-11784",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2018-11784"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "redirect_behavior",
+          "description": "Evidence shows the DefaultServlet open-redirect behavior."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the observed Tomcat version is in the affected range.",
+        "Confirm open-redirect behavior with captured evidence before claiming impact."
+      ]
+    },
+    {
+      "id": "tomcat-cve-2019-0232",
+      "cve_id": "CVE-2019-0232",
+      "kind": "cve",
+      "title": "Apache Tomcat Windows CGI remote code execution",
+      "description": "Apache Tomcat on Windows with CGI enabled can be vulnerable to remote code execution through command-line argument injection. Affected lines include 9.0.0-M1 through 9.0.16, 8.5.0 through 8.5.39, and 7.0.0 through 7.0.92.",
+      "product": "Apache Tomcat",
+      "aliases": [
+        "tomcat",
+        "apache tomcat"
+      ],
+      "affected_ranges": [
+        {
+          "min": "9.0.0",
+          "max": "9.0.16"
+        },
+        {
+          "min": "8.5.0",
+          "max": "8.5.39"
+        },
+        {
+          "min": "7.0.0",
+          "max": "7.0.92"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-78"
+      ],
+      "severity": "high",
+      "cvss_score": 8.8,
+      "known_exploitation": "public_poc",
+      "references": [
+        {
+          "title": "NVD CVE-2019-0232",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-0232"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "windows_host",
+          "description": "The affected Tomcat host is running on Windows."
+        },
+        {
+          "name": "cgi_enabled",
+          "description": "The Tomcat CGI servlet is enabled."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the observed Tomcat version is in the affected range.",
+        "Confirm Windows host and CGI-enabled evidence before claiming impact."
+      ]
+    },
+    {
+      "id": "webmin-cve-2019-15107",
+      "cve_id": "CVE-2019-15107",
+      "kind": "cve",
+      "title": "Webmin/MiniServ password_change.cgi command injection",
+      "description": "Affected Webmin releases expose a remote command injection issue through password_change.cgi when the password-change feature is reachable. The service banner commonly identifies as MiniServ. Affected versions include Webmin 1.890 through 1.920.",
+      "product": "Webmin",
+      "aliases": [
+        "webmin",
+        "miniserv"
+      ],
+      "affected_ranges": [
+        {
+          "min": "1.890",
+          "max": "1.920"
+        }
+      ],
+      "cwe_refs": [
+        "CWE-78"
+      ],
+      "severity": "critical",
+      "cvss_score": 9.8,
+      "known_exploitation": "known_in_the_wild",
+      "references": [
+        {
+          "title": "NVD CVE-2019-15107",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-15107"
+        },
+        {
+          "title": "Webmin security advisories",
+          "url": "https://webmin.com/security/"
+        }
+      ],
+      "preconditions": [
+        {
+          "name": "webmin_https_service",
+          "description": "MiniServ/Webmin management interface is reachable over HTTPS on the assessed service."
+        },
+        {
+          "name": "password_change_feature",
+          "description": "The Webmin password-change endpoint/feature is enabled and reachable."
+        }
+      ],
+      "validation_steps": [
+        "Confirm the MiniServ/Webmin version over HTTPS using an in-scope TLS request.",
+        "Confirm the management interface and password-change feature are exposed without testing credentials.",
+        "Do not send command-injection payloads; retain read-only validation and operator approval for any follow-up."
+      ],
+      "exploitation_context": "CVE-2019-15107 is known exploited in the wild against Webmin/MiniServ interfaces; Broski only performs non-destructive version and exposure validation."
+    }
+  ]
+}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from broski.tools.adapters.common import fetch_with_redirects
+from broski.tools.adapters.common import detect_https_target, fetch_with_redirects
 from broski.tools.base import (
     ServiceObservation,
     ToolAdapter,
@@ -28,7 +28,9 @@ class HttpMethodsAdapter(ToolAdapter):
     method = "http_methods"
 
     def execute(self, context: ToolContext) -> ToolResult:
-        target = parse_http_target(context.target, context.port)
+        target = detect_https_target(
+            context, parse_http_target(context.target, context.port)
+        )
         paths: list[str] = []
         for path in (target.path, *_PROBE_PATHS):
             if path not in paths:

@@ -17,6 +17,7 @@ class AssessmentContext:
     scope_rules: tuple[dict[str, Any], ...] = ()
     restrictions: dict[str, Any] = field(default_factory=dict)
     exploitation_mode: str = "copilot"
+    recon_approval_policy: str = "auto"
     objective: str | None = None
     goals: tuple[str, ...] = ()
 

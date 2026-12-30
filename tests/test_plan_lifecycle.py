@@ -6,7 +6,13 @@ from fastapi.testclient import TestClient
 
 
 def _create_project(client: TestClient, name: str) -> str:
-    response = client.post("/api/projects", json={"name": name})
+    response = client.post(
+        "/api/projects",
+        json={
+            "name": name,
+            "default_recon_approval_policy": "consequential",
+        },
+    )
     assert response.status_code == 201
     project_id: str = response.json()["id"]
     return project_id

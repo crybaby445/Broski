@@ -13,6 +13,7 @@ def test_sidebar_global_navigation_and_collection_pages(client: TestClient) -> N
     assert 'class="sidebar"' in home.text
     for href in (
         'href="/"',
+        'href="/projects"',
         'href="/assessments"',
         'href="/findings"',
         'href="/assets"',

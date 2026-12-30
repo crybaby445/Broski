@@ -9,6 +9,7 @@ from broski.tools.adapters.exploit_poc import ExploitPocAdapter
 from broski.tools.adapters.feroxbuster import FeroxbusterAdapter
 from broski.tools.adapters.ffuf import FfufAdapter
 from broski.tools.adapters.gobuster import GobusterAdapter
+from broski.tools.adapters.http_crawl import HttpCrawlAdapter
 from broski.tools.adapters.http_get import HttpGetAdapter
 from broski.tools.adapters.http_methods import HttpMethodsAdapter
 from broski.tools.adapters.httpx_probe import HttpxAdapter
@@ -29,6 +30,7 @@ _ADAPTERS: dict[str, ToolAdapter] = {
     for adapter in (
         DnsLookupAdapter(),
         HttpGetAdapter(),
+        HttpCrawlAdapter(),
         HttpMethodsAdapter(),
         TlsCheckAdapter(),
         NmapAdapter(),

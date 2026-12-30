@@ -2,72 +2,141 @@
 {% block title %}Projects — Broski AI{% endblock %}
 {% block content %}
 <section class="hero-panel">
-  <p class="eyebrow">// assessment console</p>
+  <p class="eyebrow">// project templates</p>
   <h1>Projects</h1>
-  <p class="subtitle">Create an authorized assessment workspace, define scope, then run recon, ingest reports, triage findings, and publish approved reports.</p>
+  <p class="subtitle">Reusable assessment configurations. Edit a template's authorization, scope, and defaults here, then start an assessment run from the template page.</p>
   <div class="status-row" style="margin-top: 0.85rem;">
-    <span class="badge" data-status="active">Scope-gated execution</span>
-    <span class="badge" data-status="queued">Evidence hashed</span>
-    <span class="badge" data-status="approved">Human-approved reports</span>
-    <span class="badge">{{ projects | length }} project(s)</span>
+    <span class="badge" data-status="active">{{ project_rows | length }} template(s)</span>
+    <span class="badge">Immutable per-run snapshots</span>
+    <a class="btn btn-small" href="/projects/new">+ New project template</a>
   </div>
 </section>
 
-<section class="card" id="create-project">
+<section class="card" id="project-templates">
   <div class="card-head">
-    <h2>Create project</h2>
-    <span class="muted mono">new engagement workspace</span>
+    <h2>Project templates</h2>
+    <span class="muted mono">{{ project_rows | length }} total</span>
   </div>
-  <form method="post" action="/ui/projects">
-    <div class="form-grid">
-      <div class="field">
-        <label for="name">Name</label>
-        <input id="name" name="name" type="text" required maxlength="200" placeholder="Internal Lab / Client Assessment">
-      </div>
-      <div class="field">
-        <label for="client">Client (optional)</label>
-        <input id="client" name="client" type="text" maxlength="200" placeholder="Client or team name">
-      </div>
-    </div>
-    <div class="form-actions"><button type="submit">Create project</button></div>
-  </form>
+  {% if error %}<div class="notice" role="alert">{{ error }}</div>{% endif %}
+  {% if project_rows %}
+  <div class="filter-bar">
+    <input id="template-search" type="search" data-template-filter placeholder="Search templates by name, client, target, or status…" aria-label="Search project templates">
+    <select id="template-status-filter" data-template-status aria-label="Filter project templates by status">
+      <option value="">All templates</option>
+      <option value="active">Active / draft</option>
+      <option value="archived">Archived</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Template</th>
+          <th>Authorization</th>
+          <th>Scope</th>
+          <th>Defaults</th>
+          <th>Latest assessment</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in project_rows %}
+        {% set project = row.project %}
+        {% set latest = row.latest %}
+        <tr data-template-row data-status="{{ project.status }}" data-search="{{ project.name|lower }} {{ (project.client or '')|lower }} {{ project.status|lower }} {{ row.scope_summary|lower }}" data-project-name="{{ project.name|lower }}">
+          <td>
+            <a href="/projects/{{ project.id }}"><strong>{{ project.name }}</strong></a>
+            <div class="muted">{{ project.client or "Internal / no client set" }}</div>
+            <div class="muted mono">{{ project.id[:8] }}</div>
+          </td>
+          <td>
+            {% if project.authorization %}
+            <span class="badge" data-status="yes">authorized</span>
+            <div class="muted">{{ project.authorization.authorizer }}{% if project.authorization.approval_reference %} · {{ project.authorization.approval_reference }}{% endif %}</div>
+            {% else %}
+            <span class="badge" data-status="no">missing</span>
+            {% endif %}
+            <div><span class="badge" data-status="{{ project.status }}">{{ project.status }}</span></div>
+          </td>
+          <td>{{ row.scope_summary }}</td>
+          <td class="muted">
+            <div><code>{{ project.exploitation_mode }}</code> exploitation</div>
+            <div>{{ project.default_max_tasks }} max tasks · {{ project.default_orchestration_mode }}</div>
+            <div>recon loop {{ "on" if project.default_allow_recon_loop else "off" }}</div>
+          </td>
+          <td>
+            {% if latest %}
+            <a href="/assessments/{{ latest.id }}"><strong>Run #{{ latest.run_number }}</strong></a>
+            <span class="badge" data-status="{{ latest.status }}">{{ latest.status }}</span>
+            <div class="muted">{{ row.assessment_count }} run(s) total</div>
+            {% else %}
+            <span class="muted">No runs yet</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="form-actions" style="margin-top:0;">
+              <a class="btn btn-secondary btn-small" href="/projects/{{ project.id }}">Open</a>
+              {% if latest %}
+              <form method="post" action="/ui/projects/{{ project.id }}/assessments/rerun" style="margin:0;">
+                <button class="btn btn-small" type="submit" title="Start a new assessment using the latest run's settings">Rerun assessment</button>
+              </form>
+              {% else %}
+              <a class="btn btn-small" href="/projects/{{ project.id }}#assessments">Start assessment</a>
+              {% endif %}
+            </div>
+            <details class="result-details" style="margin-top:0.4rem;">
+              <summary>More actions</summary>
+              <form method="post" action="/ui/projects/{{ project.id }}/clone" style="margin-bottom:0.5rem;">
+                <input type="hidden" name="name" value="Copy of {{ project.name }}">
+                <button class="btn-secondary btn-small" type="submit">Clone template</button>
+              </form>
+              <form method="post" action="/ui/projects/{{ project.id }}/archive" style="margin-bottom:0.5rem;">
+                <label class="check"><input type="checkbox" name="confirm" value="true" required><span>Confirm archive</span></label>
+                <button class="btn-secondary btn-small" type="submit">Archive template</button>
+              </form>
+              <form method="post" action="/ui/projects/{{ project.id }}/delete">
+                <label class="check"><input type="checkbox" name="confirm" value="true" required><span>Confirm permanent delete</span></label>
+                <button class="btn-danger btn-small" type="submit">Delete project</button>
+              </form>
+            </details>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted" id="template-empty-filter" hidden>No project templates match the current filter.</p>
+  {% else %}
+  <div class="empty-state">
+    <p>No project templates yet.</p>
+    <p class="muted">A template stores a description, goal, authorization, scope, and defaults; every execution creates a fresh assessment.</p>
+    <a class="btn" href="/projects/new">Create your first project template</a>
+  </div>
+  {% endif %}
 </section>
-
-{% if projects %}
-<section class="card">
-  <div class="card-head">
-    <h2>Assessment workspaces</h2>
-    <span class="muted mono">{{ projects | length }} total</span>
-  </div>
-  <div class="project-grid">
-    {% for project in projects %}
-    <article class="project-card">
-      <h3><a href="/projects/{{ project.id }}">{{ project.name }}</a></h3>
-      <div class="project-meta">
-        <span class="badge" data-status="{{ project.status }}">{{ project.status }}</span>
-        <span class="badge" data-status="{{ 'yes' if project.authorization else 'no' }}">{{ "authorized" if project.authorization else "no authorization" }}</span>
-        <span class="badge" data-status="{{ project.exploitation_mode }}">exploit: {{ project.exploitation_mode }}</span>
-      </div>
-      <div class="muted">{{ project.client or "Internal / no client set" }}</div>
-      <div class="project-stats">
-        <span><strong>{{ project.scope_rules | length }}</strong> scope rules</span>
-        <span>created {{ project.created_at }}</span>
-      </div>
-      <details class="result-details project-delete">
-        <summary>Delete project</summary>
-        <form method="post" action="/ui/projects/{{ project.id }}/delete">
-          <label class="check">
-            <input type="checkbox" name="confirm" value="true" required>
-            <span>Confirm permanent deletion of this project</span>
-          </label>
-          <div class="form-actions"><button class="btn-danger btn-small" type="submit">Delete project</button></div>
-        </form>
-      </details>
-    </article>
-    {% endfor %}
-  </div>
-</section>
-{% else %}
-<div class="empty-state">No projects yet. Create a workspace above to establish an authorized assessment scope.</div>
-{% endif %}
+<script>
+(function () {
+  const search = document.getElementById('template-search');
+  const status = document.getElementById('template-status-filter');
+  const rows = Array.from(document.querySelectorAll('[data-template-row]'));
+  const empty = document.getElementById('template-empty-filter');
+  function applyFilter() {
+    const query = (search && search.value || '').trim().toLowerCase();
+    const statusValue = status ? status.value : '';
+    let visible = 0;
+    rows.forEach(function (row) {
+      const haystack = (row.getAttribute('data-search') || '').toLowerCase();
+      const rowStatus = row.getAttribute('data-status') || '';
+      const matchesQuery = !query || haystack.includes(query);
+      const matchesStatus = !statusValue || (statusValue === 'active' ? rowStatus !== 'archived' : rowStatus === 'archived');
+      const show = matchesQuery && matchesStatus;
+      row.hidden = !show;
+      if (show) { visible += 1; }
+    });
+    if (empty) { empty.hidden = visible !== 0; }
+  }
+  if (search) { search.addEventListener('input', applyFilter); }
+  if (status) { status.addEventListener('change', applyFilter); }
+})();
+</script>
 {% endblock %}

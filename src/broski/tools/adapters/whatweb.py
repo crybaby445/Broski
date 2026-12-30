@@ -10,6 +10,7 @@ from broski.tools.adapters.external import (
     normalize_url_host_port,
     target_http_target,
 )
+from broski.tools.adapters.fingerprint import derive_product_version
 from broski.tools.base import (
     ServiceObservation,
     ToolAdapter,
@@ -119,6 +120,19 @@ class WhatwebAdapter(ToolAdapter):
             "stderr_preview": stderr_preview,
             "command": result.argv,
         }
+        all_values = [
+            value
+            for values in (plugin_details.get("Title") or [])
+            for value in [values]
+        ]
+        for entry in results:
+            all_values.extend(entry.get("technology") or [])
+            for values in (entry.get("plugins") or {}).values():
+                if isinstance(values, list):
+                    all_values.extend(str(item) for item in values)
+        product, version = derive_product_version(" ".join(all_values))
+        summary["product"] = product
+        summary["version"] = version
         scheme_name = "https" if target.scheme == "https" else "http"
         return ToolResult(
             summary=summary,
@@ -131,6 +145,8 @@ class WhatwebAdapter(ToolAdapter):
                     port=target.port,
                     protocol="tcp",
                     name=scheme_name,
+                    product=product,
+                    version=version,
                     details={
                         "fingerprint_tool": "whatweb",
                         "technologies": (

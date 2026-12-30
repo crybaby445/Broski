@@ -48,7 +48,13 @@ def lab_server() -> Iterator[tuple[str, int]]:
 
 
 def _create_project(client: TestClient, name: str = "Hardening Lab") -> str:
-    created = client.post("/api/projects", json={"name": name})
+    created = client.post(
+        "/api/projects",
+        json={
+            "name": name,
+            "default_recon_approval_policy": "consequential",
+        },
+    )
     assert created.status_code == 201
     project_id: str = created.json()["id"]
     return project_id

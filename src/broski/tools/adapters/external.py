@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from broski.tools.adapters.common import detect_https_target
 from broski.tools.base import ToolContext, ToolExecutionError
 from broski.tools.http_client import HttpTarget, parse_http_target
 from broski.tools.runner import run_command
@@ -100,11 +101,12 @@ def parse_jsonl_output(data: bytes) -> tuple[list[dict[str, Any]], list[str]]:
 
 def target_http_target(context: ToolContext) -> HttpTarget:
     try:
-        return parse_http_target(context.target, context.port)
+        parsed = parse_http_target(context.target, context.port)
     except ToolExecutionError:
         raise
     except Exception as exc:
         raise ToolExecutionError(str(exc)) from exc
+    return detect_https_target(context, parsed)
 
 
 def effective_limit(configured: int, policy_value: Any) -> int:

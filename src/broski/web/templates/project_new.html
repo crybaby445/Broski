@@ -1,0 +1,1283 @@
+{% extends "base.html" %}
+{% block title %}New project template — Broski AI{% endblock %}
+{% block content %}
+<style>
+  .auth-card, .scope-card { border: 1px solid var(--line, #334155); border-radius: 10px; padding: 0.9rem; margin-bottom: 0.9rem; }
+  .auth-card legend, .scope-card legend { padding: 0 0.35rem; font-weight: 600; }
+  .field-error { color: var(--red, #ff5d6c); font-size: 0.82rem; display: block; margin-top: 0.15rem; }
+  .field-hint { color: var(--muted, #94a3b8); font-size: 0.82rem; display: block; margin-top: 0.15rem; }
+  .coverage-badge[data-state="ok"] { color: var(--green, #34d399); }
+  .coverage-badge[data-state="warn"] { color: var(--amber, #fbbf24); }
+  .coverage-badge[data-state="error"] { color: var(--red, #ff5d6c); }
+  .method-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; max-height: 220px; overflow: auto; margin-top: 0.5rem; }
+  .wizard-tab[aria-current="step"] { outline: 2px solid var(--accent, #22d3ee); }
+</style>
+<a class="back-link" href="/projects">← Back to project templates</a>
+<section class="hero-panel">
+  <p class="eyebrow">// project templates · new</p>
+  <h1>Create project template</h1>
+  <p class="subtitle">Reusable configuration for assessment runs. Save the template only, or save and start Assessment #1 immediately.</p>
+  <div class="status-row" style="margin-top:0.75rem;">
+    <span class="badge">Step 1 Basics &amp; goal</span>
+    <span class="badge">Step 2 Authorization &amp; scope</span>
+    <span class="badge">Step 3 Review &amp; launch</span>
+  </div>
+</section>
+
+<section class="card" id="create-project">
+  <form method="post" action="/ui/projects" id="project-template-form" enctype="multipart/form-data" novalidate>
+    <div class="wizard-steps" aria-label="Creation steps" style="display:flex;gap:0.5rem;margin-bottom:1rem;flex-wrap:wrap;">
+      <button type="button" class="btn-secondary btn-small wizard-tab" data-step-tab="1">1 · Basics &amp; goal</button>
+      <button type="button" class="btn-secondary btn-small wizard-tab" data-step-tab="2">2 · Authorization &amp; scope</button>
+      <button type="button" class="btn-secondary btn-small wizard-tab" data-step-tab="3">3 · Review &amp; launch</button>
+    </div>
+
+    <div class="wizard-step" data-step="1">
+      <fieldset>
+        <legend>1 · Basics and goal</legend>
+        <div class="form-grid">
+          <div class="field">
+            <label for="name">Name <span class="muted">(required)</span></label>
+            <input id="name" name="name" type="text" maxlength="200" value="{{ values.get('name', '') }}" placeholder="Internal Lab / Client Assessment">
+            <span class="field-error" id="name_error" hidden></span>
+          </div>
+          <div class="field">
+            <label for="client">Client <span class="muted">(optional)</span></label>
+            <input id="client" name="client" type="text" maxlength="200" value="{{ values.get('client', '') }}" placeholder="Client or team name">
+          </div>
+        </div>
+        <label for="description">Description <span class="muted">(optional)</span></label>
+        <textarea id="description" name="description" placeholder="Example: External web application assessment for Acme's customer portal (10.10.1.13:8080) ahead of the Q1 launch. Covers the Tomcat service only; authorized by Acme security leadership under SOW-2026-01.">{{ values.get('description', '') }}</textarea>
+        <span class="field-hint">A short project overview, context, or scope notes for the engagement. This is descriptive only and does not drive execution.</span>
+        <label for="goal">Goal <span class="muted">(required)</span></label>
+        <textarea id="goal" name="goal" placeholder="Example: Identify exploitable weaknesses on 10.10.1.13:8080, confirm which findings are real with evidence, test safe proof-of-concept exploitation where authorized, and deliver a technical report with prioritized remediation steps.">{{ values.get('goal', '') }}</textarea>
+        <span class="field-hint">Mandatory. The supervisor/orchestrator uses this outcome-focused goal to analyze the assessment and plan work; avoid vague goals like “scan the target”.</span>
+        <span class="field-error" id="goal_error" hidden></span>
+        <div class="notice" id="basic_error" role="alert" hidden></div>
+        <p class="muted">Description and goal are snapshotted into every new Assessment. Execution defaults can be adjusted in Step 3.</p>
+      </fieldset>
+      <div class="form-actions">
+        <a class="btn btn-secondary" href="/projects">Cancel</a>
+        <button type="button" class="btn" data-wizard-next="2">Next: Authorization &amp; scope</button>
+      </div>
+    </div>
+
+    <div class="wizard-step" data-step="2" hidden>
+      <fieldset class="auth-card" id="target_section">
+        <legend>Target</legend>
+        <div class="field">
+          <label for="target_url">Target URL(s) <span class="muted">(optional — quick fill)</span></label>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <input id="target_url" name="target_url" type="text" style="flex:1;min-width:220px;" value="{{ values.get('target_url', '') }}" placeholder="http://10.10.1.13:8080/ or https://app.example.com/">
+            <button type="button" class="btn-secondary" id="apply_target_url">Apply target URL</button>
+            <button type="button" class="btn-secondary" id="undo_target_url" hidden>Undo auto-fill</button>
+          </div>
+          <span class="field-hint">Enter one URL or comma/newline-separated URLs. Click Apply to preview and fill authorization, scope target, ports, and protocol. Manual edits are preserved when you apply again.</span>
+        </div>
+        <div class="notice" id="url_helper_preview" role="status" aria-live="polite">
+          <strong>Preview:</strong> enter a URL to see the derived authorization and scope values.
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="authorizer">Authorizer</label>
+            <input id="authorizer" name="authorizer" type="text" maxlength="200" value="{{ values.get('authorizer', '') }}" placeholder="Jane Doe — Security Lead" aria-describedby="authorizer_hint">
+            <span class="field-hint" id="authorizer_hint">Person or role that approved this testing.</span>
+            <span class="field-error" id="authorizer_error" hidden></span>
+          </div>
+        </div>
+        <label for="authorized_targets">Authorized targets <span class="muted">(what is approved for testing)</span></label>
+        <textarea id="authorized_targets" name="authorized_targets" placeholder="10.10.1.13/32&#10;*.example.com" aria-describedby="authorized_targets_hint">{{ values.get('authorized_targets', '') }}</textarea>
+        <span class="field-hint" id="authorized_targets_hint">Comma or newline separated IPs, CIDRs, or domains. Every scope target must be covered by this list.</span>
+        <span class="field-error" id="authorized_targets_error" hidden></span>
+      </fieldset>
+
+      <fieldset class="scope-card" id="scope_section">
+        <legend>Scope target</legend>
+        <p class="field-hint">This creation flow configures one allow scope rule. After saving, add more allow/exclude rules and limits from the template page.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="target_type">Target type</label>
+            <select id="target_type" name="target_type">
+              {% set ttype = values.get('target_type', '') %}
+              <option value="" {{ "selected" if not ttype else "" }}>— select —</option>
+              <option value="ip" {{ "selected" if ttype == 'ip' else "" }}>ip</option>
+              <option value="cidr" {{ "selected" if ttype == 'cidr' else "" }}>cidr</option>
+              <option value="domain" {{ "selected" if ttype == 'domain' else "" }}>domain</option>
+            </select>
+            <span class="field-error" id="target_type_error" hidden></span>
+          </div>
+          <div class="field">
+            <label for="target_value">Target value</label>
+            <input id="target_value" name="target_value" type="text" maxlength="255" value="{{ values.get('target_value', '') }}" placeholder="10.10.1.13">
+            <span class="field-error" id="target_value_error" hidden></span>
+          </div>
+          <div class="field">
+            <label>Ports <span class="muted">(optional)</span></label>
+            <div class="tag-list" id="ports_chips" aria-live="polite"></div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.3rem;">
+              <input id="creation_ports_input" type="text" inputmode="numeric" placeholder="Add port e.g. 8080" style="flex:1;min-width:140px;" aria-label="Add port">
+              <button type="button" class="btn-secondary btn-small" id="add_port">Add port</button>
+            </div>
+            <input id="creation_ports" name="ports" type="hidden" value="{{ values.get('ports', '') }}">
+            <span class="field-hint">Press Enter or comma to add. Leave empty for any port.</span>
+            <span class="field-error" id="creation_ports_error" hidden></span>
+          </div>
+          <div class="field">
+            <label>Protocols <span class="muted">(optional)</span></label>
+            <div class="tag-list" id="protocols_chips" aria-live="polite"></div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.3rem;">
+              <input id="creation_protocols_input" type="text" placeholder="Add protocol e.g. tcp" style="flex:1;min-width:140px;" aria-label="Add protocol">
+              <button type="button" class="btn-secondary btn-small" id="add_protocol">Add protocol</button>
+            </div>
+            <input id="creation_protocols" name="protocols" type="hidden" value="{{ values.get('protocols', '') }}">
+            <span class="field-hint">tcp, udp, or icmp. Leave empty for any protocol.</span>
+            <span class="field-error" id="creation_protocols_error" hidden></span>
+          </div>
+        </div>
+        <div class="notice" role="status" aria-live="polite" style="margin-top:0.5rem;">
+          <strong>Scope summary:</strong> <span id="scope_summary_preview">not configured</span>
+          <span class="coverage-badge" id="coverage_status" data-state="warn"> · add authorization and scope to check coverage</span>
+        </div>
+        <div class="notice" id="scope_policy_preview" role="status" aria-live="polite">
+          <strong>Scope policy preview:</strong> no scope target configured yet.
+        </div>
+        <div class="notice" id="scope_preflight" role="status" aria-live="polite" hidden></div>
+        <div class="notice" id="scope_readiness" role="status" aria-live="polite">
+          <strong>Start readiness:</strong> authorization and scope are not configured yet — you can save the template, but starting requires both.
+        </div>
+
+        {% set selected_methods = values.get('methods', []) %}
+        {% set initial_method_mode = values.get('method_mode', 'restrict' if selected_methods else 'all') %}
+        <details class="filter-panel" id="methods_panel" {{ "open" if initial_method_mode == 'restrict' else "" }}>
+          <summary>Methods (advanced) <span class="muted" id="methods_badge">All authorized methods</span></summary>
+          <div class="field" role="radiogroup" aria-label="Method policy">
+            <label class="check"><input type="radio" name="method_mode" value="all" {{ "checked" if initial_method_mode != 'restrict' else "" }}><span><strong>Allow all authorized methods</strong> (recommended default; no method restriction)</span></label>
+            <label class="check"><input type="radio" name="method_mode" value="restrict" {{ "checked" if initial_method_mode == 'restrict' else "" }}><span><strong>Restrict to selected methods</strong> (explicit allowlist; recommended only when you need to narrow execution)</span></label>
+          </div>
+          <div id="methods_restrict_controls" {{ "hidden" if initial_method_mode != 'restrict' else "" }}>
+            <div class="notice" id="methods_empty_state" role="status" aria-live="polite">
+              <strong>No methods selected yet.</strong> Start from a preset or select individual methods below.
+            </div>
+            <div class="notice" id="methods_all_warning" role="status" aria-live="polite" hidden>
+              <strong>Notice:</strong> all currently registered methods are selected — this is effectively equivalent to <em>Allow all authorized methods</em>.
+            </div>
+            <div class="method-presets" role="group" aria-label="Method presets" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0.5rem;margin-top:0.6rem;">
+              <button type="button" class="btn-secondary method-preset" data-method-preset="passive" style="text-align:left;padding:0.55rem 0.65rem;">
+                <strong>Passive only</strong> <span class="muted" data-preset-count="passive"></span>
+                <small class="muted" style="display:block;">Read-only discovery, fingerprinting, and HTTP OPTIONS probing.</small>
+                <small class="muted" data-preset-sample="passive" style="display:block;"></small>
+              </button>
+              <button type="button" class="btn-secondary method-preset" data-method-preset="web" style="text-align:left;padding:0.55rem 0.65rem;">
+                <strong>Web baseline</strong> <span class="muted" data-preset-count="web"></span>
+                <small class="muted" style="display:block;">Passive web probes plus directory/content discovery.</small>
+                <small class="muted" data-preset-sample="web" style="display:block;"></small>
+              </button>
+              <button type="button" class="btn-secondary method-preset" data-method-preset="active" style="text-align:left;padding:0.55rem 0.65rem;">
+                <strong>Active recon</strong> <span class="muted" data-preset-count="active"></span>
+                <small class="muted" style="display:block;">Ports, content discovery, and web vulnerability scans; approval-gated methods still require operator approval.</small>
+                <small class="muted" data-preset-sample="active" style="display:block;"></small>
+              </button>
+            </div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end;margin-top:0.75rem;">
+              <div class="field" style="margin:0;flex:1;min-width:200px;">
+                <label for="method_search">Search methods</label>
+                <input id="method_search" type="search" placeholder="Filter methods by name or description…">
+              </div>
+              <button type="button" class="btn-secondary btn-small" id="methods_clear_search">Clear search</button>
+              <button type="button" class="btn-secondary btn-small" id="methods_select_visible">Select visible</button>
+              <button type="button" class="btn-secondary btn-small" id="methods_select_all">Select all methods</button>
+              <button type="button" class="btn-secondary btn-small" id="methods_clear">Clear selection</button>
+            </div>
+            <div class="muted" id="method_count" aria-live="polite" style="margin-top:0.5rem;">0 selected</div>
+            <fieldset class="method-group" style="border:1px solid var(--line);border-radius:8px;padding:0.6rem;margin-top:0.5rem;">
+              <legend>Passive <span class="muted">· read-only</span></legend>
+              <div class="method-grid" id="method_grid_passive">
+                {% for method in methods if method.tier <= 1 %}
+                <label class="check method-option" data-method="{{ method.name }}" title="{{ method.description }}" style="margin-top:0;">
+                  <input type="checkbox" name="methods" value="{{ method.name }}" {{ "checked" if method.name in selected_methods else "" }}>
+                  <span><code>{{ method.name }}</code><small class="muted" style="display:block;font-size:0.7rem;">{{ method.description }}</small></span>
+                </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            <fieldset class="method-group" style="border:1px solid var(--line);border-radius:8px;padding:0.6rem;margin-top:0.5rem;">
+              <legend>Active <span class="muted">· changes traffic/scanning</span></legend>
+              <div class="method-grid" id="method_grid_active">
+                {% for method in methods if method.tier == 2 %}
+                <label class="check method-option" data-method="{{ method.name }}" title="{{ method.description }}" style="margin-top:0;">
+                  <input type="checkbox" name="methods" value="{{ method.name }}" {{ "checked" if method.name in selected_methods else "" }}>
+                  <span><code>{{ method.name }}</code><small class="muted" style="display:block;font-size:0.7rem;">{{ method.description }}</small></span>
+                </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            <fieldset class="method-group" style="border:1px solid var(--amber,#ffb454);border-radius:8px;padding:0.6rem;margin-top:0.5rem;">
+              <legend>Approval-gated <span class="muted">· pauses for operator approval</span></legend>
+              <div class="method-grid" id="method_grid_consequential">
+                {% for method in methods if method.requires_approval %}
+                <label class="check method-option" data-method="{{ method.name }}" title="{{ method.description }}" style="margin-top:0;">
+                  <input type="checkbox" name="methods" value="{{ method.name }}" {{ "checked" if method.name in selected_methods else "" }}>
+                  <span><code>{{ method.name }}</code> <span class="badge" data-status="pending_approval">approval</span><small class="muted" style="display:block;font-size:0.7rem;">{{ method.description }}</small></span>
+                </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            <span class="field-error" id="methods_error" role="alert" hidden></span>
+          </div>
+        </details>
+
+        <details class="filter-panel" id="scope_limits_panel" {{ "open" if values.get('max_rate_per_second') or values.get('max_concurrency') else "" }}>
+          <summary>Scope limits (advanced) <span class="muted" id="limits_badge">No extra limits</span></summary>
+          <div class="field">
+            <label for="limit_preset">Limit preset</label>
+            <select id="limit_preset">
+              <option value="none">No extra limits</option>
+              <option value="conservative">Conservative (2/s, concurrency 1)</option>
+              <option value="normal">Normal (5/s, concurrency 2)</option>
+              <option value="custom">Custom</option>
+            </select>
+            <span class="field-hint">These apply to this allow scope rule and combine with project/global caps (the stricter limit wins).</span>
+          </div>
+          <div class="form-grid" style="margin-top:0.5rem;">
+            <div class="field">
+              <label for="max_rate_per_second">Max requests per second <span class="muted">(optional)</span></label>
+              <input id="max_rate_per_second" name="max_rate_per_second" type="text" value="{{ values.get('max_rate_per_second', '') }}" placeholder="5">
+              <span class="field-hint">Positive number. Empty = no extra per-rule rate limit.</span>
+              <span class="field-error" id="max_rate_per_second_error" hidden></span>
+            </div>
+            <div class="field">
+              <label for="max_concurrency">Max concurrency <span class="muted">(optional)</span></label>
+              <input id="max_concurrency" name="max_concurrency" type="text" value="{{ values.get('max_concurrency', '') }}" placeholder="2">
+              <span class="field-hint">Positive integer parallel requests/connections. Empty = no extra limit.</span>
+              <span class="field-error" id="max_concurrency_error" hidden></span>
+            </div>
+          </div>
+        </details>
+
+        {% set exclude_rows = values.get('exclude_rules', []) %}
+        <details class="filter-panel" id="scope_exclusions_panel" {{ "open" if exclude_rows or error else "" }}>
+          <summary>Excluded targets (advanced) <span class="muted" id="exclusions_badge">No exclusions</span></summary>
+          <p class="field-hint">Optional. Exclusions override allowed scope for specific targets, ports, or protocols. Each row requires target type and value; use chips or comma-separated ports/protocols.</p>
+          <div id="exclude_rows">
+            {% for row in exclude_rows %}
+            <div class="exclude-row form-grid" data-exclude-row style="margin-bottom:0.5rem;">
+              <div class="field">
+                <label>Type</label>
+                <select data-exclude-field="type" name="exclude_target_type">
+                  <option value="" {{ "selected" if not row.get('target_type') else "" }}>— select —</option>
+                  <option value="ip" {{ "selected" if row.get('target_type') == 'ip' else "" }}>ip</option>
+                  <option value="cidr" {{ "selected" if row.get('target_type') == 'cidr' else "" }}>cidr</option>
+                  <option value="domain" {{ "selected" if row.get('target_type') == 'domain' else "" }}>domain</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Value</label>
+                <input type="text" name="exclude_target_value" data-exclude-field="value" value="{{ row.get('target_value', '') }}" placeholder="10.10.1.50">
+              </div>
+              <div class="field">
+                <label>Ports</label>
+                <input type="text" name="exclude_ports" data-exclude-field="ports" value="{{ row.get('ports', '') }}" placeholder="8080">
+              </div>
+              <div class="field">
+                <label>Protocols</label>
+                <input type="text" name="exclude_protocols" data-exclude-field="protocols" value="{{ row.get('protocols', '') }}" placeholder="tcp">
+              </div>
+              <div class="field" style="align-self:end;">
+                <button type="button" class="btn-danger btn-small" data-remove-exclusion>Remove</button>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          <button type="button" class="btn-secondary btn-small" id="add_exclusion">+ Add exclusion target</button>
+          <div class="notice" id="exclusion_warnings" role="status" aria-live="polite" hidden></div>
+          <span class="field-error" id="exclude_error" hidden></span>
+        </details>
+      </fieldset>
+      <div class="form-actions">
+        <a class="btn btn-secondary" href="/projects">Cancel</a>
+        <button type="button" class="btn-secondary" data-wizard-prev="1">Back</button>
+        <button type="button" class="btn" id="next_to_review">Next: Review &amp; launch</button>
+      </div>
+    </div>
+
+    <div class="wizard-step" data-step="3" hidden>
+      <fieldset>
+        <legend>3 · Review and launch</legend>
+        <div class="notice" id="project_summary" role="status">
+          <strong>Summary:</strong> complete the previous steps to see a summary.
+        </div>
+        <div class="notice" id="template_preflight" role="status" aria-live="polite">
+          <strong>Preflight:</strong> checking configuration…
+        </div>
+        <h3>Execution policy</h3>
+        <div class="form-grid">
+          <div class="field">
+            <label for="creation_exploitation_mode">Exploitation phase mode</label>
+            <select id="creation_exploitation_mode" name="exploitation_mode">
+              <option value="copilot" {{ "selected" if values.get('exploitation_mode', 'copilot') != 'auto' else "" }}>copilot — approve each PoC before it runs</option>
+              <option value="auto" {{ "selected" if values.get('exploitation_mode') == 'auto' else "" }}>auto — run PoCs without human approval</option>
+            </select>
+            <span class="field-hint">Default for this template and its new assessments. Copilot is recommended.</span>
+          </div>
+        </div>
+        <div id="auto_confirm_wrap" class="field" {{ "hidden" if values.get('exploitation_mode', 'copilot') != 'auto' else "" }}>
+          <label class="check">
+            <input type="checkbox" id="creation_auto_confirm" name="exploitation_mode_confirm" value="true" {{ "checked" if values.get('exploitation_mode_confirm') == 'true' else "" }}>
+            <span>I approve <strong>auto-exploit</strong> (unattended PoC execution within scope). Risk: proof-of-concept actions run without per-request approval; scope/policy checks still apply.</span>
+          </label>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="template_confirm" name="confirm" value="true" {{ "checked" if values.get('confirm') == 'true' else "" }}>
+          <span>I confirm this authorization and scope are accurate and approved. Required for <strong>Save &amp; start first assessment</strong>.</span>
+        </label>
+        <details class="filter-panel" id="advanced-execution-defaults" {{ "open" if values.get('show_advanced_defaults') else "" }}>
+          <summary>Advanced execution defaults</summary>
+          <div class="form-grid">
+            <div class="field">
+              <label for="default_max_tasks">Default max tasks (1-12)</label>
+              <input id="default_max_tasks" name="default_max_tasks" type="number" min="1" max="12" value="{{ values.get('default_max_tasks', 12) }}">
+            </div>
+            <div class="field">
+              <label for="default_allow_recon_loop">Default active recon loop</label>
+              {% set allow_loop = values.get('default_allow_recon_loop', 'true') %}
+              <select id="default_allow_recon_loop" name="default_allow_recon_loop">
+                <option value="true" {{ "selected" if allow_loop != 'false' else "" }}>enabled</option>
+                <option value="false" {{ "selected" if allow_loop == 'false' else "" }}>disabled</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="default_orchestration_mode">Default orchestration mode</label>
+              {% set default_orch = values.get('default_orchestration_mode', 'autonomous') %}
+              <select id="default_orchestration_mode" name="default_orchestration_mode">
+                <option value="autonomous" {{ "selected" if default_orch != 'standard' else "" }}>autonomous</option>
+                <option value="standard" {{ "selected" if default_orch == 'standard' else "" }}>standard</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="default_recon_approval_policy">Recon/scanner approvals</label>
+              {% set recon_policy = values.get('default_recon_approval_policy', 'auto') %}
+              <select id="default_recon_approval_policy" name="default_recon_approval_policy">
+                <option value="auto" {{ "selected" if recon_policy == 'auto' else "" }}>auto — allow all recon tools in scope</option>
+                <option value="consequential" {{ "selected" if recon_policy == 'consequential' else "" }}>approve consequential scanners (nikto/wpscan/nuclei/vuln_scan)</option>
+                <option value="active" {{ "selected" if recon_policy == 'active' else "" }}>approve all active + consequential recon</option>
+              </select>
+              <span class="field-hint">Default is auto: the LLM may choose any authorized recon method without per-scan approval. Scope and policy checks still apply.</span>
+            </div>
+            <div class="field">
+              <label for="creation_background">First assessment execution</label>
+              {% set background = values.get('background', 'true') %}
+              <select id="creation_background" name="background">
+                <option value="true" {{ "selected" if background != 'false' else "" }}>background via worker</option>
+                <option value="false" {{ "selected" if background == 'false' else "" }}>synchronous</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </fieldset>
+      <div class="form-actions">
+        <a class="btn btn-secondary" href="/projects">Cancel</a>
+        <button type="button" class="btn-secondary" data-wizard-prev="2">Back</button>
+        <button type="submit" name="action" value="save" class="btn btn-secondary">Save template</button>
+        <button type="submit" id="start_assessment_button" name="action" value="start" class="btn">Save &amp; start first assessment</button>
+      </div>
+      <p class="muted">Save template keeps it reusable only. Save &amp; start first assessment creates Assessment #1 and queues the autonomous plan (or runs it synchronously if selected).</p>
+    </div>
+  </form>
+</section>
+
+<script>
+(function () {
+  const form = document.getElementById('project-template-form');
+  const steps = Array.from(document.querySelectorAll('.wizard-step'));
+  const tabs = Array.from(document.querySelectorAll('[data-step-tab]'));
+  const searchParams = new URLSearchParams(window.location.search);
+  let currentStep = 1;
+  let lastServerPreflight = null;
+  let preflightTimer = null;
+  const urlInput = document.getElementById('target_url');
+  const applyButton = document.getElementById('apply_target_url');
+  const undoButton = document.getElementById('undo_target_url');
+  const preview = document.getElementById('url_helper_preview');
+  const preflightPanel = document.getElementById('template_preflight');
+  const scopePreflightPanel = document.getElementById('scope_preflight');
+  const summary = document.getElementById('project_summary');
+  const autoWrap = document.getElementById('auto_confirm_wrap');
+  const exploitationMode = document.getElementById('creation_exploitation_mode');
+  const coverageStatus = document.getElementById('coverage_status');
+  const readinessBox = document.getElementById('scope_readiness');
+  const policyPreview = document.getElementById('scope_policy_preview');
+  const startButton = document.getElementById('start_assessment_button');
+  const autoFields = ['authorized_targets', 'target_type', 'target_value', 'creation_ports', 'creation_protocols'];
+  let previousAutoValues = null;
+
+  function el(id) { return document.getElementById(id); }
+  function val(id) { const node = el(id); return node ? (node.value || '').trim() : ''; }
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function parseList(raw) {
+    return (raw || '').split(/[\n,]+/).map(function (item) { return item.trim(); }).filter(Boolean);
+  }
+  function parsePortList(raw) {
+    return parseList(raw).map(function (item) { return Number(item); }).filter(function (item) { return Number.isInteger(item) && item > 0 && item <= 65535; });
+  }
+  function methodCheckboxes() { return Array.from(document.querySelectorAll('input[name="methods"]')); }
+  function selectedMethods() { return methodCheckboxes().filter(function (box) { return box.checked && !box.disabled; }).map(function (box) { return box.value; }); }
+  function selectedMethodMode() {
+    const checked = document.querySelector('input[name="method_mode"]:checked');
+    return checked ? checked.value : 'all';
+  }
+  function setFieldError(id, message) {
+    const node = el(id + '_error');
+    if (!node) { return; }
+    if (message) { node.textContent = message; node.hidden = false; }
+    else { node.textContent = ''; node.hidden = true; }
+  }
+  function clearFieldError(id) { setFieldError(id, ''); }
+
+  function showStep(step) {
+    currentStep = Math.max(1, Math.min(3, Number(step)));
+    steps.forEach(function (section) { section.hidden = Number(section.getAttribute('data-step')) !== currentStep; });
+    tabs.forEach(function (tab) {
+      const active = Number(tab.getAttribute('data-step-tab')) === currentStep;
+      tab.setAttribute('aria-current', active ? 'step' : 'false');
+      tab.classList.toggle('btn', active);
+      tab.classList.toggle('btn-secondary', !active);
+    });
+    if (currentStep === 2) { updateScopeUi(false); }
+    if (currentStep === 3) {
+      if (startButton) { startButton.disabled = true; }
+      updateSummary();
+      runServerPreflight(true);
+    }
+  }
+  function toggleAutoConfirm() {
+    if (autoWrap && exploitationMode) { autoWrap.hidden = exploitationMode.value !== 'auto'; }
+  }
+
+  // ---- Target URL helper ----
+  function parseUrlList(raw) {
+    const entries = parseList(raw);
+    if (!entries.length) { return {error: 'Enter at least one target URL.'}; }
+    const authorized = [];
+    const ports = [];
+    const items = [];
+    let first = null;
+    for (const entry of entries) {
+      let value = entry;
+      if (!value.includes('://')) { value = 'http://' + value; }
+      let url;
+      try { url = new URL(value); } catch (err) { return {error: 'Invalid target URL: ' + entry}; }
+      if (!['http:', 'https:'].includes(url.protocol)) { return {error: 'Only http:// and https:// URLs are supported: ' + entry}; }
+      const host = url.hostname;
+      const isV6 = host.includes(':');
+      const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || isV6;
+      const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+      const targetType = isIp ? 'ip' : 'domain';
+      const authorizedValue = isIp ? (host + (isV6 ? '/128' : '/32')) : host;
+      if (!authorized.includes(authorizedValue)) { authorized.push(authorizedValue); }
+      if (!ports.includes(port)) { ports.push(port); }
+      const item = {url: value, host: host, type: targetType, value: host, port: port, authorized: authorizedValue};
+      items.push(item);
+      if (!first) { first = item; }
+    }
+    return {items: items, first: first, authorized: authorized, ports: ports};
+  }
+  function updateUrlPreview() {
+    if (!preview) { return; }
+    const raw = val('target_url');
+    if (!raw) {
+      preview.innerHTML = '<strong>Preview:</strong> enter a URL to see the derived authorization and scope values.';
+      preview.setAttribute('data-state', '');
+      return;
+    }
+    const parsed = parseUrlList(raw);
+    if (parsed.error) {
+      preview.innerHTML = '<strong>Preview error:</strong> ' + parsed.error;
+      preview.setAttribute('data-state', 'warn');
+      return;
+    }
+    const lines = [
+      'authorized target(s): ' + parsed.authorized.join(', '),
+      'scope target: ' + parsed.first.type + ' ' + parsed.first.value,
+      'ports: ' + parsed.ports.join(', ') + ' · protocol: tcp'
+    ];
+    if (parsed.items.length > 1) {
+      lines.push('note: scope target uses the first URL; all ' + parsed.items.length + ' URLs are added to authorized targets. Add more scope rules after saving.');
+    }
+    preview.innerHTML = '<strong>Preview:</strong> ' + lines.join(' · ');
+    preview.setAttribute('data-state', 'ok');
+  }
+  function applyUrl() {
+    const parsed = parseUrlList(val('target_url'));
+    if (parsed.error) { updateUrlPreview(); return; }
+    const nextValues = {
+      authorized_targets: parsed.authorized.join('\n'),
+      target_type: parsed.first.type,
+      target_value: parsed.first.value,
+      creation_ports: parsed.ports.join(','),
+      creation_protocols: 'tcp'
+    };
+    const before = {};
+    autoFields.forEach(function (id) { if (el(id)) { before[id] = {value: el(id).value, auto: el(id).dataset.autoFilled === 'true'}; } });
+    const preserved = [];
+    autoFields.forEach(function (id) {
+      const field = el(id);
+      if (!field) { return; }
+      const manuallyEdited = field.dataset.autoFilled !== 'true' && (field.value || '').trim() !== '';
+      if (!manuallyEdited) {
+        field.value = nextValues[id];
+        field.dataset.autoFilled = 'true';
+      } else {
+        preserved.push(id.replace('creation_', '').replace('_', ' '));
+      }
+    });
+    previousAutoValues = before;
+    if (undoButton) { undoButton.hidden = false; }
+    let msg = '<strong>Applied target URL:</strong> scope ' + parsed.first.type + ' ' + parsed.first.value +
+      ' on ' + parsed.ports.join(', ') + '/tcp; authorized ' + parsed.authorized.join(', ') + '.';
+    if (preserved.length) { msg += ' Preserved manual values for: ' + preserved.join(', ') + '.'; }
+    preview.innerHTML = msg;
+    preview.setAttribute('data-state', preserved.length ? 'warn' : 'ok');
+    renderAllChips();
+    updateScopeUi(false);
+  }
+  function undoUrl() {
+    if (!previousAutoValues) { return; }
+    Object.keys(previousAutoValues).forEach(function (id) {
+      const field = el(id);
+      const snapshot = previousAutoValues[id];
+      if (!field || !snapshot) { return; }
+      field.value = snapshot.value;
+      if (snapshot.auto) { field.dataset.autoFilled = 'true'; } else { delete field.dataset.autoFilled; }
+    });
+    previousAutoValues = null;
+    if (undoButton) { undoButton.hidden = true; }
+    renderAllChips();
+    updateUrlPreview();
+    updateScopeUi(false);
+  }
+
+  // ---- Chips for ports/protocols ----
+  function renderChips(kind) {
+    const hiddenId = kind === 'ports' ? 'creation_ports' : 'creation_protocols';
+    const chipsId = kind === 'ports' ? 'ports_chips' : 'protocols_chips';
+    const container = el(chipsId);
+    if (!container) { return; }
+    const values = parseList(val(hiddenId));
+    container.innerHTML = values.map(function (item, index) {
+      return '<span class="badge">' + escapeHtml(item) + ' <button type="button" data-remove-chip="' + index + '" aria-label="Remove ' + escapeHtml(item) + '" style="background:none;border:0;color:inherit;cursor:pointer;padding:0 0 0 0.2rem;">×</button></span>';
+    }).join('') || '<span class="muted">none</span>';
+    container.querySelectorAll('[data-remove-chip]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        const valuesNow = parseList(val(hiddenId));
+        valuesNow.splice(Number(button.getAttribute('data-remove-chip')), 1);
+        el(hiddenId).value = valuesNow.join(',');
+        delete el(hiddenId).dataset.autoFilled;
+        renderChips(kind);
+        updateScopeUi(false);
+      });
+    });
+  }
+  function renderAllChips() { renderChips('ports'); renderChips('protocols'); }
+  function addChip(kind) {
+    const hiddenId = kind === 'ports' ? 'creation_ports' : 'creation_protocols';
+    const inputId = kind === 'ports' ? 'creation_ports_input' : 'creation_protocols_input';
+    const input = el(inputId);
+    if (!input) { return; }
+    const tokens = parseList(input.value);
+    const existing = parseList(val(hiddenId));
+    let error = '';
+    tokens.forEach(function (token) {
+      if (kind === 'ports') {
+        const number = Number(token);
+        if (!Number.isInteger(number) || number < 1 || number > 65535) { error = 'Ports must be integers between 1 and 65535.'; return; }
+        if (!existing.includes(String(number))) { existing.push(String(number)); }
+      } else {
+        const clean = token.toLowerCase();
+        if (!['tcp', 'udp', 'icmp'].includes(clean)) { error = 'Protocols must be tcp, udp, or icmp.'; return; }
+        if (!existing.includes(clean)) { existing.push(clean); }
+      }
+    });
+    setFieldError(hiddenId, error);
+    if (!error) { input.value = ''; }
+    el(hiddenId).value = existing.join(',');
+    delete el(hiddenId).dataset.autoFilled;
+    renderChips(kind);
+    updateScopeUi(false);
+  }
+
+  // ---- Coverage ----
+  function ipv4ToInt(ip) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(function (part) { return !Number.isInteger(part) || part < 0 || part > 255; })) { return null; }
+    return (((parts[0] * 256 + parts[1]) * 256 + parts[2]) * 256 + parts[3]);
+  }
+  function tokenCoversToken(token, scopeType, scopeValue) {
+    const clean = token.trim().replace(/^https?:\/\//, '').split('/')[0];
+    if (scopeType === 'domain') {
+      if (clean.startsWith('*.')) { return scopeValue === clean.slice(2) || scopeValue.endsWith('.' + clean.slice(2)); }
+      return clean.toLowerCase() === scopeValue.toLowerCase();
+    }
+    if (scopeType === 'ip') {
+      if (clean === scopeValue) { return true; }
+      if (token.includes('/')) {
+        const [net, prefixRaw] = token.split('/');
+        const prefix = Number(prefixRaw);
+        const a = ipv4ToInt(net);
+        const s = ipv4ToInt(scopeValue);
+        if (a === null || s === null || !Number.isInteger(prefix)) { return false; }
+        const mask = prefix === 0 ? 0 : (~((1 << (32 - prefix)) - 1)) >>> 0;
+        return (a & mask) === (s & mask);
+      }
+      return false;
+    }
+    if (scopeType === 'cidr') {
+      const [scopeNet, scopePrefixRaw] = scopeValue.split('/');
+      const scopePrefix = Number(scopePrefixRaw);
+      if (token.includes('/')) {
+        const [authNet, authPrefixRaw] = token.split('/');
+        const authPrefix = Number(authPrefixRaw);
+        if (authNet === scopeNet && authPrefix <= scopePrefix) { return true; }
+        const a = ipv4ToInt(authNet);
+        const s = ipv4ToInt(scopeNet);
+        if (a === null || s === null || !Number.isInteger(authPrefix) || !Number.isInteger(scopePrefix)) { return false; }
+        const mask = authPrefix === 0 ? 0 : (~((1 << (32 - authPrefix)) - 1)) >>> 0;
+        return (s & mask) === (a & mask);
+      }
+      return clean === scopeNet && scopePrefix === 32;
+    }
+    return clean === scopeValue;
+  }
+  function checkCoverage() {
+    const authorized = parseList(val('authorized_targets'));
+    const scopeType = val('target_type');
+    const scopeValue = val('target_value').split('/')[0];
+    if (!authorized.length || !scopeType || !scopeValue) { return null; }
+    return authorized.some(function (token) { return tokenCoversToken(token, scopeType, scopeValue); });
+  }
+  function updateCoverage() {
+    if (!coverageStatus) { return; }
+    const authorized = parseList(val('authorized_targets'));
+    const scopeType = val('target_type');
+    const scopeValue = val('target_value');
+    if (!authorized.length || !scopeType || !scopeValue) {
+      coverageStatus.textContent = ' · add authorization and scope to check coverage';
+      coverageStatus.setAttribute('data-state', 'warn');
+      return;
+    }
+    if (checkCoverage() === true) {
+      coverageStatus.textContent = ' · covered by authorization';
+      coverageStatus.setAttribute('data-state', 'ok');
+    } else {
+      coverageStatus.textContent = ' · not covered by authorized targets';
+      coverageStatus.setAttribute('data-state', 'error');
+    }
+  }
+
+  // ---- Methods ----
+  const presetMap = {
+    passive: ['dns_lookup', 'subfinder', 'http_get', 'http_methods', 'httpx', 'tls_check', 'whatweb', 'amass'],
+    web: ['http_get', 'http_methods', 'httpx', 'whatweb', 'tls_check', 'dir_enum', 'feroxbuster', 'gobuster', 'ffuf'],
+    active: ['nmap', 'naabu', 'dir_enum', 'ffuf', 'feroxbuster', 'gobuster', 'katana', 'wpscan', 'nikto', 'vuln_scan', 'nuclei']
+  };
+  function availableMethodNames() { return methodCheckboxes().map(function (box) { return box.value; }); }
+  function matchingPreset() {
+    const chosen = selectedMethods();
+    if (!chosen.length) { return null; }
+    for (const key of Object.keys(presetMap)) {
+      const group = presetMap[key].filter(function (name) { return availableMethodNames().includes(name); });
+      if (chosen.length === group.length && group.every(function (item) { return chosen.includes(item); })) { return key; }
+    }
+    return null;
+  }
+  function updatePresetCards() {
+    const available = availableMethodNames();
+    document.querySelectorAll('[data-method-preset]').forEach(function (button) {
+      const key = button.getAttribute('data-method-preset');
+      const group = (presetMap[key] || []).filter(function (name) { return available.includes(name); });
+      const count = button.querySelector('[data-preset-count]');
+      if (count) { count.textContent = '(' + group.length + ')'; }
+      const sample = button.querySelector('[data-preset-sample]');
+      if (sample) { sample.textContent = group.slice(0, 3).join(', ') + (group.length > 3 ? ', …' : ''); }
+      const active = selectedMethods().length > 0 && matchingPreset() === key;
+      button.classList.toggle('btn', active);
+      button.classList.toggle('btn-secondary', !active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+  function updateMethodsUi() {
+    const mode = selectedMethodMode();
+    const controls = el('methods_restrict_controls');
+    if (controls) { controls.hidden = mode !== 'restrict'; }
+    methodCheckboxes().forEach(function (box) { box.disabled = mode !== 'restrict'; });
+    const chosen = mode === 'restrict' ? selectedMethods() : [];
+    const total = methodCheckboxes().length;
+    const badge = el('methods_badge');
+    if (badge) { badge.textContent = mode === 'all' ? 'All authorized methods' : 'Restricted · ' + chosen.length + ' selected'; }
+    const count = el('method_count');
+    if (count) {
+      if (mode === 'all') { count.textContent = 'All ' + total + ' registered methods allowed (no restriction).'; }
+      else {
+        const query = (el('method_search') ? el('method_search').value || '' : '').trim();
+        const visible = methodCheckboxes().filter(function (box) { const label = box.closest('.method-option'); return label && !label.hidden; });
+        const hiddenSelected = chosen.filter(function (name) { const box = methodCheckboxes().find(function (b) { return b.value === name; }); const label = box && box.closest('.method-option'); return label && label.hidden; }).length;
+        let text = chosen.length + ' selected of ' + total + ' methods';
+        if (query) { text += ' · ' + visible.length + ' shown'; }
+        if (hiddenSelected) { text += ' · ' + hiddenSelected + ' selected hidden by search'; }
+        count.textContent = text;
+      }
+    }
+    const empty = el('methods_empty_state');
+    if (empty) { empty.hidden = !(mode === 'restrict' && chosen.length === 0); }
+    const allWarning = el('methods_all_warning');
+    if (allWarning) { allWarning.hidden = !(mode === 'restrict' && total > 0 && chosen.length === total); }
+    if (mode === 'restrict' && chosen.length === 0) { setFieldError('methods', 'Select at least one method when restricting methods.'); }
+    else { clearFieldError('methods'); }
+    updatePresetCards();
+    updatePolicyPreview();
+  }
+  function setPresetMethods(name) {
+    const group = (presetMap[name] || []).filter(function (item) { return availableMethodNames().includes(item); });
+    methodCheckboxes().forEach(function (box) { box.checked = group.includes(box.value); });
+    clearFieldError('methods');
+    updateMethodsUi(); updateScopeSummary(); updateSummary(); updateReadiness(false);
+  }
+
+  // ---- Limits ----
+  function setLimitPreset(value) {
+    if (value === 'none') { el('max_rate_per_second').value = ''; el('max_concurrency').value = ''; }
+    if (value === 'conservative') { el('max_rate_per_second').value = '2'; el('max_concurrency').value = '1'; }
+    if (value === 'normal') { el('max_rate_per_second').value = '5'; el('max_concurrency').value = '2'; }
+    clearFieldError('max_rate_per_second'); clearFieldError('max_concurrency');
+    updateLimitsUi(); updateSummary();
+  }
+  function validateLimits() {
+    const errors = {};
+    const rate = val('max_rate_per_second');
+    const concurrency = val('max_concurrency');
+    if (rate) { const n = Number(rate); if (!Number.isFinite(n) || n <= 0) { errors.max_rate_per_second = 'Rate must be a positive number.'; } }
+    if (concurrency) { const n = Number(concurrency); if (!Number.isInteger(n) || n < 1) { errors.max_concurrency = 'Concurrency must be a positive integer.'; } }
+    return errors;
+  }
+  function updateLimitsUi() {
+    const errors = validateLimits();
+    if (el('max_rate_per_second')) { setFieldError('max_rate_per_second', errors.max_rate_per_second || ''); }
+    if (el('max_concurrency')) { setFieldError('max_concurrency', errors.max_concurrency || ''); }
+    const rate = val('max_rate_per_second');
+    const concurrency = val('max_concurrency');
+    const badge = el('limits_badge');
+    if (badge) {
+      const parts = [];
+      if (rate) { parts.push(rate + '/s'); }
+      if (concurrency) { parts.push('concurrency ' + concurrency); }
+      badge.textContent = parts.length ? 'Limits: ' + parts.join(', ') : 'No extra limits';
+    }
+    const preset = el('limit_preset');
+    if (preset) {
+      if (!rate && !concurrency) { preset.value = 'none'; }
+      else if (rate === '2' && concurrency === '1') { preset.value = 'conservative'; }
+      else if (rate === '5' && concurrency === '2') { preset.value = 'normal'; }
+      else { preset.value = 'custom'; }
+    }
+    updatePolicyPreview();
+  }
+
+  // ---- Exclusions ----
+  function exclusionRowMarkup(row) {
+    const data = row || {};
+    const options = [['', '— select —'], ['ip', 'ip'], ['cidr', 'cidr'], ['domain', 'domain']]
+      .map(function (pair) { return '<option value="' + pair[0] + '"' + (String(data.target_type || '') === pair[0] ? ' selected' : '') + '>' + pair[1] + '</option>'; }).join('');
+    return '<div class="exclude-row form-grid" data-exclude-row style="margin-bottom:0.5rem;">' +
+      '<div class="field"><label>Type</label><select data-exclude-field="type" name="exclude_target_type">' + options + '</select></div>' +
+      '<div class="field"><label>Value</label><input type="text" name="exclude_target_value" data-exclude-field="value" value="' + escapeHtml(data.target_value || '') + '" placeholder="10.10.1.50"></div>' +
+      '<div class="field"><label>Ports</label><input type="text" name="exclude_ports" data-exclude-field="ports" value="' + escapeHtml(data.ports || '') + '" placeholder="8080"></div>' +
+      '<div class="field"><label>Protocols</label><input type="text" name="exclude_protocols" data-exclude-field="protocols" value="' + escapeHtml(data.protocols || '') + '" placeholder="tcp"></div>' +
+      '<div class="field" style="align-self:end;"><button type="button" class="btn-danger btn-small" data-remove-exclusion>Remove</button></div>' +
+      '</div>';
+  }
+  function collectExclusions() {
+    const rows = [];
+    const errors = [];
+    const warnings = [];
+    const authorized = parseList(val('authorized_targets'));
+    const allowType = val('target_type');
+    const allowValue = val('target_value');
+    const allowPorts = parseList(val('creation_ports'));
+    const allowProtocols = parseList(val('creation_protocols')).map(function (p) { return p.toLowerCase(); });
+    document.querySelectorAll('[data-exclude-row]').forEach(function (rowEl, index) {
+      const row = {
+        target_type: (rowEl.querySelector('[data-exclude-field="type"]').value || '').trim(),
+        target_value: (rowEl.querySelector('[data-exclude-field="value"]').value || '').trim(),
+        ports: (rowEl.querySelector('[data-exclude-field="ports"]').value || '').trim(),
+        protocols: (rowEl.querySelector('[data-exclude-field="protocols"]').value || '').trim()
+      };
+      if (!row.target_type && !row.target_value && !row.ports && !row.protocols) { return; }
+      const label = 'Exclusion row ' + (index + 1) + ': ';
+      if (!row.target_type || !row.target_value) { errors.push(label + 'target type and value are both required.'); return; }
+      const portTokens = parseList(row.ports);
+      if (portTokens.some(function (token) { const n = Number(token); return !Number.isInteger(n) || n < 1 || n > 65535; })) {
+        errors.push(label + 'ports must be integers between 1 and 65535.'); return;
+      }
+      const protoTokens = parseList(row.protocols).map(function (p) { return p.toLowerCase(); });
+      if (protoTokens.some(function (p) { return !['tcp', 'udp', 'icmp'].includes(p); })) {
+        errors.push(label + 'protocols must be tcp, udp, or icmp.'); return;
+      }
+      if (authorized.length && !authorized.some(function (token) { return tokenCoversToken(token, row.target_type, row.target_value.split('/')[0]); })) {
+        warnings.push(label + 'target ' + row.target_value + ' is not inside any authorized target.');
+      }
+      if (allowType && allowValue && row.target_type === allowType && row.target_value === allowValue) {
+        let portsCover = true;
+        if (portTokens.length) { portsCover = allowPorts.length > 0 && allowPorts.every(function (p) { return portTokens.includes(p); }); }
+        let protocolsCover = true;
+        if (protoTokens.length) { protocolsCover = allowProtocols.length > 0 && allowProtocols.every(function (p) { return protoTokens.includes(p); }); }
+        if (portsCover && protocolsCover) { errors.push(label + 'matches the entire allow scope and would block all testing.'); }
+        else { warnings.push(label + 'overlaps the allow target; only listed ports/protocols are excluded.'); }
+      }
+      rows.push(row);
+    });
+    return {rows: rows, errors: errors, warnings: warnings};
+  }
+  function updateExclusionsUi(showErrors) {
+    const state = collectExclusions();
+    const badge = el('exclusions_badge');
+    if (badge) { badge.textContent = state.rows.length ? state.rows.length + ' excluded target(s)' : 'No exclusions'; }
+    const warningsBox = el('exclusion_warnings');
+    if (warningsBox) {
+      if (state.warnings.length) { warningsBox.hidden = false; warningsBox.innerHTML = '<strong>Warnings:</strong> ' + state.warnings.join(' '); warningsBox.setAttribute('data-state', 'warn'); }
+      else { warningsBox.hidden = true; warningsBox.textContent = ''; }
+    }
+    if (showErrors || state.errors.length) { setFieldError('exclude', state.errors.join(' ')); }
+    else { clearFieldError('exclude'); }
+    updatePolicyPreview();
+    return state;
+  }
+  function ensureExclusionHandlers() {
+    document.querySelectorAll('[data-exclude-row]').forEach(function (row) {
+      if (row.dataset.handlersAttached === 'true') { return; }
+      row.dataset.handlersAttached = 'true';
+      row.querySelectorAll('input, select').forEach(function (input) {
+        input.addEventListener('input', function () { updateExclusionsUi(false); updateScopeUi(false); });
+        input.addEventListener('change', function () { updateExclusionsUi(false); updateScopeUi(false); });
+      });
+      const remove = row.querySelector('[data-remove-exclusion]');
+      if (remove) { remove.addEventListener('click', function () { row.remove(); updateExclusionsUi(false); updateScopeUi(false); }); }
+    });
+  }
+
+  function methodsSummaryText() {
+    if (selectedMethodMode() === 'all') { return 'all authorized methods'; }
+    const chosen = selectedMethods();
+    return chosen.length ? 'restricted (' + chosen.length + '): ' + chosen.join(', ') : 'no methods selected';
+  }
+  function methodsSummaryHtml() {
+    if (selectedMethodMode() === 'all') { return 'allow all authorized methods'; }
+    const chosen = selectedMethods();
+    if (!chosen.length) { return 'restricted · none selected'; }
+    const shown = chosen.slice(0, 5).map(function (name) { return '<span class="badge">' + escapeHtml(name) + '</span>'; }).join(' ');
+    return 'restricted · ' + shown + (chosen.length > 5 ? ' <span class="muted">+' + (chosen.length - 5) + ' more</span>' : '');
+  }
+  function updateScopeSummary() {
+    const summaryNode = el('scope_summary_preview');
+    if (summaryNode) {
+      const type = val('target_type');
+      const value = val('target_value');
+      if (!type || !value) { summaryNode.textContent = 'not configured'; }
+      else {
+        const ports = parseList(val('creation_ports'));
+        const protocols = parseList(val('creation_protocols'));
+        summaryNode.textContent = 'Allow ' + type + ' ' + value +
+          ' · ' + (ports.length ? ports.join(', ') : 'any port') + '/' + (protocols.length ? protocols.join(',') : 'any protocol') +
+          ' · ' + methodsSummaryText();
+      }
+    }
+    updateCoverage();
+    updatePolicyPreview();
+  }
+  function updatePolicyPreview() {
+    if (!policyPreview) { return; }
+    const type = val('target_type');
+    const value = val('target_value');
+    if (!type || !value) {
+      policyPreview.innerHTML = '<strong>Scope policy preview:</strong> no scope target configured yet.';
+      return;
+    }
+    const parts = [];
+    parts.push('Allow ' + type + ' ' + value +
+      ' · ports ' + (val('creation_ports') || 'any') + ' · protocols ' + (val('creation_protocols') || 'any') +
+      ' · methods ' + methodsSummaryText());
+    const ex = collectExclusions();
+    parts.push(ex.rows.length ? 'Exclude ' + ex.rows.map(function (row) { return row.target_type + ' ' + row.target_value + (row.ports ? ':' + row.ports : ''); }).join('; ') : 'No exclusions');
+    const limits = [];
+    if (val('max_rate_per_second')) { limits.push(val('max_rate_per_second') + '/s'); }
+    if (val('max_concurrency')) { limits.push('concurrency ' + val('max_concurrency')); }
+    parts.push('Limits ' + (limits.length ? limits.join(', ') : 'none beyond project caps'));
+    policyPreview.innerHTML = '<strong>Scope policy preview:</strong> ' + parts.join(' · ');
+  }
+
+  function validateScopeFields(showErrors) {
+    const authFields = ['authorizer', 'authorized_targets'];
+    const scopeFields = ['target_type', 'target_value', 'creation_ports', 'creation_protocols'];
+    const hasAuth = authFields.some(function (id) { return val(id) !== ''; });
+    const hasScope = scopeFields.some(function (id) { return val(id) !== ''; });
+    const fieldMessages = {};
+    if (hasAuth) {
+      if (!val('authorizer')) { fieldMessages.authorizer = 'Authorizer is required when authorization is configured.'; }
+      if (!parseList(val('authorized_targets')).length) { fieldMessages.authorized_targets = 'Add at least one authorized target.'; }
+    }
+    if (hasScope) {
+      if (!val('target_type')) { fieldMessages.target_type = 'Select a scope target type.'; }
+      if (!val('target_value')) { fieldMessages.target_value = 'Enter a scope target value.'; }
+    }
+    const limitErrors = validateLimits();
+    Object.keys(limitErrors).forEach(function (key) { fieldMessages[key] = limitErrors[key]; });
+    if (selectedMethodMode() === 'restrict' && selectedMethods().length === 0) {
+      fieldMessages.methods = 'Select at least one method when restricting methods.';
+    }
+    const exclusions = collectExclusions();
+    if (exclusions.errors.length) { fieldMessages.exclude = exclusions.errors.join(' '); }
+    if (hasAuth && hasScope && val('authorized_targets') && val('target_type') && val('target_value') && checkCoverage() !== true) {
+      fieldMessages.authorized_targets = 'Authorized targets do not cover the scope target.';
+    }
+    const errors = Object.values(fieldMessages);
+    if (showErrors) {
+      ['authorizer', 'authorized_targets', 'target_type', 'target_value', 'max_rate_per_second', 'max_concurrency', 'methods', 'exclude'].forEach(function (id) {
+        setFieldError(id, fieldMessages[id] || '');
+      });
+      if (fieldMessages.methods || fieldMessages.exclude) { openDetailsForErrors(fieldMessages); }
+    }
+    const ready = hasAuth && hasScope && errors.length === 0 && checkCoverage() === true;
+    return {errors: errors, fieldMessages: fieldMessages, hasAuth: hasAuth, hasScope: hasScope, ready: ready, empty: !hasAuth && !hasScope};
+  }
+  function openDetailsForErrors(fieldMessages) {
+    if (fieldMessages.methods && el('methods_panel')) { el('methods_panel').open = true; }
+    if (fieldMessages.exclude && el('scope_exclusions_panel')) { el('scope_exclusions_panel').open = true; }
+    if ((fieldMessages.max_rate_per_second || fieldMessages.max_concurrency) && el('scope_limits_panel')) { el('scope_limits_panel').open = true; }
+  }
+  function updateReadiness(showErrors) {
+    const state = validateScopeFields(showErrors);
+    if (readinessBox) {
+      if (state.ready) {
+        readinessBox.innerHTML = '<strong>Start readiness:</strong> authorization and scope are complete and coverage is valid — ready to start an assessment.';
+        readinessBox.setAttribute('data-state', 'ok');
+      } else if (state.empty) {
+        readinessBox.innerHTML = '<strong>Start readiness:</strong> authorization and scope are not configured yet — you can save the template, but starting requires both.';
+        readinessBox.setAttribute('data-state', 'warn');
+      } else if (state.errors.length) {
+        readinessBox.innerHTML = '<strong>Start readiness:</strong> not ready — ' + state.errors.join(' ');
+        readinessBox.setAttribute('data-state', 'warn');
+      } else {
+        readinessBox.innerHTML = '<strong>Start readiness:</strong> authorization and scope are incomplete — complete both to start an assessment.';
+        readinessBox.setAttribute('data-state', 'warn');
+      }
+    }
+    if (startButton && currentStep === 3) {
+      const serverReady = lastServerPreflight && lastServerPreflight.ready_to_start;
+      startButton.disabled = !(state.ready && serverReady);
+    }
+    return state;
+  }
+  function updateScopeUi(showErrors) {
+    updateScopeSummary();
+    updateMethodsUi();
+    updateLimitsUi();
+    updateExclusionsUi(showErrors);
+    updateReadiness(showErrors);
+  }
+
+  function updateBasicErrors() {
+    const nameError = !val('name') ? 'Name is required.' : '';
+    const goalError = !val('goal') ? 'Goal is required — describe the outcome this assessment must achieve.' : '';
+    setFieldError('name', nameError);
+    setFieldError('goal', goalError);
+    const box = el('basic_error');
+    if (box) {
+      const issues = [nameError, goalError].filter(Boolean);
+      box.hidden = issues.length === 0;
+      box.textContent = issues.join(' ');
+    }
+    return !nameError && !goalError;
+  }
+  function formPayload() {
+    return {
+      target_url: val('target_url') || null,
+      authorizer: val('authorizer') || null,
+      authorized_targets: parseList(val('authorized_targets')),
+      target_type: val('target_type') || null,
+      target_value: val('target_value') || null,
+      ports: parseList(val('creation_ports')).map(Number),
+      protocols: parseList(val('creation_protocols')),
+      methods: selectedMethodMode() === 'restrict' ? selectedMethods() : [],
+      exploitation_mode: exploitationMode ? exploitationMode.value : 'copilot',
+      exploitation_mode_confirm: el('creation_auto_confirm') ? el('creation_auto_confirm').checked : false,
+      default_max_tasks: Number(val('default_max_tasks') || 12)
+    };
+  }
+  function updateSummary() {
+    if (!summary) { return; }
+    const targets = parseList(val('authorized_targets'));
+    const exclusions = collectExclusions();
+    const limits = [];
+    if (val('max_rate_per_second')) { limits.push(val('max_rate_per_second') + '/s'); }
+    if (val('max_concurrency')) { limits.push('concurrency ' + val('max_concurrency')); }
+    const mode = methodsSummaryHtml();
+    summary.innerHTML = '<strong>Summary:</strong> ' + (val('name') || '(no name)') +
+      ' · goal: ' + (val('goal') || 'missing') +
+      ' · description: ' + (val('description') ? 'set' : 'not set') +
+      ' · target: ' + (val('target_value') ? (val('target_type') + ' ' + val('target_value')) : 'not set') +
+      (val('creation_ports') ? ':' + val('creation_ports') : '') +
+      ' · authorized: ' + (targets.length ? targets.join(', ') : 'none') +
+      (checkCoverage() === false ? ' (not covered)' : '') +
+      ' · methods: ' + mode + ' <a href="#methods_panel" data-edit-step="2" data-open-details="methods_panel">Edit</a>' +
+      ' · limits: ' + (limits.length ? limits.join(', ') : 'none') + ' <a href="#scope_limits_panel" data-edit-step="2" data-open-details="scope_limits_panel">Edit</a>' +
+      ' · exclusions: ' + (exclusions.rows.length ? exclusions.rows.length : 'none') + ' <a href="#scope_exclusions_panel" data-edit-step="2" data-open-details="scope_exclusions_panel">Edit</a>' +
+      ' · exploitation: ' + (exploitationMode ? exploitationMode.value : 'copilot') +
+      ' · max tasks: ' + (val('default_max_tasks') || '12');
+  }
+  function updateLocalPreflight() {
+    if (!preflightPanel) { return; }
+    const issues = [];
+    if (!val('authorizer')) { issues.push('authorizer missing'); }
+    if (!val('authorized_targets')) { issues.push('authorized targets missing'); }
+    if (!val('target_type')) { issues.push('scope target type missing'); }
+    if (!val('target_value')) { issues.push('scope target value missing'); }
+    if (exploitationMode && exploitationMode.value === 'auto' && el('creation_auto_confirm') && !el('creation_auto_confirm').checked) { issues.push('auto-exploit confirmation required'); }
+    if (issues.length) {
+      preflightPanel.innerHTML = '<strong>Preflight warnings:</strong> ' + issues.join('; ') + '. Save template is allowed; Save & start requires a clean preflight.';
+      preflightPanel.setAttribute('data-state', 'warn');
+    } else {
+      preflightPanel.innerHTML = '<strong>Preflight:</strong> running server-side checks…';
+      preflightPanel.setAttribute('data-state', 'ok');
+    }
+  }
+  function runServerPreflight(forStep3) {
+    if (preflightTimer) { clearTimeout(preflightTimer); }
+    preflightTimer = setTimeout(function () {
+      fetch('/api/projects/preflight', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(formPayload())
+      }).then(function (response) { return response.json(); }).then(function (result) {
+        lastServerPreflight = result;
+        if (forStep3 && preflightPanel) {
+          if (result.errors && result.errors.length) {
+            preflightPanel.innerHTML = '<strong>Preflight failed:</strong> ' + result.errors.map(function (item) { return item.message; }).join('; ');
+            preflightPanel.setAttribute('data-state', 'warn');
+          } else if (result.warnings && result.warnings.length) {
+            preflightPanel.innerHTML = '<strong>Preflight passed with notices:</strong> ' + result.warnings.map(function (item) { return item.message; }).join('; ');
+            preflightPanel.setAttribute('data-state', 'warn');
+          } else if (result.passed && result.ready_to_start) {
+            preflightPanel.innerHTML = '<strong>Preflight passed:</strong> ready to save or start Assessment #1.';
+            preflightPanel.setAttribute('data-state', 'ok');
+          } else {
+            preflightPanel.innerHTML = '<strong>Preflight:</strong> authorization and scope are incomplete — Save template is available; Save & start is disabled.';
+            preflightPanel.setAttribute('data-state', 'warn');
+          }
+        }
+        if (scopePreflightPanel) {
+          if (result.ready_to_start) {
+            scopePreflightPanel.hidden = false;
+            scopePreflightPanel.innerHTML = '<strong>Server preflight:</strong> authorization covers scope target — configuration is valid.';
+            scopePreflightPanel.setAttribute('data-state', 'ok');
+          } else if (result.errors && result.errors.length) {
+            scopePreflightPanel.hidden = false;
+            scopePreflightPanel.innerHTML = '<strong>Server preflight:</strong> ' + result.errors.map(function (item) { return item.message; }).join('; ');
+            scopePreflightPanel.setAttribute('data-state', 'warn');
+          } else if (result.warnings && result.warnings.length) {
+            scopePreflightPanel.hidden = false;
+            scopePreflightPanel.innerHTML = '<strong>Server preflight:</strong> ' + result.warnings.map(function (item) { return item.message; }).join('; ');
+            scopePreflightPanel.setAttribute('data-state', 'warn');
+          } else { scopePreflightPanel.hidden = true; }
+        }
+        if (coverageStatus && result.errors) {
+          const mismatch = result.errors.some(function (item) { return item.code === 'authorization_target_mismatch'; });
+          if (mismatch) { coverageStatus.textContent = ' · not covered by authorized targets'; coverageStatus.setAttribute('data-state', 'error'); }
+        }
+        updateReadiness(false);
+      }).catch(function () { updateLocalPreflight(); });
+    }, forStep3 ? 120 : 200);
+  }
+
+  // Basic UI listeners
+  autoFields.forEach(function (id) {
+    const field = el(id);
+    if (!field) { return; }
+    const markManual = function () { delete field.dataset.autoFilled; };
+    field.addEventListener('input', markManual);
+    field.addEventListener('change', markManual);
+  });
+  ['authorizer', 'authorized_targets', 'target_type', 'target_value'].forEach(function (id) {
+    const field = el(id);
+    if (!field) { return; }
+    field.addEventListener('input', function () { clearFieldError(id); updateScopeUi(false); });
+    field.addEventListener('change', function () { updateScopeUi(false); runServerPreflight(false); });
+    field.addEventListener('blur', function () { updateScopeUi(true); });
+  });
+  if (urlInput) {
+    urlInput.addEventListener('input', updateUrlPreview);
+    urlInput.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); applyUrl(); } });
+  }
+  if (applyButton) { applyButton.addEventListener('click', function () { updateUrlPreview(); applyUrl(); runServerPreflight(false); }); }
+  if (undoButton) { undoButton.addEventListener('click', undoUrl); }
+  if (exploitationMode) { exploitationMode.addEventListener('change', function () { toggleAutoConfirm(); updateSummary(); runServerPreflight(true); }); }
+  if (el('creation_auto_confirm')) { el('creation_auto_confirm').addEventListener('change', function () { updateSummary(); runServerPreflight(true); }); }
+
+  // Chips listeners
+  if (el('add_port')) { el('add_port').addEventListener('click', function () { addChip('ports'); }); }
+  if (el('add_protocol')) { el('add_protocol').addEventListener('click', function () { addChip('protocols'); }); }
+  if (el('creation_ports_input')) {
+    el('creation_ports_input').addEventListener('keydown', function (event) { if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addChip('ports'); } });
+    el('creation_ports_input').addEventListener('blur', function () { if (val('creation_ports_input')) { addChip('ports'); } });
+  }
+  if (el('creation_protocols_input')) {
+    el('creation_protocols_input').addEventListener('keydown', function (event) { if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addChip('protocols'); } });
+    el('creation_protocols_input').addEventListener('blur', function () { if (val('creation_protocols_input')) { addChip('protocols'); } });
+  }
+
+  // Methods listeners
+  document.querySelectorAll('input[name="method_mode"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      updateMethodsUi(); updateScopeSummary(); updateSummary(); updateReadiness(false);
+      if (radio.checked && radio.value === 'restrict' && selectedMethods().length === 0) {
+        const firstPreset = document.querySelector('[data-method-preset]');
+        if (firstPreset) { firstPreset.focus(); }
+      }
+    });
+  });
+  methodCheckboxes().forEach(function (box) {
+    box.addEventListener('change', function () { clearFieldError('methods'); updateMethodsUi(); updateScopeSummary(); updateSummary(); updateReadiness(false); });
+  });
+  document.querySelectorAll('[data-method-preset]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      const value = button.getAttribute('data-method-preset');
+      if (value) { setPresetMethods(value); }
+    });
+  });
+  document.querySelectorAll('[data-method-quick]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (button.value) { setPresetMethods(button.value); }
+    });
+  });
+  function selectVisibleMethods() {
+    methodCheckboxes().forEach(function (box) {
+      const label = box.closest('.method-option');
+      if (label && !label.hidden) { box.checked = true; }
+    });
+    clearFieldError('methods'); updateMethodsUi(); updateScopeSummary(); updateSummary(); updateReadiness(false);
+  }
+  if (el('methods_select_visible')) {
+    el('methods_select_visible').addEventListener('click', selectVisibleMethods);
+  }
+  if (el('methods_select_all')) {
+    el('methods_select_all').addEventListener('click', function () { methodCheckboxes().forEach(function (box) { box.checked = true; }); clearFieldError('methods'); updateMethodsUi(); updateScopeSummary(); updateSummary(); updateReadiness(false); });
+  }
+  if (el('methods_clear')) {
+    el('methods_clear').addEventListener('click', function () { methodCheckboxes().forEach(function (box) { box.checked = false; }); updateMethodsUi(); updateScopeSummary(); updateSummary(); updateReadiness(false); });
+  }
+  if (el('methods_clear_search')) {
+    el('methods_clear_search').addEventListener('click', function () {
+      if (el('method_search')) { el('method_search').value = ''; }
+      document.querySelectorAll('.method-option').forEach(function (option) { option.hidden = false; });
+      updateMethodsUi();
+    });
+  }
+  if (el('method_search')) {
+    el('method_search').addEventListener('input', function () {
+      const query = (el('method_search').value || '').trim().toLowerCase();
+      document.querySelectorAll('.method-option').forEach(function (option) {
+        const haystack = (option.textContent || '').toLowerCase() + ' ' + (option.getAttribute('data-method') || '').toLowerCase();
+        option.hidden = query !== '' && !haystack.includes(query);
+      });
+      updateMethodsUi();
+    });
+  }
+
+  // Limits listeners
+  if (el('limit_preset')) { el('limit_preset').addEventListener('change', function () { setLimitPreset(el('limit_preset').value); updateScopeSummary(); updateReadiness(false); }); }
+  ['max_rate_per_second', 'max_concurrency'].forEach(function (id) {
+    const field = el(id);
+    if (!field) { return; }
+    field.addEventListener('input', function () { updateLimitsUi(); updateSummary(); updateScopeUi(false); });
+    field.addEventListener('blur', function () { updateLimitsUi(); updateScopeUi(true); });
+  });
+
+  // Exclusion listeners
+  if (el('add_exclusion')) {
+    el('add_exclusion').addEventListener('click', function () {
+      const holder = el('exclude_rows');
+      if (!holder) { return; }
+      holder.insertAdjacentHTML('beforeend', exclusionRowMarkup({}));
+      ensureExclusionHandlers();
+      updateExclusionsUi(false); updateScopeUi(false);
+    });
+  }
+  ensureExclusionHandlers();
+
+  // Summary edit links
+  if (summary) {
+    summary.addEventListener('click', function (event) {
+      const link = event.target.closest('[data-edit-step]');
+      if (!link) { return; }
+      event.preventDefault();
+      showStep(link.getAttribute('data-edit-step'));
+      const detailsId = link.getAttribute('data-open-details');
+      if (detailsId && el(detailsId)) { el(detailsId).open = true; el(detailsId).scrollIntoView({behavior: 'smooth', block: 'start'}); }
+    });
+  }
+
+  // Wizard navigation
+  tabs.forEach(function (tab) { tab.addEventListener('click', function () { showStep(tab.getAttribute('data-step-tab')); }); });
+  document.querySelectorAll('[data-wizard-next]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (currentStep === 1) { if (!updateBasicErrors()) { return; } showStep(2); }
+      else { showStep(button.getAttribute('data-wizard-next')); }
+    });
+  });
+  if (el('next_to_review')) {
+    el('next_to_review').addEventListener('click', function () {
+      const state = validateScopeFields(true);
+      if (state.errors.length > 0) {
+        updateReadiness(true);
+        const firstKey = Object.keys(state.fieldMessages)[0];
+        if (firstKey === 'methods') { const box = document.querySelector('input[name="methods"]'); if (box) { box.focus(); } }
+        else if (firstKey === 'exclude') { const input = document.querySelector('[data-exclude-row] input'); if (input) { input.focus(); } }
+        else if (firstKey && el(firstKey)) { el(firstKey).focus(); }
+        return;
+      }
+      showStep(3);
+    });
+  }
+  document.querySelectorAll('[data-wizard-prev]').forEach(function (button) { button.addEventListener('click', function () { showStep(button.getAttribute('data-wizard-prev')); }); });
+  form.addEventListener('input', function () { if (currentStep === 3) { lastServerPreflight = null; if (startButton) { startButton.disabled = true; } updateSummary(); runServerPreflight(true); } });
+  form.addEventListener('submit', function (event) {
+    if (currentStep < 3) { event.preventDefault(); return; }
+    if (!updateBasicErrors()) { event.preventDefault(); showStep(1); return; }
+    const scopeState = validateScopeFields(true);
+    if (!scopeState.ready && !scopeState.empty) { event.preventDefault(); showStep(2); return; }
+    if (event.submitter && event.submitter.value === 'start') {
+      if (!scopeState.ready || !lastServerPreflight || !lastServerPreflight.ready_to_start) {
+        event.preventDefault();
+        updateReadiness(true);
+        runServerPreflight(true);
+        if (preflightPanel) {
+          preflightPanel.innerHTML = '<strong>Preflight required:</strong> authorization and scope must be complete and valid before starting Assessment #1. Use Save template to store an incomplete draft.';
+          preflightPanel.setAttribute('data-state', 'warn');
+        }
+      }
+    }
+  });
+
+  // Initialize
+  renderAllChips();
+  toggleAutoConfirm();
+  updateUrlPreview();
+  const initMode = selectedMethodMode();
+  updateMethodsUi();
+  updateLimitsUi();
+  updateScopeUi(false);
+  const startAt = searchParams.get('step');
+  showStep(startAt && ['1', '2', '3'].includes(startAt) ? startAt : 1);
+})();
+</script>
+{% endblock %}

@@ -48,7 +48,13 @@ def _setup_project(
     methods: list[str],
     port: int = TARGET_PORT,
 ) -> str:
-    created = client.post("/api/projects", json={"name": "External Tool Lab"})
+    created = client.post(
+        "/api/projects",
+        json={
+            "name": "External Tool Lab",
+            "default_recon_approval_policy": "consequential",
+        },
+    )
     assert created.status_code == 201
     project_id: str = created.json()["id"]
     auth = client.put(

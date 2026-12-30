@@ -28,6 +28,11 @@ from broski.db.models import (
     utcnow,
 )
 from broski.domain.audit import record_audit_event
+from broski.domain.llm_budget import normalize_assessment_llm_budget
+from broski.domain.recon_approval import (
+    DEFAULT_RECON_APPROVAL_POLICY,
+    normalize_recon_approval_policy,
+)
 
 ASSESSMENT_TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled", "archived"})
 
@@ -65,6 +70,7 @@ class EffectiveProject:
     scope_rules: list[_RuleView] = field(default_factory=list)
     restrictions: dict[str, Any] = field(default_factory=dict)
     exploitation_mode: str = "copilot"
+    recon_approval_policy: str = DEFAULT_RECON_APPROVAL_POLICY
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._project, name)
@@ -98,7 +104,12 @@ def _rule_snapshot(rule: ScopeRule) -> dict[str, Any]:
     }
 
 
-def build_snapshot(project: AssessmentProject) -> dict[str, Any]:
+def build_snapshot(
+    project: AssessmentProject,
+    *,
+    llm_budget: dict[str, Any] | None = None,
+    recon_approval_policy: str | None = None,
+) -> dict[str, Any]:
     authorization = (
         _authorization_snapshot(project.authorization)
         if project.authorization is not None
@@ -111,11 +122,18 @@ def build_snapshot(project: AssessmentProject) -> dict[str, Any]:
         "client": project.client,
         "exploitation_mode": project.exploitation_mode,
         "restrictions": dict(project.restrictions or {}),
-        "default_objective": project.default_objective,
-        "goals": list(project.goals or []),
+        "description": project.description,
+        "goal": project.goal,
         "default_max_tasks": project.default_max_tasks,
         "default_allow_recon_loop": project.default_allow_recon_loop,
         "default_orchestration_mode": project.default_orchestration_mode,
+        "default_recon_approval_policy": project.default_recon_approval_policy,
+        "recon_approval_policy": (
+            recon_approval_policy
+            if recon_approval_policy is not None
+            else project.default_recon_approval_policy
+        ),
+        "llm_budget": llm_budget,
         "authorization": authorization,
         "scope_rules": scope_rules,
     }
@@ -143,9 +161,14 @@ def assessment_snapshot(assessment: Assessment) -> dict[str, Any]:
         "config_snapshot": assessment.config_snapshot or {},
         "config_hash": assessment.config_hash,
         "exploitation_mode": assessment.exploitation_mode,
+        "recon_approval_policy": assessment.recon_approval_policy,
         "orchestration_mode": assessment.orchestration_mode,
         "max_tasks": assessment.max_tasks,
         "allow_recon_loop": assessment.allow_recon_loop,
+        "llm_budget": (assessment.config_snapshot or {}).get("llm_budget"),
+        "llm_calls": assessment.llm_calls,
+        "llm_total_tokens": assessment.llm_total_tokens,
+        "llm_phase_calls": dict(assessment.llm_phase_calls or {}),
         "created_by": assessment.created_by,
         "created_at": assessment.created_at.isoformat() if assessment.created_at else None,
         "started_at": assessment.started_at.isoformat() if assessment.started_at else None,
@@ -203,9 +226,17 @@ def ensure_default_assessment(
 
 
 def _apply_snapshot(
-    assessment: Assessment, project: AssessmentProject
+    assessment: Assessment,
+    project: AssessmentProject,
+    *,
+    llm_budget: dict[str, Any] | None = None,
+    recon_approval_policy: str | None = None,
 ) -> None:
-    snapshot = build_snapshot(project)
+    snapshot = build_snapshot(
+        project,
+        llm_budget=llm_budget,
+        recon_approval_policy=recon_approval_policy,
+    )
     assessment.authorization_snapshot = snapshot["authorization"]
     assessment.scope_snapshot = snapshot["scope_rules"]
     assessment.config_snapshot = snapshot["config"]
@@ -220,9 +251,15 @@ def refresh_draft_assessment_snapshot(
         return assessment
     session.flush()
     session.expire(project, ["authorization", "scope_rules"])
-    _apply_snapshot(assessment, project)
-    if assessment.goals_snapshot == [] and project.goals:
-        assessment.goals_snapshot = list(project.goals)
+    assessment.recon_approval_policy = project.default_recon_approval_policy
+    _apply_snapshot(
+        assessment,
+        project,
+        llm_budget=(assessment.config_snapshot or {}).get("llm_budget"),
+        recon_approval_policy=assessment.recon_approval_policy,
+    )
+    if project.goal:
+        assessment.goals_snapshot = [project.goal]
     assessment.updated_at = utcnow()
     session.flush()
     return assessment
@@ -241,6 +278,8 @@ def create_assessment(
     orchestration_mode: str | None = None,
     max_tasks: int | None = None,
     allow_recon_loop: bool | None = None,
+    llm_budget: Any = None,
+    recon_approval_policy: str | None = None,
     status: str = "draft",
     ensure_snapshot: bool = True,
     commit: bool = True,
@@ -293,18 +332,22 @@ def create_assessment(
         if allow_recon_loop is not None
         else bool(project.default_allow_recon_loop)
     )
-    resolved_goals = [
-        str(goal).strip()
-        for goal in (goals or project.goals or [])
-        if str(goal).strip()
-    ]
-    resolved_objective = (
+    resolved_recon_approval_policy = normalize_recon_approval_policy(
+        recon_approval_policy
+        if recon_approval_policy is not None
+        else project.default_recon_approval_policy
+    )
+    resolved_goal = (
         objective.strip() if isinstance(objective, str) and objective.strip() else None
     )
-    if resolved_objective is None:
-        resolved_objective = project.default_objective or (
-            " | ".join(resolved_goals) if resolved_goals else None
-        )
+    if resolved_goal is None and goals:
+        first_goal = str(goals[0]).strip() if goals else ""
+        resolved_goal = first_goal or None
+    if resolved_goal is None:
+        resolved_goal = project.goal
+    resolved_goals = [resolved_goal] if resolved_goal else []
+    resolved_objective = resolved_goal
+    normalized_llm_budget = normalize_assessment_llm_budget(llm_budget)
     max_run_number = session.scalar(
         select(func.max(Assessment.run_number)).where(
             Assessment.project_id == project_id
@@ -320,12 +363,18 @@ def create_assessment(
         objective=resolved_objective[:4000] if resolved_objective else None,
         goals_snapshot=resolved_goals,
         exploitation_mode=normalized_mode,
+        recon_approval_policy=resolved_recon_approval_policy,
         orchestration_mode=normalized_orchestration,
         max_tasks=resolved_max_tasks,
         allow_recon_loop=resolved_recon,
         created_by=actor_id,
     )
-    _apply_snapshot(assessment, project)
+    _apply_snapshot(
+        assessment,
+        project,
+        llm_budget=normalized_llm_budget,
+        recon_approval_policy=resolved_recon_approval_policy,
+    )
     session.add(assessment)
     session.flush()
     record_audit_event(
@@ -389,6 +438,11 @@ def assessment_context_for(assessment: Assessment) -> AssessmentContext:
         scope_rules=tuple(assessment.scope_snapshot or []),
         restrictions=dict(config.get("restrictions") or {}),
         exploitation_mode=assessment.exploitation_mode,
+        recon_approval_policy=(
+            assessment.recon_approval_policy
+            or config.get("recon_approval_policy")
+            or DEFAULT_RECON_APPROVAL_POLICY
+        ),
         objective=assessment.objective,
         goals=tuple(assessment.goals_snapshot or []),
     )
@@ -457,6 +511,7 @@ def effective_project(project: AssessmentProject) -> AssessmentProject | Effecti
         scope_rules=rules,
         restrictions=dict(context.restrictions),
         exploitation_mode=context.exploitation_mode,
+        recon_approval_policy=context.recon_approval_policy,
     )
 
 

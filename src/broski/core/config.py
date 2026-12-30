@@ -33,8 +33,8 @@ class LLMSettings(BaseModel):
     region: str | None = None
     max_tokens: int = 4096
     timeout_seconds: float = Field(default=30.0, gt=0)
-    max_calls_per_analysis: int = Field(default=8, ge=1, le=100)
-    max_total_tokens_per_analysis: int = Field(default=20000, ge=1)
+    max_calls_per_analysis: int = Field(default=40, ge=1, le=1000)
+    max_total_tokens_per_analysis: int = Field(default=200000, ge=1)
     command: list[str] | None = None
 
 
@@ -96,6 +96,7 @@ class ToolSettings(BaseModel):
     nikto_path: str = "nikto"
     nikto_expected_version: str | None = None
     nikto_maxtime_seconds: int = Field(default=300, ge=30, le=3600)
+    nikto_command_timeout_seconds: float = Field(default=60.0, gt=0)
 
 
 class WorkerSettings(BaseModel):
@@ -108,6 +109,21 @@ class WorkerSettings(BaseModel):
 class SkillsSettings(BaseModel):
     dir: str = "skills"
     enabled: list[str] | None = None
+
+
+class IntelSettings(BaseModel):
+    enabled: bool = True
+    snapshot_path: str | None = "config/intel/cve_snapshot.json"
+    max_records: int = Field(default=50, ge=1, le=500)
+    online_enabled: bool = False
+    nvd_url: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    osv_url: str = "https://api.osv.dev/v1/query"
+    kev_url: str = (
+        "https://www.cisa.gov/sites/default/files/feeds/"
+        "known_exploited_vulnerabilities.json"
+    )
+    online_timeout_seconds: float = Field(default=10.0, gt=0)
+    nvd_api_key_env: str = "NVD_API_KEY"
 
 
 class PlanSettings(BaseModel):
@@ -133,6 +149,7 @@ class Settings(BaseModel):
     tools: ToolSettings = Field(default_factory=ToolSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
     skills: SkillsSettings = Field(default_factory=SkillsSettings)
+    intel: IntelSettings = Field(default_factory=IntelSettings)
     plans: PlanSettings = Field(default_factory=PlanSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
 

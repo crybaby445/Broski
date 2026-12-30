@@ -463,9 +463,9 @@ Preset examples:
 |---|---|---|---|
 | Master Orchestrator | `agents/master.py` | Plan creation, DAG scheduling, retries, observe/replan, approval/ review gates | Bounded plan loop |
 | Recon Loop Driver | `agents/loop.py` | Candidate generation, LLM selection, gateway jobs, loop steps | Bounded active loop |
-| Recon Suite | `agents/recon_specialists.py` | 8 passive recon agents | Single-pass suite |
-| Research Suite | `agents/research_specialists.py` | 6 passive research agents | Single-pass suite, re-entrant |
-| Validation Suite | `agents/validation_specialists.py` | 5 deterministic validation agents | Single-pass suite, re-entrant |
+| Recon Suite | `agents/recon_specialists.py` | 8 passive recon agents | Single-pass per call; re-invocable |
+| Research Suite | `agents/research_specialists.py` | 6 passive research agents | Single-pass per call; re-invocable |
+| Validation Suite | `agents/validation_specialists.py` | 5 deterministic validation agents | Single-pass per call; re-invocable |
 | Analysis Agents | `agents/recon.py`, `vuln_analyst.py`, `evidence_validator.py`, `risk_analyst.py` | Ingest/analyze enrichment and risk scoring | Single-pass pipeline |
 | Exploitation Suite | `domain/exploitation.py` | Confirmed-only PoC request sweep and execution gate | Approval-gated sweep |
 | Reporting | `domain/reports.py` | Draft report generation only | Terminal draft step |

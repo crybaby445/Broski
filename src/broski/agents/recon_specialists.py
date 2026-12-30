@@ -13,6 +13,7 @@ from broski.agents.base import (
     AgentOutcome,
     BaseAgent,
     call_llm,
+    llm_failure_code,
 )
 from broski.agents.prompts import RECON_SPECIALIST_SYSTEM_PROMPT
 from broski.agents.providers.base import LLMProvider
@@ -54,6 +55,9 @@ class _ReconAnalysisAgent(BaseAgent):
             **deterministic,
             "llm_narrative": response.text if response is not None else None,
             "llm_error": llm_error,
+            "failure_code": (
+                llm_failure_code(llm_error) if response is None else None
+            ),
         }
         if response is not None:
             return AgentExecution(
@@ -444,10 +448,14 @@ def run_recon_analysis_suite(
 ) -> ReconSuiteSummary:
     project = project_service.get_project(session, project_id)
     budgeted = (
-        BudgetedProvider(
-            provider,
-            max_calls=settings.llm.max_calls_per_analysis,
-            max_total_tokens=settings.llm.max_total_tokens_per_analysis,
+        (
+            BudgetedProvider(provider)
+            if getattr(provider, "budget_managed", False)
+            else BudgetedProvider(
+                provider,
+                max_calls=settings.llm.max_calls_per_analysis,
+                max_total_tokens=settings.llm.max_total_tokens_per_analysis,
+            )
         )
         if provider is not None
         else None

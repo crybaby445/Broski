@@ -24,7 +24,7 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scrollbar-gutter: stable; }
 
 body {
   margin: 0;
@@ -152,6 +152,7 @@ code, .mono {
 .sidebar {
   position: sticky;
   top: 82px;
+  align-self: start;
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
@@ -637,8 +638,13 @@ label {
   color: var(--muted);
 }
 input[type="text"],
+input[type="search"],
+input[type="date"],
 input[type="datetime-local"],
 input[type="number"],
+input[type="email"],
+input[type="url"],
+input[type="password"],
 input[type="file"],
 select,
 textarea {

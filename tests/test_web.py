@@ -11,7 +11,7 @@ from broski.domain.evidence import create_evidence
 def _create_project_via_ui(client: TestClient) -> str:
     response = client.post(
         "/ui/projects",
-        data={"name": "UI Project", "client": "Acme"},
+        data={"name": "UI Project", "client": "Acme", "goal": "Assess the UI Project target."},
         follow_redirects=False,
     )
     assert response.status_code == 303

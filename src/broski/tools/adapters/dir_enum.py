@@ -7,6 +7,12 @@ import time
 from typing import Any
 
 from broski.core.errors import ValidationError
+from broski.tools.adapters.common import (
+    baseline_signature,
+    detect_https_target,
+    is_catch_all_match,
+    response_body_hash,
+)
 from broski.tools.base import (
     ServiceObservation,
     ToolAdapter,
@@ -64,7 +70,9 @@ class DirEnumAdapter(ToolAdapter):
         return {"paths": cleaned}
 
     def execute(self, context: ToolContext) -> ToolResult:
-        target = parse_http_target(context.target, context.port)
+        target = detect_https_target(
+            context, parse_http_target(context.target, context.port)
+        )
         configured_paths = context.parameters.get("paths")
         paths = list(configured_paths) if configured_paths else list(DEFAULT_PATHS)
         paths = paths[: context.settings.max_dir_paths]
@@ -79,8 +87,18 @@ class DirEnumAdapter(ToolAdapter):
             else 0.0
         )
         base_path = target.path.rstrip("/")
+        baseline = baseline_signature(
+            context,
+            HttpTarget(
+                scheme=target.scheme,
+                host=target.host,
+                port=target.port,
+                path=base_path or "/",
+            ),
+        )
         entries: list[dict[str, Any]] = []
         discovered: list[dict[str, Any]] = []
+        catch_all_filtered: list[dict[str, Any]] = []
         for index, path in enumerate(paths):
             if index > 0 and sleep_interval > 0:
                 time.sleep(sleep_interval)
@@ -104,13 +122,29 @@ class DirEnumAdapter(ToolAdapter):
                 "location": response.headers.get("location"),
             }
             entries.append(entry)
-            if response.status_code != 404:
-                discovered.append(entry)
+            if response.status_code == 404:
+                continue
+            if is_catch_all_match(
+                status_code=response.status_code,
+                length=len(response.body),
+                baseline=baseline,
+                body_hash=response_body_hash(response.body),
+            ):
+                catch_all_filtered.append(entry)
+                continue
+            discovered.append(entry)
 
         summary = {
             "base_url": target.display_url,
             "paths_tested": len(entries),
             "discovered": discovered,
+            "discovered_count": len(discovered),
+            "catch_all_filtered": catch_all_filtered,
+            "catch_all_filtered_count": len(catch_all_filtered),
+            "baseline": {
+                "status_code": baseline.status_code,
+                "content_length": baseline.content_length,
+            },
             "requests": entries,
         }
         raw = json.dumps(summary, indent=2, sort_keys=True).encode("utf-8")

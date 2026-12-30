@@ -44,10 +44,13 @@
         <span class="sidebar-kicker">// workspace</span>
         <span class="sidebar-title">Security Console</span>
       </div>
-      <a class="sidebar-cta" href="/#create-project">+ New assessment</a>
+      <a class="sidebar-cta" href="/projects/new">+ New project template</a>
       <nav class="sidebar-nav" aria-label="Global navigation">
         <div class="sidebar-group">Workspace</div>
-        <a class="sidebar-link {% if nav_path == '/' or nav_path.startswith('/projects/') %}active{% endif %}" href="/" {% if nav_path == '/' or nav_path.startswith('/projects/') %}aria-current="page"{% endif %}>
+        <a class="sidebar-link {% if nav_path == '/' %}active{% endif %}" href="/" {% if nav_path == '/' %}aria-current="page"{% endif %}>
+          <span class="nav-mark">DB</span><span>Dashboard</span>
+        </a>
+        <a class="sidebar-link {% if nav_path == '/projects' or nav_path.startswith('/projects/') %}active{% endif %}" href="/projects" {% if nav_path == '/projects' or nav_path.startswith('/projects/') %}aria-current="page"{% endif %}>
           <span class="nav-mark">PR</span><span>Projects</span>
           <span class="nav-badge">{{ counts.get("projects", 0) }}</span>
         </a>

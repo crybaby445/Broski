@@ -357,11 +357,60 @@ def _exposure_assessment(item: Any, dossier: dict[str, Any]) -> ValidationAssess
 
 def _vulnerability_assessment(item: Any, dossier: dict[str, Any]) -> ValidationAssessment:
     details = _item_details(item)
-    key = str(details.get("knowledge_key") or getattr(item, "title", "")).lower()
+    cve_refs = " ".join(str(cve) for cve in (getattr(item, "cve_refs", None) or []))
+    key = " ".join(
+        part
+        for part in (
+            str(details.get("knowledge_key") or ""),
+            cve_refs,
+            str(getattr(item, "title", "") or ""),
+        )
+        if part
+    ).lower()
     version_status, version_evidence, versions = _version_fingerprint(item, dossier)
     evidence_ids, finding_ids = _linked_ids(item, dossier, version_evidence)
     text = _dossier_text(dossier)
     preconditions: list[dict[str, Any]] = []
+    if "http-put-file-write" in key:
+        put_signal, put_findings, put_evidence = _put_signal(dossier)
+        preconditions.append(
+            {
+                "name": "http_put_enabled",
+                "met": put_signal == "present",
+                "detail": put_signal,
+            }
+        )
+        evidence_ids = sorted(set(evidence_ids) | set(put_evidence))
+        finding_ids = sorted(set(finding_ids) | set(put_findings))
+        if put_signal == "present":
+            return ValidationAssessment(
+                verdict="confirmed",
+                confidence="high",
+                rationale=(
+                    "Recon evidence confirms HTTP PUT is accepted by the server, "
+                    "establishing arbitrary file-write risk."
+                ),
+                evidence_ids=evidence_ids,
+                finding_ids=finding_ids,
+                details={"precondition_checks": preconditions},
+            )
+        if put_signal == "absent":
+            return ValidationAssessment(
+                verdict="refuted",
+                confidence="medium",
+                rationale="Captured evidence indicates HTTP PUT is not allowed.",
+                evidence_ids=evidence_ids,
+                finding_ids=finding_ids,
+                details={"precondition_checks": preconditions},
+            )
+        return ValidationAssessment(
+            verdict="inconclusive",
+            confidence="low",
+            rationale="No captured OPTIONS/Allow or PUT behavior evidence was found.",
+            evidence_ids=evidence_ids,
+            finding_ids=finding_ids,
+            details={"precondition_checks": preconditions},
+        )
     if version_status == "mismatch":
         return ValidationAssessment(
             verdict="refuted",
@@ -382,6 +431,87 @@ def _vulnerability_assessment(item: Any, dossier: dict[str, Any]) -> ValidationA
             evidence_ids=evidence_ids,
             finding_ids=finding_ids,
             details={"version_status": version_status},
+        )
+    if "2025-24813" in key:
+        put_signal, put_findings, put_evidence = _put_signal(dossier)
+        session_evidence = any(
+            token in text
+            for token in (
+                "session persistence",
+                "persistentmanager",
+                "filebasedsession",
+                "partial put",
+                "partialput",
+                "deserialization",
+            )
+        )
+        preconditions.extend(
+            [
+                {
+                    "name": "http_put_enabled",
+                    "met": put_signal == "present",
+                    "detail": put_signal,
+                },
+                {
+                    "name": "session_persistence_or_partial_put",
+                    "met": session_evidence,
+                    "detail": "observed" if session_evidence else "not_observed",
+                },
+            ]
+        )
+        evidence_ids = sorted(set(evidence_ids) | set(put_evidence))
+        finding_ids = sorted(set(finding_ids) | set(put_findings))
+        confirmed = put_signal == "present" and session_evidence
+        return ValidationAssessment(
+            verdict="confirmed" if confirmed else "inconclusive",
+            confidence="high" if confirmed else "medium",
+            rationale=(
+                "Affected Tomcat version, HTTP PUT/write access, and session-persistence/"
+                "partial-PUT evidence satisfy CVE-2025-24813 preconditions."
+                if confirmed
+                else "Affected Tomcat version is fingerprinted, but HTTP PUT and file-based "
+                "session persistence/partial PUT preconditions are not both confirmed."
+            ),
+            evidence_ids=evidence_ids,
+            finding_ids=finding_ids,
+            details={"version_status": version_status, "precondition_checks": preconditions},
+        )
+    if "2024-50379" in key:
+        put_signal, put_findings, put_evidence = _put_signal(dossier)
+        case_insensitive = any(
+            token in text
+            for token in ("case-insensitive", "case insensitive", "windows host")
+        )
+        preconditions.extend(
+            [
+                {
+                    "name": "http_put_enabled",
+                    "met": put_signal == "present",
+                    "detail": put_signal,
+                },
+                {
+                    "name": "case_insensitive_filesystem",
+                    "met": case_insensitive,
+                    "detail": "observed" if case_insensitive else "not_observed",
+                },
+            ]
+        )
+        evidence_ids = sorted(set(evidence_ids) | set(put_evidence))
+        finding_ids = sorted(set(finding_ids) | set(put_findings))
+        confirmed = put_signal == "present" and case_insensitive
+        return ValidationAssessment(
+            verdict="confirmed" if confirmed else "inconclusive",
+            confidence="high" if confirmed else "medium",
+            rationale=(
+                "Affected Tomcat version, HTTP PUT/write access, and case-insensitive "
+                "filesystem evidence satisfy CVE-2024-50379 preconditions."
+                if confirmed
+                else "Affected Tomcat version is fingerprinted, but HTTP PUT and "
+                "case-insensitive filesystem preconditions are not both confirmed."
+            ),
+            evidence_ids=evidence_ids,
+            finding_ids=finding_ids,
+            details={"version_status": version_status, "precondition_checks": preconditions},
         )
     if "2017-12617" in key:
         put_signal, put_findings, put_evidence = _put_signal(dossier)

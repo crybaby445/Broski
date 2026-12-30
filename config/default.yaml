@@ -13,8 +13,8 @@ llm:
   region: null
   max_tokens: 4096
   timeout_seconds: 30
-  max_calls_per_analysis: 8
-  max_total_tokens_per_analysis: 20000
+  max_calls_per_analysis: 40
+  max_total_tokens_per_analysis: 200000
   command: null
 
 scope:
@@ -74,6 +74,7 @@ tools:
   nikto_path: "nikto"
   nikto_expected_version: null
   nikto_maxtime_seconds: 300
+  nikto_command_timeout_seconds: 60
 
 worker:
   inline: true
@@ -84,6 +85,17 @@ worker:
 skills:
   dir: "skills"
   enabled: null
+
+intel:
+  enabled: true
+  snapshot_path: "config/intel/cve_snapshot.json"
+  max_records: 50
+  online_enabled: true
+  nvd_url: "https://services.nvd.nist.gov/rest/json/cves/2.0"
+  osv_url: "https://api.osv.dev/v1/query"
+  kev_url: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+  online_timeout_seconds: 10
+  nvd_api_key_env: "NVD_API_KEY"
 
 plans:
   max_concurrent_tasks: 2

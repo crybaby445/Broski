@@ -151,3 +151,39 @@ def fetch_pinned(
         raise ToolExecutionError(f"HTTP request to {target.display_url} failed: {exc}") from exc
     finally:
         sock.close()
+
+_SSL_REQUIRED_MARKERS = (
+    "running in ssl mode",
+    "this web server is running in ssl",
+    "requires ssl",
+    "ssl mode",
+    "tls required",
+    "use https instead",
+    "try the url",
+    "redirects to https",
+)
+
+
+def response_requires_https(
+    status_code: int,
+    headers: dict[str, str],
+    body: bytes,
+) -> bool:
+    location = str(headers.get("location") or "").strip().lower()
+    if status_code in (301, 302, 303, 307, 308) and location.startswith("https://"):
+        return True
+    text = body[:8192].decode("utf-8", errors="replace").lower()
+    return bool(
+        any(marker in text for marker in _SSL_REQUIRED_MARKERS)
+        and ("https://" in text or "ssl" in text or "tls" in text)
+    )
+
+
+def https_variant(target: HttpTarget) -> HttpTarget:
+    return HttpTarget(
+        scheme="https",
+        host=target.host,
+        port=target.port,
+        path=target.path,
+    )
+

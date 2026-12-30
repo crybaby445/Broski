@@ -147,6 +147,16 @@ the same domain services, gateway, approvals, evidence, and audit boundaries:
 
 ### Project templates and Assessment runs
 
+- `/projects` is the project-template catalog (search/filter, latest assessment, clone/
+  archive/delete actions). Templates are created on `/projects/new` with a three-step flow:
+  basics & goal (optional **Description** plus mandatory **Goal**), authorization & scope,
+  review & launch. The scope step puts the target
+  URL helper first, collapses methods/limits/exclusions/authorization-document upload under
+  Advanced, and shows auto-exploit confirmation only in `auto` mode. **Save template**
+  stores the configuration and **Save & start first assessment** runs server preflight
+  (`POST /api/projects/preflight`) before launching Assessment #1; validation errors
+  preserve the entered form values.
+
 - **Project** is the reusable template: name/client/owner, team members, authorization
   record, scope rules, restrictions, default objective/goals, default max tasks, default
   recon-loop flag, default orchestration mode, and default exploitation mode.

@@ -146,9 +146,11 @@ class AssessmentProject(Base):
     exploitation_mode: Mapped[str] = mapped_column(
         String(16), nullable=False, default="copilot", server_default="copilot"
     )
-    default_objective: Mapped[str | None] = mapped_column(Text)
-    goals: Mapped[list[str]] = mapped_column(
-        JSON, nullable=False, default=list
+    description: Mapped[str | None] = mapped_column(Text)
+    goal: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="Perform an authorized security assessment of the configured targets.",
     )
     default_max_tasks: Mapped[int] = mapped_column(
         Integer, nullable=False, default=12
@@ -158,6 +160,9 @@ class AssessmentProject(Base):
     )
     default_orchestration_mode: Mapped[str] = mapped_column(
         String(16), nullable=False, default="autonomous"
+    )
+    default_recon_approval_policy: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="auto", server_default="auto"
     )
     restrictions: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     schedule_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -227,8 +232,16 @@ class Assessment(Base):
     orchestration_mode: Mapped[str] = mapped_column(
         String(16), nullable=False, default="autonomous"
     )
+    recon_approval_policy: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="auto", server_default="auto"
+    )
     max_tasks: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
     allow_recon_loop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    llm_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    llm_total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    llm_phase_calls: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, index=True

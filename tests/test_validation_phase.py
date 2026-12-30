@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from broski.agents.master import validate_plan_task
@@ -133,11 +134,223 @@ def test_validation_suite_confirms_refutes_and_inconclusive_items(
     client: TestClient, session: Session, settings: Settings
 ) -> None:
     project_id, evidence_id = _seed_validation_project(client, session, settings)
-    research = client.post(
-        f"/api/projects/{project_id}/research/run",
-        headers={"X-Actor-Id": "researcher"},
+    findings = {
+        finding.title: finding
+        for finding in session.scalars(
+            select(Finding).where(Finding.project_id == project_id)
+        )
+    }
+    put_finding = findings["Nikto 999995: PUT method enabled"]
+    csp_finding = findings["Missing Content-Security-Policy header"]
+    permissions_finding = findings["Missing Permissions-Policy header"]
+    cve_2017 = research_service.upsert_research_item(
+        session,
+        actor_id="researcher",
+        project_id=project_id,
+        research_type="vulnerability",
+        title="Apache Tomcat 8.5.19 affected by CVE-2017-12617",
+        summary="Candidate matched service fingerprint to external intel.",
+        cve_refs=["CVE-2017-12617"],
+        cwe_refs=["CWE-434"],
+        severity="high",
+        cvss_score=8.1,
+        confidence="low",
+        known_exploitation="public_poc",
+        source="llm:test",
+        references=[
+            {
+                "title": "NVD CVE-2017-12617",
+                "url": "https://nvd.nist.gov/vuln/detail/CVE-2017-12617",
+            }
+        ],
+        asset_identifier="10.10.1.13",
+        port=8080,
+        protocol="tcp",
+        service="http",
+        product="Apache Tomcat",
+        version="8.5.19",
+        evidence_ids=[evidence_id],
+        finding_ids=[put_finding.id],
+        details={
+            "knowledge_key": "tomcat-cve-2017-12617",
+            "intel_id": "tomcat-cve-2017-12617",
+            "llm_generated": True,
+        },
     )
-    assert research.status_code == 200
+    for cve, key, title, severity in (
+        (
+            "CVE-2025-24813",
+            "tomcat-cve-2025-24813",
+            "Apache Tomcat 8.5.19 affected by CVE-2025-24813",
+            "critical",
+        ),
+        (
+            "CVE-2024-50379",
+            "tomcat-cve-2024-50379",
+            "Apache Tomcat 8.5.19 affected by CVE-2024-50379",
+            "critical",
+        ),
+        (
+            "CVE-2020-1938",
+            "tomcat-cve-2020-1938",
+            "Apache Tomcat 8.5.19 affected by CVE-2020-1938",
+            "high",
+        ),
+    ):
+        research_service.upsert_research_item(
+            session,
+            actor_id="researcher",
+            project_id=project_id,
+            research_type="vulnerability",
+            title=title,
+            summary="Candidate matched service fingerprint to external intel.",
+            cve_refs=[cve],
+            cwe_refs=["CWE-434"],
+            severity=severity,
+            confidence="low",
+            known_exploitation="public_poc",
+            source="llm:test",
+            references=[
+                {
+                    "title": f"NVD {cve}",
+                    "url": f"https://nvd.nist.gov/vuln/detail/{cve}",
+                }
+            ],
+            asset_identifier="10.10.1.13",
+            port=8080,
+            protocol="tcp",
+            service="http",
+            product="Apache Tomcat",
+            version="8.5.19",
+            evidence_ids=[evidence_id],
+            finding_ids=[],
+            details={
+                "knowledge_key": key,
+                "intel_id": key,
+                "llm_generated": True,
+            },
+        )
+    research_service.upsert_research_item(
+        session,
+        actor_id="researcher",
+        project_id=project_id,
+        research_type="exposure",
+        title="PUT method enabled on Tomcat server",
+        summary="Finding indicates HTTP PUT is enabled.",
+        cwe_refs=["CWE-434"],
+        severity="high",
+        confidence="low",
+        source="llm:test",
+        references=[
+            {
+                "title": "CWE-434",
+                "url": "https://cwe.mitre.org/data/definitions/434.html",
+            }
+        ],
+        asset_identifier="10.10.1.13",
+        port=8080,
+        protocol="tcp",
+        service="http",
+        product="Apache Tomcat",
+        version="8.5.19",
+        evidence_ids=[evidence_id],
+        finding_ids=[put_finding.id],
+        details={
+            "knowledge_key": "http-put-file-write",
+            "intel_id": "http-put-file-write",
+            "llm_generated": True,
+        },
+    )
+    for header, finding in (
+        ("Content-Security-Policy", csp_finding),
+        ("Permissions-Policy", permissions_finding),
+    ):
+        research_service.upsert_research_item(
+            session,
+            actor_id="researcher",
+            project_id=project_id,
+            research_type="exposure",
+            title=f"Missing {header} header",
+            summary=f"Scanner finding reports {header} is missing.",
+            confidence="low",
+            source="llm:test",
+            references=[
+                {
+                    "title": f"{header} reference",
+                    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers",
+                }
+            ],
+            asset_identifier="10.10.1.13",
+            port=8080,
+            protocol="tcp",
+            service="http",
+            product="Apache Tomcat",
+            version="8.5.19",
+            evidence_ids=[evidence_id],
+            finding_ids=[finding.id],
+            details={"llm_generated": True},
+        )
+    xcto_finding = findings["Missing X-Content-Type-Options header"]
+    research_service.upsert_research_item(
+        session,
+        actor_id="researcher",
+        project_id=project_id,
+        research_type="exposure",
+        title="Missing X-Content-Type-Options header",
+        summary="Scanner finding reports X-Content-Type-Options is missing.",
+        confidence="low",
+        source="llm:test",
+        references=[
+            {
+                "title": "X-Content-Type-Options reference",
+                "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
+            }
+        ],
+        asset_identifier="10.10.1.13",
+        port=8080,
+        protocol="tcp",
+        service="http",
+        product="Apache Tomcat",
+        version="8.5.19",
+        evidence_ids=[evidence_id],
+        finding_ids=[xcto_finding.id],
+        details={"llm_generated": True},
+    )
+    research_service.upsert_research_item(
+        session,
+        actor_id="researcher",
+        project_id=project_id,
+        research_type="exploitation",
+        title="Exploitation context: CVE-2017-12617",
+        summary="Public exploitation context requires operator-approved validation.",
+        cve_refs=["CVE-2017-12617"],
+        cwe_refs=["CWE-434"],
+        severity="high",
+        confidence="low",
+        known_exploitation="public_poc",
+        source="llm:test",
+        references=[
+            {
+                "title": "NVD CVE-2017-12617",
+                "url": "https://nvd.nist.gov/vuln/detail/CVE-2017-12617",
+            }
+        ],
+        asset_identifier="10.10.1.13",
+        port=8080,
+        protocol="tcp",
+        service="http",
+        product="Apache Tomcat",
+        version="8.5.19",
+        evidence_ids=[evidence_id],
+        finding_ids=[put_finding.id],
+        details={
+            "knowledge_key": "tomcat-cve-2017-12617",
+            "intel_id": "tomcat-cve-2017-12617",
+            "llm_generated": True,
+            "related_research_item_id": cve_2017.id,
+        },
+    )
+    session.commit()
     research_items = client.get(
         f"/api/projects/{project_id}/research/items"
     ).json()

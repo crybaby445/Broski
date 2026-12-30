@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from broski.tools.adapters.common import fetch_with_redirects
+from broski.tools.adapters.fingerprint import derive_product_version, extract_links, extract_title
 from broski.tools.base import (
     ServiceObservation,
     ToolAdapter,
@@ -25,22 +26,34 @@ class HttpGetAdapter(ToolAdapter):
         response = outcome.response
         if response is None:
             raise ToolExecutionError(outcome.error or "No HTTP response received")
+        effective_target = outcome.final_target or target
 
+        body_text = response.body.decode("utf-8", errors="replace")
+        title = extract_title(body_text)
+        product, version = derive_product_version(
+            response.headers.get("server"), title, body_text[:4000]
+        )
+        links = extract_links(response.url, body_text)
         summary = {
             "requested_url": target.display_url,
             "final_url": response.url,
+            "scheme_switched": outcome.scheme_switched,
             "status_code": response.status_code,
             "headers": response.headers,
-            "body_preview": response.body.decode("utf-8", errors="replace")[:2000],
+            "title": title,
+            "product": product,
+            "version": version,
+            "body_preview": body_text[:2000],
             "body_bytes": len(response.body),
             "body_truncated": response.truncated,
+            "links": links,
             "redirects": outcome.redirects,
             "blocked_redirect": outcome.blocked_redirect,
         }
         if outcome.error:
             summary["note"] = outcome.error
         raw = json.dumps(summary, indent=2, sort_keys=True).encode("utf-8")
-        scheme_name = "https" if target.scheme == "https" else "http"
+        scheme_name = "https" if effective_target.scheme == "https" else "http"
         return ToolResult(
             summary=summary,
             raw_output=raw,
@@ -52,8 +65,13 @@ class HttpGetAdapter(ToolAdapter):
                     port=target.port,
                     protocol="tcp",
                     name=scheme_name,
-                    product=response.headers.get("server"),
-                    details={"status_code": response.status_code, "final_url": response.url},
+                    product=product or response.headers.get("server"),
+                    version=version,
+                    details={
+                        "status_code": response.status_code,
+                        "final_url": response.url,
+                        "title": title,
+                    },
                 )
             ],
         )
