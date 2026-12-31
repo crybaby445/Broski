@@ -327,6 +327,52 @@
     </tbody>
   </table></div>
   {% else %}<p class="muted">No exploitation request was created for this assessment (not performed or not applicable).</p>{% endif %}
+  {% set artifact_runs = [] %}
+  {% for item in research_items %}
+    {% if item.details and item.details.get("artifact_execution") %}
+      {% set _ = artifact_runs.append(item) %}
+    {% endif %}
+  {% endfor %}
+  {% if artifact_runs %}
+  <h3>Approved artifact executions</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Research item</th><th>CVEs</th><th>Artifact</th><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      {% for item in artifact_runs %}
+      {% set run = item.details.get("artifact_execution") %}
+      <tr>
+        <td><a href="/research/{{ item.id }}">{{ item.title }}</a></td>
+        <td>{{ (item.cve_refs or []) | join(", ") or "—" }}</td>
+        <td><code>{{ (run.get("sha256") or "")[:12] }}</code></td>
+        <td>{{ run.get("target") or item.asset_identifier }}{% if run.get("port") %}:{{ run.get("port") }}{% endif %}</td>
+        <td><span class="badge" data-status="{{ run.get('status', '') }}">{{ run.get("status") or "—" }}</span></td>
+        <td><code>{{ (run.get("evidence_id") or "")[:12] }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% set blocked = [] %}
+  {% for item in research_items %}
+    {% if item.details and item.details.get("exploitation_blocked_reason") %}
+      {% set _ = blocked.append(item) %}
+    {% endif %}
+  {% endfor %}
+  {% if blocked %}
+  <h3>Exploitation blocked / skipped reasons</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Research item</th><th>CVEs</th><th>Reason</th></tr></thead>
+    <tbody>
+      {% for item in blocked %}
+      <tr>
+        <td><a href="/research/{{ item.id }}">{{ item.title }}</a></td>
+        <td>{{ (item.cve_refs or []) | join(", ") or "—" }}</td>
+        <td><code>{{ item.details.get("exploitation_blocked_reason") }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
 </section>
 
 <section class="card" id="jobs">

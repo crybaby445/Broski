@@ -34,9 +34,7 @@ from broski.domain.policy import ALLOWED_AUTHORIZED_METHODS, PROHIBITED_METHODS
 from broski.domain.recon_approval import RECON_APPROVAL_POLICIES
 from broski.domain.scope import ScopeError, parse_pattern
 
-DEFAULT_PROJECT_GOAL = (
-    "Perform an authorized security assessment of the configured targets."
-)
+DEFAULT_PROJECT_GOAL = "Perform an authorized security assessment of the configured targets."
 ALLOWED_RESTRICTION_KEYS: frozenset[str] = frozenset(
     {
         "denied_methods",
@@ -93,9 +91,7 @@ def _normalize_restrictions(value: dict[str, Any] | None) -> dict[str, Any]:
                 "denied_methods must be a list of non-empty strings",
                 code="invalid_restrictions",
             )
-        normalized["denied_methods"] = sorted(
-            {item.strip().lower() for item in denied_methods}
-        )
+        normalized["denied_methods"] = sorted({item.strip().lower() for item in denied_methods})
 
     for key in ("max_steps", "max_concurrency", "max_concurrent_plan_tasks"):
         if key in value:
@@ -110,11 +106,7 @@ def _normalize_restrictions(value: dict[str, Any] | None) -> dict[str, Any]:
     for key in ("max_runtime_minutes", "max_rate_per_second"):
         if key in value:
             raw = value[key]
-            if (
-                isinstance(raw, bool)
-                or not isinstance(raw, int | float)
-                or raw <= 0
-            ):
+            if isinstance(raw, bool) or not isinstance(raw, int | float) or raw <= 0:
                 raise ValidationError(
                     f"Restriction '{key}' must be a positive number",
                     code="invalid_restrictions",
@@ -134,9 +126,7 @@ def _normalize_schedule(
         and normalized_end is not None
         and normalized_end <= normalized_start
     ):
-        raise ValidationError(
-            "schedule_end must be after schedule_start", code="invalid_schedule"
-        )
+        raise ValidationError("schedule_end must be after schedule_start", code="invalid_schedule")
     return normalized_start, normalized_end
 
 
@@ -211,9 +201,7 @@ def _normalize_rule_methods(methods: list[str] | None) -> list[str] | None:
 
 def _normalize_rule_target(target_type: str, target_value: str) -> tuple[str, str]:
     if target_type not in SCOPE_RULE_TARGET_TYPES:
-        raise ValidationError(
-            f"Unsupported target_type '{target_type}'", code="invalid_scope_rule"
-        )
+        raise ValidationError(f"Unsupported target_type '{target_type}'", code="invalid_scope_rule")
     try:
         pattern = parse_pattern(target_value, target_type)
     except ScopeError as exc:
@@ -290,16 +278,13 @@ def _rule_snapshot(rule: ScopeRule) -> dict[str, Any]:
     }
 
 
-
 def _normalize_goal(value: Any, *, required: bool = False) -> str:
     if value is None:
         cleaned = ""
     elif isinstance(value, str):
         cleaned = value.strip()
     else:
-        raise ValidationError(
-            "goal must be a string", code="invalid_goal"
-        )
+        raise ValidationError("goal must be a string", code="invalid_goal")
     if not cleaned:
         if required:
             raise ValidationError("goal is required", code="invalid_goal")
@@ -307,13 +292,8 @@ def _normalize_goal(value: Any, *, required: bool = False) -> str:
     return cleaned[:4000]
 
 
-
 def derive_target_url_fields(raw_url: str) -> dict[str, Any]:
-    raw_values = [
-        part.strip()
-        for part in raw_url.replace("\n", ",").split(",")
-        if part.strip()
-    ]
+    raw_values = [part.strip() for part in raw_url.replace("\n", ",").split(",") if part.strip()]
     if not raw_values:
         raise ValidationError("target_url cannot be empty", code="invalid_target_url")
     derived_items: list[dict[str, Any]] = []
@@ -326,13 +306,9 @@ def derive_target_url_fields(raw_url: str) -> dict[str, Any]:
             host = parts.hostname
             port = parts.port
         except ValueError as exc:
-            raise ValidationError(
-                f"Invalid target URL: {raw}", code="invalid_target_url"
-            ) from exc
+            raise ValidationError(f"Invalid target URL: {raw}", code="invalid_target_url") from exc
         if not host:
-            raise ValidationError(
-                f"Target URL has no host: {raw}", code="invalid_target_url"
-            )
+            raise ValidationError(f"Target URL has no host: {raw}", code="invalid_target_url")
         scheme = (parts.scheme or "http").lower()
         if scheme not in ("http", "https"):
             raise ValidationError(
@@ -342,9 +318,7 @@ def derive_target_url_fields(raw_url: str) -> dict[str, Any]:
         if port is None:
             port = 443 if scheme == "https" else 80
         if not 1 <= port <= 65535:
-            raise ValidationError(
-                "target_url port is out of range", code="invalid_target_url"
-            )
+            raise ValidationError("target_url port is out of range", code="invalid_target_url")
         try:
             ip = ipaddress.ip_address(host)
         except ValueError:
@@ -389,15 +363,12 @@ def derive_target_url_fields(raw_url: str) -> dict[str, Any]:
         "urls": [item["url"] for item in derived_items],
     }
 
-def _authorization_covers_scope(
-    authorized_targets: list[str], scope_rule: dict[str, Any]
-) -> bool:
+
+def _authorization_covers_scope(authorized_targets: list[str], scope_rule: dict[str, Any]) -> bool:
     from broski.domain.scope import ScopeError, parse_pattern
 
     try:
-        scope = parse_pattern(
-            str(scope_rule["target_value"]), str(scope_rule["target_type"])
-        )
+        scope = parse_pattern(str(scope_rule["target_value"]), str(scope_rule["target_type"]))
         auth_patterns = [parse_pattern(target) for target in authorized_targets]
     except ScopeError:
         return False
@@ -422,11 +393,7 @@ def _authorization_covers_scope(
                 and auth.ip in scope.network
             ):
                 return True
-        elif (
-            scope.target_type == "domain"
-            and scope.domain is not None
-            and auth.domain is not None
-        ):
+        elif scope.target_type == "domain" and scope.domain is not None and auth.domain is not None:
             if auth.domain == scope.domain:
                 return True
             if auth.wildcard and scope.domain.endswith("." + auth.domain):
@@ -452,20 +419,14 @@ def preflight_template_setup(
     warnings: list[dict[str, str]] = []
     normalized_auth: dict[str, Any] | None = None
     normalized_scope: dict[str, Any] | None = None
-    has_auth_inputs = any(
-        [authorizer, approval_reference, *(authorized_targets or [])]
-    )
-    has_scope_inputs = any(
-        [target_type, target_value, ports, protocols, methods]
-    )
+    has_auth_inputs = any([authorizer, approval_reference, *(authorized_targets or [])])
+    has_scope_inputs = any([target_type, target_value, ports, protocols, methods])
     if has_auth_inputs or not has_scope_inputs:
         try:
             clean_authorizer = (authorizer or "").strip()
             clean_reference = (approval_reference or "").strip()
             if not clean_authorizer:
-                raise ValidationError(
-                    "authorizer is required", code="invalid_authorization"
-                )
+                raise ValidationError("authorizer is required", code="invalid_authorization")
             targets = _normalize_authorized_targets(list(authorized_targets or []))
             normalized_auth = {
                 "authorizer": clean_authorizer,
@@ -517,9 +478,7 @@ def preflight_template_setup(
     if (
         normalized_auth is not None
         and normalized_scope is not None
-        and not _authorization_covers_scope(
-            normalized_auth["authorized_targets"], normalized_scope
-        )
+        and not _authorization_covers_scope(normalized_auth["authorized_targets"], normalized_scope)
     ):
         errors.append(
             {
@@ -561,16 +520,18 @@ def preflight_template_setup(
         "authorization": normalized_auth,
         "scope_rule": normalized_scope,
         "ready_to_start": (
-            not errors
-            and normalized_auth is not None
-            and normalized_scope is not None
+            not errors and normalized_auth is not None and normalized_scope is not None
         ),
     }
+
 
 def _refresh_initial_assessment(session: Session, project: AssessmentProject) -> None:
     from broski.domain import assessments as assessments_service
 
-    assessments_service.refresh_draft_assessment_snapshot(session, project)
+    assessment = assessments_service.refresh_draft_assessment_snapshot(session, project)
+    if assessment is not None and assessment.status != "draft":
+        assessments_service.refresh_assessment_policy_snapshot(session, project)
+
 
 def _load_project(session: Session, project_id: str) -> AssessmentProject:
     stmt = (
@@ -636,13 +597,10 @@ def create_project(
             "default_orchestration_mode must be standard or autonomous",
             code="invalid_project_defaults",
         )
-    normalized_recon_policy = (
-        (default_recon_approval_policy or "auto").strip().lower()
-    )
+    normalized_recon_policy = (default_recon_approval_policy or "auto").strip().lower()
     if normalized_recon_policy not in RECON_APPROVAL_POLICIES:
         raise ValidationError(
-            "default_recon_approval_policy must be one of "
-            f"{list(RECON_APPROVAL_POLICIES)}",
+            f"default_recon_approval_policy must be one of {list(RECON_APPROVAL_POLICIES)}",
             code="invalid_project_defaults",
         )
     project = AssessmentProject(
@@ -671,9 +629,7 @@ def create_project(
         project_id=project.id,
         after=_project_snapshot(project),
     )
-    acl.ensure_creator_membership(
-        session, project_id=project.id, actor_id=actor_id
-    )
+    acl.ensure_creator_membership(session, project_id=project.id, actor_id=actor_id)
     from broski.domain import assessments as assessments_service
 
     assessments_service.create_assessment(
@@ -762,8 +718,7 @@ def update_project(
         policy = str(changes["default_recon_approval_policy"]).strip().lower()
         if policy not in RECON_APPROVAL_POLICIES:
             raise ValidationError(
-                "default_recon_approval_policy must be one of "
-                f"{list(RECON_APPROVAL_POLICIES)}",
+                f"default_recon_approval_policy must be one of {list(RECON_APPROVAL_POLICIES)}",
                 code="invalid_project_update",
             )
         normalized["default_recon_approval_policy"] = policy
@@ -976,11 +931,7 @@ def upload_authorization_document(
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name).strip("._") or "authorization"
     digest = hashlib.sha256(content).hexdigest()
     relative_path = (
-        Path("artifacts")
-        / "projects"
-        / project.id
-        / "authorization"
-        / f"{uuid4().hex}-{safe_name}"
+        Path("artifacts") / "projects" / project.id / "authorization" / f"{uuid4().hex}-{safe_name}"
     )
     destination = data_dir / relative_path
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -1073,9 +1024,7 @@ def add_scope_rule(
 
 
 def _load_scope_rule(session: Session, project_id: str, rule_id: str) -> ScopeRule:
-    stmt = select(ScopeRule).where(
-        ScopeRule.id == rule_id, ScopeRule.project_id == project_id
-    )
+    stmt = select(ScopeRule).where(ScopeRule.id == rule_id, ScopeRule.project_id == project_id)
     rule = session.scalars(stmt).first()
     if rule is None:
         raise NotFoundError(f"Scope rule '{rule_id}' not found")
@@ -1151,6 +1100,22 @@ def delete_scope_rule(
     session.flush()
     project = _load_project(session, project_id)
     _refresh_initial_assessment(session, project)
+    from broski.db.models import AssessmentPlan
+    from broski.domain import plans as plans_service
+
+    active_plans = list(
+        session.scalars(
+            select(AssessmentPlan).where(
+                AssessmentPlan.project_id == project_id,
+                AssessmentPlan.status.notin_(("completed", "failed", "blocked", "cancelled")),
+            )
+        )
+    )
+    for plan in active_plans:
+        try:
+            plans_service.cancel_plan(session, plan_id=plan.id, actor_id=actor_id)
+        except Exception:
+            continue
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -1227,9 +1192,7 @@ def clone_project(
     from broski.db.models import ProjectMember
 
     source_members = list(
-        session.scalars(
-            select(ProjectMember).where(ProjectMember.project_id == source.id)
-        )
+        session.scalars(select(ProjectMember).where(ProjectMember.project_id == source.id))
     )
     for member in source_members:
         exists = session.scalars(

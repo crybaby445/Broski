@@ -79,11 +79,7 @@ class IntelQueryResult:
         return {record.record_id.lower(): record for record in self.records}
 
     def record_by_cve(self) -> dict[str, IntelRecord]:
-        return {
-            record.cve_id.upper(): record
-            for record in self.records
-            if record.cve_id
-        }
+        return {record.cve_id.upper(): record for record in self.records if record.cve_id}
 
 
 class IntelProvider:
@@ -176,15 +172,22 @@ def _in_range(version: str, low: str, high: str) -> bool:
     return low_tuple <= version_tuple <= high_tuple
 
 
+_GENERIC_PRODUCT_TOKENS = frozenset(
+    {"http", "https", "http-proxy", "ssl/http", "web", "web server", "server", "http server"}
+)
+
+
 def _product_tokens(record: IntelRecord) -> list[str]:
     tokens = [record.product, *record.aliases]
-    return [token.strip().lower() for token in tokens if token and token.strip()]
+    return [
+        token.strip().lower()
+        for token in tokens
+        if token and token.strip() and token.strip().lower() not in _GENERIC_PRODUCT_TOKENS
+    ]
 
 
 def _service_text(service: dict[str, Any]) -> str:
-    return " ".join(
-        str(service.get(key) or "") for key in ("name", "product", "version")
-    ).lower()
+    return " ".join(str(service.get(key) or "") for key in ("name", "product", "version")).lower()
 
 
 def _service_matches_product(service: dict[str, Any], record: IntelRecord) -> bool:
@@ -206,9 +209,7 @@ def _dossier_text(dossier: dict[str, Any]) -> str:
 def _version_from_text(text: str, record: IntelRecord) -> str | None:
     for token in _product_tokens(record):
         escaped = re.escape(token)
-        match = re.search(
-            rf"{escaped}[\s/_-]*(\d+\.\d+(?:\.\d+)?)", text, re.IGNORECASE
-        )
+        match = re.search(rf"{escaped}[\s/_-]*(\d+\.\d+(?:\.\d+)?)", text, re.IGNORECASE)
         if match:
             return match.group(1)
     return None
@@ -299,11 +300,7 @@ class LocalIntelProvider(IntelProvider):
                 errors=errors,
                 snapshot_path=path,
             )
-        services = [
-            service
-            for service in dossier.get("services", [])
-            if isinstance(service, dict)
-        ]
+        services = [service for service in dossier.get("services", []) if isinstance(service, dict)]
         text = _dossier_text(dossier)
         matched: list[IntelRecord] = []
         for record in records:
@@ -317,9 +314,7 @@ class LocalIntelProvider(IntelProvider):
                         if str(service.get("name") or "").lower()
                         in ("http", "https", "http-proxy", "ssl/http")
                     ]
-                    matched_services = tuple(
-                        http_services[:1] or services[:1]
-                    )
+                    matched_services = tuple(http_services[:1] or services[:1])
                 else:
                     continue
             else:
@@ -393,9 +388,7 @@ class CompositeIntelProvider(IntelProvider):
             response.raise_for_status()
             payload = response.json()
         except Exception as exc:
-            return set(), [
-                f"KEV request failed: {type(exc).__name__}: {exc}"
-            ]
+            return set(), [f"KEV request failed: {type(exc).__name__}: {exc}"]
         cves: set[str] = set()
         for item in payload.get("vulnerabilities", []) if isinstance(payload, dict) else []:
             if isinstance(item, dict) and isinstance(item.get("cveID"), str):
@@ -425,9 +418,7 @@ class CompositeIntelProvider(IntelProvider):
                 cwes = sorted(set(existing.cwe_refs) | set(record.cwe_refs))
                 severity = existing.severity or record.severity
                 score = (
-                    existing.cvss_score
-                    if existing.cvss_score is not None
-                    else record.cvss_score
+                    existing.cvss_score if existing.cvss_score is not None else record.cvss_score
                 )
                 from dataclasses import replace
 
@@ -437,9 +428,7 @@ class CompositeIntelProvider(IntelProvider):
                     cwe_refs=tuple(cwes),
                     severity=severity,
                     cvss_score=score,
-                    matched_services=(
-                        existing.matched_services or record.matched_services
-                    ),
+                    matched_services=(existing.matched_services or record.matched_services),
                 )
         kev_cves, kev_errors = self._kev_cves()
         errors.extend(kev_errors)
@@ -448,17 +437,13 @@ class CompositeIntelProvider(IntelProvider):
 
             for key, record in list(by_key.items()):
                 if record.cve_id and record.cve_id.upper() in kev_cves:
-                    by_key[key] = replace(
-                        record, known_exploitation="known_in_the_wild"
-                    )
+                    by_key[key] = replace(record, known_exploitation="known_in_the_wild")
         records = sorted(
             by_key.values(),
-            key=lambda item: (item.cve_id or item.record_id),
+            key=lambda item: item.cve_id or item.record_id,
         )
         if not any_ok:
-            return IntelQueryResult(
-                status="unavailable", provider=self.name, errors=errors
-            )
+            return IntelQueryResult(status="unavailable", provider=self.name, errors=errors)
         return IntelQueryResult(
             status="partial" if errors else "ok",
             provider=self.name,
@@ -469,6 +454,14 @@ class CompositeIntelProvider(IntelProvider):
 
 def build_intel_provider(settings: IntelSettings) -> IntelProvider:
     local = LocalIntelProvider(settings)
+    if settings.web_research_url:
+        from broski.domain.intel_online import WebResearchClientProvider
+
+        return CompositeIntelProvider(
+            [local, WebResearchClientProvider(settings)],
+            kev_url=None,
+            timeout_seconds=settings.online_timeout_seconds,
+        )
     if not settings.online_enabled:
         return local
     from broski.domain.intel_online import NvdIntelProvider, OsvIntelProvider

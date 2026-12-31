@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from broski.agents.base import AgentContext, AgentExecution, BaseAgent
+from broski.agents.base import AgentContext, AgentExecution, BaseAgent, call_llm
+from broski.agents.json_utils import extract_json
 from broski.domain import recon as recon_service
 from broski.domain import research as research_service
 from broski.domain.intel import (
@@ -33,6 +35,60 @@ class VulnerabilityIntelAgent(BaseAgent):
             provider = build_intel_provider(context.settings.intel)
             context.intel_provider = provider
         result = provider.query(dossier)
+        llm_aliases: list[dict[str, str]] = []
+        if (
+            not result.records
+            and dossier.get("services")
+            and context.provider is not None
+        ):
+            response, _error = call_llm(
+                context,
+                system=(
+                    "Resolve ambiguous service banners to vendor product/version terms "
+                    "for authoritative CVE lookup. Do not invent CVE IDs. Return strict "
+                    'JSON: {"products":[{"product":"Webmin","version":"1.910"}]}'
+                ),
+                user=json.dumps(
+                    {
+                        "services": [
+                            {
+                                "name": service.get("name"),
+                                "product": service.get("product"),
+                                "version": service.get("version"),
+                            }
+                            for service in dossier.get("services", [])[:10]
+                            if isinstance(service, dict)
+                        ]
+                    },
+                    sort_keys=True,
+                ),
+            )
+            parsed = extract_json(response.text) if response is not None else None
+            raw_products = parsed.get("products") if isinstance(parsed, dict) else None
+            if isinstance(raw_products, list):
+                synthetic_services = []
+                for index, item in enumerate(raw_products[:10]):
+                    if not isinstance(item, dict):
+                        continue
+                    product = str(item.get("product") or "").strip()
+                    version = str(item.get("version") or "").strip()
+                    if not product:
+                        continue
+                    llm_aliases.append({"product": product, "version": version})
+                    synthetic_services.append(
+                        {
+                            "id": f"llm-product-{index}",
+                            "name": "http",
+                            "product": product,
+                            "version": version or None,
+                            "port": None,
+                            "protocol": "tcp",
+                        }
+                    )
+                if synthetic_services:
+                    result = provider.query(
+                        {**dossier, "services": synthetic_services}
+                    )
         if not isinstance(result, IntelQueryResult):
             result = IntelQueryResult(
                 status="unavailable",
@@ -61,6 +117,7 @@ class VulnerabilityIntelAgent(BaseAgent):
             "cve_count": len(cves),
             "intel_errors": list(result.errors),
             "failure_code": failure_code,
+            "llm_product_resolution": llm_aliases,
         }
         if not result.available:
             return AgentExecution(

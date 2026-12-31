@@ -177,9 +177,7 @@ AGENT_REGISTRY.register_definition(
         ),
     )
 )
-_CAPABILITY_AGENT_SPECS: tuple[
-    tuple[str, str, str, list[str], list[ActionType], int], ...
-] = (
+_CAPABILITY_AGENT_SPECS: tuple[tuple[str, str, str, list[str], list[ActionType], int], ...] = (
     (
         "recon_agent",
         "Recon Capability Agent",
@@ -238,10 +236,7 @@ _CAPABILITY_AGENT_SPECS: tuple[
     (
         "validation_agent",
         "Validation Capability Agent",
-        (
-            "Capability-backed validation agent: deterministic verdicts and "
-            "precondition checks."
-        ),
+        ("Capability-backed validation agent: deterministic verdicts and precondition checks."),
         ["validation_evidence"],
         [
             ActionType.UPDATE_BLACKBOARD,
@@ -271,7 +266,7 @@ _CAPABILITY_AGENT_SPECS: tuple[
             "Capability-backed confirmed-only exploitation sweep agent "
             "(copilot/auto modes unchanged)."
         ),
-        ["exploitation_sweep"],
+        ["exploitation_sweep", "autonomous_lab_command"],
         [
             ActionType.UPDATE_BLACKBOARD,
             ActionType.SEND_MESSAGE,
@@ -629,6 +624,33 @@ AGENT_REGISTRY.register(
 )
 AGENT_REGISTRY.register(
     AgentSpec(
+        agent_id="lab_command",
+        task_type="lab_command",
+        description=(
+            "LAB ONLY: execute an operator/planner supplied shell command in a "
+            "disposable sandbox when the latest assessment enables lab_allow_llm_poc. "
+            "Scope, authorization, resource limits, and audit are enforced."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "target": {"type": "string"},
+                "port": {"type": "integer"},
+                "protocol": {"type": "string", "enum": ["tcp", "udp"]},
+                "command": {"type": "string"},
+                "timeout_seconds": {"type": "number"},
+            },
+            "required": ["target", "command"],
+            "additionalProperties": False,
+        },
+        execution_class="active",
+        approval_policy="exploitation_request_gate",
+        requires_operator_approval=True,
+        factory=None,
+    )
+)
+AGENT_REGISTRY.register(
+    AgentSpec(
         agent_id="vulnerability_analysis",
         task_type="analysis_vuln",
         description="Run VulnAnalystAgent with the vuln-triage skill.",
@@ -676,9 +698,7 @@ AGENT_REGISTRY.register(
         ),
         parameters={
             "type": "object",
-            "properties": {
-                "max_iterations": {"type": "integer", "minimum": 1, "maximum": 10}
-            },
+            "properties": {"max_iterations": {"type": "integer", "minimum": 1, "maximum": 10}},
             "additionalProperties": False,
         },
         execution_class="active",

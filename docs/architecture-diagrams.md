@@ -457,6 +457,64 @@ Preset examples:
 
 ---
 
+## 9.1 Workflow: Passive recon suite (`recon_suite`)
+
+```mermaid
+flowchart TD
+    A["Plan task recon_suite<br/>run_recon_analysis_suite"] --> B["Load project<br/>wrap provider in BudgetedProvider"]
+    B --> C["Build AgentContext<br/>session, settings, project,<br/>actor, provider"]
+    C --> D["Run fixed RECON_SUITE_AGENTS sequence"]
+    D --> A1["ReconIntakeAgent"]
+    A1 --> A2["DnsSubdomainAgent"]
+    A2 --> A3["WebSurfaceAgent"]
+    A3 --> A4["PortServiceAgent"]
+    A4 --> A5["ContentDiscoveryAgent"]
+    A5 --> A6["ReconCorrelationAgent"]
+    A6 --> A7["ReconStrategyAgent"]
+    A7 --> A8["ReconQAAgent"]
+    A8 --> E["Per agent: input_summary -> execute<br/>read stored inventory/evidence,<br/>optional LLM narrative"]
+    E --> F["Persist AgentRun per agent<br/>+ agent.run audit"]
+    F --> G["Aggregate outcomes<br/>succeeded / partial / failed"]
+    G --> H["ReconSuiteSummary<br/>agents, run ids, outputs,<br/>llm usage/errors"]
+```
+
+Boundaries: passive only, reads existing project state, no gateway submission, no
+approvals, no external target contact, no new evidence/assets.
+
+---
+
+## 9.2 Workflow: Active recon loop (`recon_loop`)
+
+```mermaid
+flowchart TD
+    A["Plan task recon_loop<br/>run_recon_loop"] --> B["Create/load LoopRun<br/>authorization + scope + max_iterations"]
+    B --> C{"Authorization present?"}
+    C -->|"no"| Z["blocked<br/>missing_authorization"]
+    C -->|"yes"| D["Settle pending job on resume"]
+    D --> E{"iterations < max_iterations?"}
+    E -->|"no"| Z2["max_iterations"]
+    E -->|"yes"| F["Build candidates from scope rules,<br/>assets, services, existing jobs,<br/>allowed methods; exclude attempted"]
+    F --> G{"Candidates available?"}
+    G -->|"no"| H["completed / no_candidates<br/>or blocked / all_candidates_denied"]
+    G -->|"yes"| I["Optional LLM selects candidate_index<br/>fallback candidates[0]"]
+    I --> J["gateway.submit_tool_job<br/>execute_sync=true"]
+    J --> K{"Gateway result"}
+    K -->|"pending_approval"| L["LoopStep awaiting_approval<br/>LoopRun awaiting_approval<br/>save pending_job_id<br/>pause for operator approval"]
+    L -->|"approved + resume"| D
+    K -->|"policy denied / error"| M["LoopStep denied/error<br/>continue, or stop on<br/>budget_exhausted / loop_error"]
+    M --> E
+    K -->|"queued / succeeded"| N["Policy + budget + params + exploit gate<br/>adapter executes fixed argv"]
+    N --> O["Persist evidence, assets/services,<br/>findings, endpoints, coverage, leads"]
+    O --> P["LoopStep outcome, iterations++"]
+    P --> E
+    E -->|"finished"| Q["LoopRun result_summary<br/>AgentRun + audit"]
+```
+
+Boundaries: active only through the gateway; policy, budget, scope, and approval gates
+apply; external adapters execute; results become evidence and inventory state.
+
+---
+
 ## 10. Agent & workflow reference
 
 | Component | File | Role | Loop / mode |

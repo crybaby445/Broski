@@ -35,8 +35,10 @@ RISK_ANALYST_SYSTEM_PROMPT = (
 LOOP_PLANNER_SYSTEM_PROMPT = (
     "You are the bounded reconnaissance loop planner. Choose the single best next action "
     "from the provided candidates. Candidates are already limited to authorized scope and "
-    "registered methods; do not invent new actions, targets, or methods. Return strict "
-    "JSON only with this shape: "
+    "registered methods; do not invent new actions, targets, or methods. Use the supplied "
+    "gaps list to prioritize the candidate that closes an open recon gap, especially "
+    "service_identity_unconfirmed via http_metadata_probe. Return strict JSON only with "
+    "this shape: "
     '{"candidate_index": <integer index from the candidates list>, '
     '"reason": "<short rationale>"}.'
 )
@@ -62,7 +64,6 @@ PLAN_PLANNER_SYSTEM_PROMPT = (
     "Return strict JSON only: "
     '{"tasks":[{"task_type":"<allowed type>","parameters":{},"depends_on":[]}]}.'
 )
-
 
 
 RESEARCH_SPECIALIST_SYSTEM_PROMPT = (

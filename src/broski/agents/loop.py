@@ -57,6 +57,7 @@ _METHOD_RANK = {
     "amass": 2,
     "http_get": 3,
     "http_methods": 3,
+    "http_metadata_probe": 4,
     "httpx": 4,
     "whatweb": 5,
     "http_crawl": 6,
@@ -252,9 +253,7 @@ def _candidate_actions(
 
     candidates: list[_Candidate] = []
     for identifier in sorted(targets):
-        matched_rules = [
-            rule for rule in allow_rules if _rule_matches_identifier(rule, identifier)
-        ]
+        matched_rules = [rule for rule in allow_rules if _rule_matches_identifier(rule, identifier)]
         if not matched_rules:
             continue
         permitted_methods: set[str] = set()
@@ -264,9 +263,7 @@ def _candidate_actions(
         udp_allowed = False
         for rule in matched_rules:
             rule_methods = (
-                {method.lower() for method in rule.methods}
-                if rule.methods
-                else set(allowed)
+                {method.lower() for method in rule.methods} if rule.methods else set(allowed)
             )
             permitted_methods.update(rule_methods & allowed)
             if rule.ports:
@@ -297,6 +294,16 @@ def _candidate_actions(
 
         for port in sorted(candidate_ports):
             service_for_port = service_ports.get(port)
+            if (
+                tcp_allowed
+                and "http_metadata_probe" in permitted_methods
+                and service_for_port is not None
+                and (service_for_port.name or "").lower().startswith("http")
+                and (not service_for_port.product or not service_for_port.version)
+            ):
+                candidate = _Candidate("http_metadata_probe", identifier, port, "tcp")
+                if candidate.key() not in existing_jobs:
+                    candidates.append(candidate)
             if tcp_allowed and "http_get" in permitted_methods:
                 candidate = _Candidate("http_get", identifier, port, "tcp")
                 if candidate.key() not in existing_jobs:
@@ -405,12 +412,7 @@ def _candidate_actions(
             if candidate.key() not in existing_jobs:
                 candidates.append(candidate)
 
-        if (
-            not service_ports
-            and unrestricted_ports
-            and tcp_allowed
-            and "nmap" in permitted_methods
-        ):
+        if not service_ports and unrestricted_ports and tcp_allowed and "nmap" in permitted_methods:
             candidate = _Candidate("nmap", identifier, None, "tcp")
             if candidate.key() not in existing_jobs:
                 candidates.append(candidate)
@@ -437,9 +439,7 @@ def _candidate_actions(
     )
     if settings is not None:
         ordered = [
-            candidate
-            for candidate in ordered
-            if _tool_available(candidate.method, settings)
+            candidate for candidate in ordered if _tool_available(candidate.method, settings)
         ]
     return ordered
 
@@ -602,9 +602,7 @@ def _drive_loop_run(
     session.commit()
 
     execution_started = utcnow()
-    attempted = {
-        (step.method, step.target, step.port, step.protocol) for step in loop_run.steps
-    }
+    attempted = {(step.method, step.target, step.port, step.protocol) for step in loop_run.steps}
     llm_errors = list(loop_run.llm_errors or [])
     loop_skill: Skill | None = None
     skill_id_used: str | None = None
@@ -619,9 +617,7 @@ def _drive_loop_run(
     initial_llm_calls = loop_run.llm_calls
     initial_llm_tokens = loop_run.llm_total_tokens
     remaining_calls = max(0, settings.llm.max_calls_per_analysis - initial_llm_calls)
-    remaining_tokens = max(
-        0, settings.llm.max_total_tokens_per_analysis - initial_llm_tokens
-    )
+    remaining_tokens = max(0, settings.llm.max_total_tokens_per_analysis - initial_llm_tokens)
     budgeted: BudgetedProvider | None
     if provider is not None and getattr(provider, "budget_managed", False):
         budgeted = BudgetedProvider(provider)
@@ -655,9 +651,7 @@ def _drive_loop_run(
         while loop_run.iterations < loop_run.max_iterations:
             candidates = [
                 candidate
-                for candidate in _candidate_actions(
-                    session, project, settings=settings
-                )
+                for candidate in _candidate_actions(session, project, settings=settings)
                 if candidate.key() not in attempted
             ]
             if loop_skill is not None and loop_skill.manifest.allowed_methods:
@@ -685,10 +679,11 @@ def _drive_loop_run(
             llm_reason: str | None = None
             if llm_available and budgeted is not None:
                 payload = {
+                    "gaps": recon_service.derive_recon_gaps(session, project)[:20],
                     "candidates": [
                         {"index": index, **candidate.as_dict()}
                         for index, candidate in enumerate(candidates)
-                    ]
+                    ],
                 }
                 try:
                     response = budgeted.chat(
@@ -698,22 +693,16 @@ def _drive_loop_run(
                                 content=json.dumps(payload, sort_keys=True, default=str),
                             )
                         ],
-                        system=build_system_prompt(
-                            LOOP_PLANNER_SYSTEM_PROMPT, loop_skill
-                        ),
+                        system=build_system_prompt(LOOP_PLANNER_SYSTEM_PROMPT, loop_skill),
                         max_tokens=settings.llm.max_tokens,
                     )
                 except Exception as exc:
-                    llm_errors.append(
-                        f"iteration {iteration}: {type(exc).__name__}: {exc}"
-                    )
+                    llm_errors.append(f"iteration {iteration}: {type(exc).__name__}: {exc}")
                     llm_available = False
                 else:
                     parsed = extract_json(response.text)
                     candidate_index = (
-                        parsed.get("candidate_index")
-                        if isinstance(parsed, dict)
-                        else None
+                        parsed.get("candidate_index") if isinstance(parsed, dict) else None
                     )
                     if (
                         isinstance(candidate_index, int)
@@ -748,9 +737,7 @@ def _drive_loop_run(
                     execute_sync=True,
                 )
             except BroskiError as exc:
-                policy_code = (
-                    exc.details.get("code") if isinstance(exc.details, dict) else None
-                )
+                policy_code = exc.details.get("code") if isinstance(exc.details, dict) else None
                 _add_step(
                     session,
                     loop_run=loop_run,
@@ -1026,9 +1013,7 @@ def resume_recon_loop(
             code="loop_not_resumable",
             status_code=409,
         )
-    _settle_pending_job(
-        session, settings=settings, loop_run=loop_run, actor_id=actor_id
-    )
+    _settle_pending_job(session, settings=settings, loop_run=loop_run, actor_id=actor_id)
     record_audit_event(
         session,
         actor_id=actor_id,

@@ -17,6 +17,7 @@ allowed_methods:
   - dns_lookup
   - subfinder
   - http_get
+  - http_metadata_probe
   - httpx
   - tls_check
   - nmap

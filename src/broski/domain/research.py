@@ -116,11 +116,7 @@ def _merge_references(current: Any, incoming: Any) -> list[dict[str, str]]:
             continue
         seen.add(key)
         raw_url = str(reference.get("url") or "").strip()
-        safe_url = (
-            raw_url
-            if raw_url.startswith(("http://", "https://"))
-            else ""
-        )
+        safe_url = raw_url if raw_url.startswith(("http://", "https://")) else ""
         merged.append(
             {
                 "title": str(reference.get("title") or safe_url or raw_url),
@@ -159,12 +155,8 @@ def upsert_research_item(
     details: dict[str, Any] | None = None,
 ) -> ResearchItem:
     clean_title = title.strip()[:500]
-    clean_cves = sorted(
-        {item.strip().upper() for item in (cve_refs or []) if item.strip()}
-    )
-    clean_cwes = sorted(
-        {item.strip().upper() for item in (cwe_refs or []) if item.strip()}
-    )
+    clean_cves = sorted({item.strip().upper() for item in (cve_refs or []) if item.strip()})
+    clean_cwes = sorted({item.strip().upper() for item in (cwe_refs or []) if item.strip()})
     detail_payload = dict(details or {})
     knowledge_key = detail_payload.get("knowledge_key")
     fingerprint = _fingerprint(
@@ -217,9 +209,7 @@ def upsert_research_item(
             existing.cvss_score is None or cvss_score > existing.cvss_score
         ):
             existing.cvss_score = cvss_score
-        if _CONFIDENCE_RANK.get(confidence, 0) > _CONFIDENCE_RANK.get(
-            existing.confidence, 0
-        ):
+        if _CONFIDENCE_RANK.get(confidence, 0) > _CONFIDENCE_RANK.get(existing.confidence, 0):
             existing.confidence = confidence
         if known_exploitation and not existing.known_exploitation:
             existing.known_exploitation = known_exploitation
@@ -284,6 +274,24 @@ def upsert_research_item(
     )
     session.add(item)
     session.flush()
+    if asset_identifier:
+        from broski.domain import target_requests as target_requests_service
+
+        try:
+            target_requests_service.propose_if_out_of_scope(
+                session,
+                actor_id=actor_id,
+                project_id=project_id,
+                target=asset_identifier,
+                port=port,
+                protocol=protocol,
+                rationale=f"Research candidate for target {asset_identifier}: {clean_title}",
+                evidence_ids=evidence_ids,
+            )
+        except Exception:
+            session.rollback()
+            session.add(item)
+            session.flush()
     record_audit_event(
         session,
         actor_id=actor_id,
@@ -465,15 +473,11 @@ def research_dossier(session: Session, project: AssessmentProject) -> dict[str, 
             for lead in leads[:200]
         ],
         "research_items": [research_item_snapshot(item) for item in items],
-        "fingerprint_texts": _collect_fingerprint_texts(
-            snapshot, endpoints, findings, evidences
-        ),
+        "fingerprint_texts": _collect_fingerprint_texts(snapshot, endpoints, findings, evidences),
     }
 
 
-def derive_research_gaps(
-    session: Session, project: AssessmentProject
-) -> list[dict[str, Any]]:
+def derive_research_gaps(session: Session, project: AssessmentProject) -> list[dict[str, Any]]:
     snapshot = recon_service.recon_snapshot(session, project)
     findings = findings_service.list_findings(session, project_id=project.id)
     evidences = evidence_service.list_evidence(session, project_id=project.id)
@@ -536,9 +540,7 @@ def derive_research_gaps(
             }
         )
     needs_review = sum(
-        1
-        for item in items
-        if item.validation_status in ("candidate", "needs_review")
+        1 for item in items if item.validation_status in ("candidate", "needs_review")
     )
     if needs_review:
         gaps.append(
@@ -558,9 +560,7 @@ def research_snapshot(session: Session, project: AssessmentProject) -> dict[str,
     by_severity = Counter(item.severity or "unknown" for item in items)
     by_confidence = Counter(item.confidence for item in items)
     by_validation = Counter(item.validation_status for item in items)
-    by_exploitation = Counter(
-        item.known_exploitation or "unknown" for item in items
-    )
+    by_exploitation = Counter(item.known_exploitation or "unknown" for item in items)
     cve_refs = sorted({cve for item in items for cve in (item.cve_refs or [])})
     cwe_refs = sorted({cwe for item in items for cwe in (item.cwe_refs or [])})
     return {
@@ -578,18 +578,12 @@ def research_snapshot(session: Session, project: AssessmentProject) -> dict[str,
     }
 
 
-def research_planning_context(
-    session: Session, project: AssessmentProject
-) -> dict[str, Any]:
+def research_planning_context(session: Session, project: AssessmentProject) -> dict[str, Any]:
     items = list_research_items(session, project_id=project.id)
     return {
         "research_item_count": len(items),
-        "cve_count": len(
-            {cve for item in items for cve in (item.cve_refs or [])}
-        ),
-        "exploitation_item_count": sum(
-            1 for item in items if item.research_type == "exploitation"
-        ),
+        "cve_count": len({cve for item in items for cve in (item.cve_refs or [])}),
+        "exploitation_item_count": sum(1 for item in items if item.research_type == "exploitation"),
         "items": [
             {
                 "id": item.id,

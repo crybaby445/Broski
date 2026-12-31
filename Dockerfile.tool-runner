@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1
+FROM kalilinux/kali-rolling AS builder
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    VIRTUAL_ENV=/opt/venv
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-venv python3-pip ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv "$VIRTUAL_ENV"
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+WORKDIR /build
+COPY pyproject.toml uv.lock README.md ./
+COPY src ./src
+RUN pip install --upgrade pip && pip install "."
+
+FROM kalilinux/kali-rolling AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        python3 \
+        nmap \
+        nikto \
+        ffuf \
+        feroxbuster \
+        gobuster \
+        whatweb \
+        nuclei \
+        httpx-toolkit \
+        katana \
+        subfinder \
+        naabu \
+        wpscan \
+        exploitdb \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 runner \
+    && useradd --uid 10001 --gid runner --create-home --home-dir /home/runner --shell /usr/sbin/nologin runner
+
+WORKDIR /app
+COPY --from=builder /opt/venv /opt/venv
+COPY config ./config
+COPY nuclei-templates ./nuclei-templates
+
+USER runner
+EXPOSE 8091
+CMD ["python", "-m", "broski.tool_runner.service", "--host", "0.0.0.0", "--port", "8091"]

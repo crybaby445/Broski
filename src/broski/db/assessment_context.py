@@ -18,6 +18,8 @@ class AssessmentContext:
     restrictions: dict[str, Any] = field(default_factory=dict)
     exploitation_mode: str = "copilot"
     recon_approval_policy: str = "auto"
+    exploitation_requires_validation: bool = True
+    lab_allow_llm_poc: bool = False
     objective: str | None = None
     goals: tuple[str, ...] = ()
 

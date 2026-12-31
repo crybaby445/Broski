@@ -235,6 +235,12 @@ class Assessment(Base):
     recon_approval_policy: Mapped[str] = mapped_column(
         String(24), nullable=False, default="auto", server_default="auto"
     )
+    exploitation_requires_validation: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    lab_allow_llm_poc: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
     max_tasks: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
     allow_recon_loop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     llm_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

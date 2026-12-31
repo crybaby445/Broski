@@ -112,6 +112,28 @@ _NON_TOOL_CAPABILITIES: tuple[CapabilityManifest, ...] = (
         progress_signals=["new_exploitation_request", "exploitation_outcome"],
     ),
     CapabilityManifest(
+        id="autonomous_lab_command",
+        domain=CapabilityDomain.EXPLOITATION,
+        description=(
+            "LAB ONLY: execute an operator-supplied shell command in a disposable, "
+            "resource-limited sandbox when the latest assessment explicitly enables "
+            "lab_allow_llm_poc. Scope, authorization, and audit are enforced."
+        ),
+        execution_class=ExecutionClass.ACTIVE,
+        risk_tier=4,
+        approval_policy=ApprovalPolicy.EXPLOITATION_REQUEST_GATE,
+        inputs=["target", "port", "protocol", "parameters"],
+        outputs=["lab_command_evidence"],
+        preconditions=[
+            "authorization_present",
+            "scope_allow",
+            "autonomous_lab_enabled",
+        ],
+        produces_evidence=True,
+        evidence_kinds=["lab_command"],
+        progress_signals=["lab_command_evidence"],
+    ),
+    CapabilityManifest(
         id="reporting_draft",
         domain=CapabilityDomain.REPORTING,
         description=(
@@ -144,11 +166,7 @@ class CapabilityResolution:
 
     @property
     def ok(self) -> bool:
-        return (
-            self.error_code is None
-            and self.manifest is not None
-            and self.tool_spec is not None
-        )
+        return self.error_code is None and self.manifest is not None and self.tool_spec is not None
 
 
 def _tool_manifests() -> list[CapabilityManifest]:
@@ -171,13 +189,11 @@ def _tool_manifests() -> list[CapabilityManifest]:
             groups["recon_consequential"].append((method, spec))
 
     manifests: list[CapabilityManifest] = []
-    configs: tuple[
-        tuple[str, CapabilityDomain, ExecutionClass, str, list[str]], ...
-    ] = (
+    configs: tuple[tuple[str, CapabilityDomain, ExecutionClass, str, list[str]], ...] = (
         (
             "recon_passive",
             CapabilityDomain.RECON,
-           ExecutionClass.PASSIVE,
+            ExecutionClass.PASSIVE,
             "Passive reconnaissance and observation through gateway tools.",
             [],
         ),
@@ -281,9 +297,7 @@ def resolve_tool_capability(capability_id: str, method: str) -> CapabilityResolu
         return CapabilityResolution(
             manifest=manifest,
             error_code="method_not_in_capability",
-            error_message=(
-                f"Method '{method_key}' is not part of capability '{capability_id}'"
-            ),
+            error_message=(f"Method '{method_key}' is not part of capability '{capability_id}'"),
         )
     spec = TOOL_SPECS.get(method_key)
     if spec is None:

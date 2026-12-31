@@ -45,11 +45,7 @@ def _token_match(observed: str, cpe_product: str, cpe_vendor: str) -> bool:
     for key, value in aliases.items():
         if key in obs:
             obs = obs.replace(key, value)
-    return bool(
-        prod in obs
-        or obs in prod
-        or (vendor and vendor in obs and prod[:4] in obs)
-    )
+    return bool(prod in obs or obs in prod or (vendor and vendor in obs and prod[:4] in obs))
 
 
 def _version_in_ranges(version: str, ranges: list[dict[str, str]]) -> bool:
@@ -64,9 +60,7 @@ def _version_in_ranges(version: str, ranges: list[dict[str, str]]) -> bool:
     )
 
 
-def _nvd_ranges(
-    cve: dict[str, Any], observed_product: str
-) -> list[dict[str, str]]:
+def _nvd_ranges(cve: dict[str, Any], observed_product: str) -> list[dict[str, str]]:
     ranges: list[dict[str, str]] = []
     configs = cve.get("configurations")
     if not isinstance(configs, list):
@@ -102,9 +96,7 @@ def _nvd_ranges(
     return ranges
 
 
-def _nvd_record(
-    raw: dict[str, Any], service: dict[str, Any]
-) -> IntelRecord | None:
+def _nvd_record(raw: dict[str, Any], service: dict[str, Any]) -> IntelRecord | None:
     cve = raw.get("cve") if isinstance(raw, dict) else None
     if not isinstance(cve, dict):
         return None
@@ -172,8 +164,7 @@ def _nvd_record(
         known_exploitation="unknown",
         references=refs,
         exploitation_context=(
-            "Submitted for grounded research review; no exploit actions are derived "
-            "automatically."
+            "Submitted for grounded research review; no exploit actions are derived automatically."
         ),
         matched_services=(service,),
     )
@@ -196,11 +187,10 @@ class NvdIntelProvider(IntelProvider):
             headers["apiKey"] = api_key
         for service in _services(dossier)[:5]:
             product = _product_name(service)
-            version = _version(service)
             if not product:
                 continue
             params: dict[str, str | int] = {
-                "keywordSearch": f"{product} {version}".strip(),
+                "keywordSearch": product,
                 "resultsPerPage": 20,
             }
             try:
@@ -229,9 +219,7 @@ class NvdIntelProvider(IntelProvider):
                     seen.add(record.record_id)
                     records.append(record)
         if errors and not records:
-            return IntelQueryResult(
-                status="unavailable", provider=self.name, errors=errors
-            )
+            return IntelQueryResult(status="unavailable", provider=self.name, errors=errors)
         status = "partial" if errors else "ok"
         return IntelQueryResult(
             status=status,
@@ -280,11 +268,7 @@ class OsvIntelProvider(IntelProvider):
             for item in data.get("vulns", []) if isinstance(data, dict) else []:
                 if not isinstance(item, dict):
                     continue
-                aliases = [
-                    str(a).upper()
-                    for a in item.get("aliases", [])
-                    if isinstance(a, str)
-                ]
+                aliases = [str(a).upper() for a in item.get("aliases", []) if isinstance(a, str)]
                 cve_ids = [
                     a
                     for a in [item.get("id"), *aliases]
@@ -308,19 +292,130 @@ class OsvIntelProvider(IntelProvider):
                         cve_id=cve_id,
                         references=refs,
                         exploitation_context=(
-            "Submitted for grounded research review; no exploit actions are derived "
-            "automatically."
-        ),
+                            "Submitted for grounded research review; no exploit actions "
+                            "are derived automatically."
+                        ),
                         matched_services=(service,),
                     )
                 )
         if errors and not records:
-            return IntelQueryResult(
-                status="unavailable", provider=self.name, errors=errors
-            )
+            return IntelQueryResult(status="unavailable", provider=self.name, errors=errors)
         return IntelQueryResult(
             status="partial" if errors else "ok",
             provider=self.name,
             records=records[: self.settings.max_records],
+            errors=errors,
+        )
+
+
+class WebResearchClientProvider(IntelProvider):
+    """Control-plane client for the isolated web-research service."""
+
+    name = "web_research"
+
+    def __init__(self, settings: IntelSettings, *, client: httpx.Client | None = None) -> None:
+        self.settings = settings
+        self.client = client
+
+    def query(self, dossier: dict[str, Any]) -> IntelQueryResult:
+        url = (self.settings.web_research_url or "").rstrip("/")
+        if not url:
+            return IntelQueryResult(
+                status="unavailable",
+                provider=self.name,
+                errors=["web_research_url is not configured"],
+            )
+        local_services = {
+            str(service.get("id")): service
+            for service in _services(dossier)
+            if service.get("id") is not None
+        }
+        payload = {
+            "services": [
+                {
+                    "id": service.get("id"),
+                    "name": service.get("name"),
+                    "product": service.get("product"),
+                    "version": service.get("version"),
+                    "port": service.get("port"),
+                    "protocol": service.get("protocol"),
+                }
+                for service in _services(dossier)[:20]
+            ],
+            "fingerprint_texts": [
+                str(text)[:500] for text in dossier.get("fingerprint_texts", [])[:20]
+            ],
+        }
+        headers = {"Content-Type": "application/json"}
+        token = os.environ.get(self.settings.web_research_token_env or "")
+        if token:
+            headers["X-Web-Research-Token"] = token
+        try:
+            if self.client is not None:
+                response = self.client.post(
+                    f"{url}/lookup",
+                    json=payload,
+                    headers=headers,
+                    timeout=self.settings.online_timeout_seconds,
+                )
+            else:
+                response = httpx.post(
+                    f"{url}/lookup",
+                    json=payload,
+                    headers=headers,
+                    timeout=self.settings.online_timeout_seconds,
+                )
+            response.raise_for_status()
+            body = response.json()
+        except Exception as exc:
+            return IntelQueryResult(
+                status="unavailable",
+                provider=self.name,
+                errors=[f"web-research request failed: {type(exc).__name__}: {exc}"],
+            )
+        records: list[IntelRecord] = []
+        errors = [str(item) for item in body.get("errors", [])] if isinstance(body, dict) else []
+        for raw in body.get("records", []) if isinstance(body, dict) else []:
+            if not isinstance(raw, dict):
+                continue
+            matched = []
+            for service in raw.get("matched_services", []) or []:
+                service_id = str(service.get("id")) if isinstance(service, dict) else ""
+                matched.append(local_services.get(service_id, service))
+            records.append(
+                IntelRecord(
+                    record_id=str(raw.get("intel_id") or raw.get("cve_id") or "").lower(),
+                    kind=str(raw.get("kind") or "cve"),
+                    title=str(raw.get("title") or ""),
+                    description=str(raw.get("description") or ""),
+                    product=str(raw.get("product") or ""),
+                    affected_ranges=tuple(
+                        dict(item)
+                        for item in raw.get("affected_ranges", [])
+                        if isinstance(item, dict)
+                    ),
+                    cve_id=str(raw.get("cve_id") or "").upper() or None,
+                    cwe_refs=tuple(str(item) for item in raw.get("cwe_refs", [])),
+                    severity=raw.get("severity"),
+                    cvss_score=raw.get("cvss_score"),
+                    known_exploitation=str(raw.get("known_exploitation") or "unknown"),
+                    references=tuple(
+                        dict(item) for item in raw.get("references", []) if isinstance(item, dict)
+                    ),
+                    preconditions=tuple(
+                        dict(item)
+                        for item in raw.get("preconditions", [])
+                        if isinstance(item, dict)
+                    ),
+                    validation_steps=tuple(str(item) for item in raw.get("validation_steps", [])),
+                    exploitation_context=str(raw.get("exploitation_context") or ""),
+                    matched_services=tuple(matched),
+                )
+            )
+        status = str(body.get("status") or "ok") if isinstance(body, dict) else "unavailable"
+        return IntelQueryResult(
+            status=status if status in ("ok", "partial", "unavailable") else "partial",
+            provider=self.name,
+            records=records,
             errors=errors,
         )

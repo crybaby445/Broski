@@ -96,6 +96,9 @@ intel:
   kev_url: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
   online_timeout_seconds: 10
   nvd_api_key_env: "NVD_API_KEY"
+  web_research_url: null
+  web_research_token_env: "BROSKI_WEB_RESEARCH_TOKEN"
+  cache_ttl_seconds: 86400
 
 plans:
   max_concurrent_tasks: 2
@@ -104,6 +107,44 @@ plans:
   max_runtime_minutes: 30
   max_task_retries: 1
   require_evidence_validation: true
+
+exploit_intel:
+  enabled: true
+  github_api_url: "https://api.github.com/search/repositories"
+  timeout_seconds: 10
+  max_candidates: 10
+  searchsploit_enabled: true
+  searchsploit_path: "searchsploit"
+  exploitdb_root: "/usr/share/exploitdb"
+
+validation_probes:
+  enabled: false
+  nuclei_tags: ["cve", "exposure", "misconfiguration", "headers", "ssl", "tech"]
+  nuclei_severity: ["info", "low", "medium", "high", "critical"]
+  nuclei_excluded_tags: ["fuzz", "bruteforce", "dos", "intrusive", "interactsh", "oob", "fuzzing"]
+  nuclei_max_templates: 50
+  rate_limit: 5
+  timeout_seconds: 60
+
+exploit_review:
+  max_bytes: 1000000
+  quarantine_dir: "exploit_quarantine"
+  allow_archives: false
+  allowed_hosts:
+    - "raw.githubusercontent.com"
+    - "github.com"
+    - "www.exploit-db.com"
+    - "exploit-db.com"
+    - "gitlab.com"
+  fetch_timeout_seconds: 15
+  auto_quarantine: true
+
+tool_runner:
+  url: null
+  manager_url: null
+  manager_token_env: "BROSKI_RUNNER_MANAGER_TOKEN"
+  token_env: "BROSKI_TOOL_RUNNER_TOKEN"
+  timeout_seconds: 300
 
 auth:
   enabled: false

@@ -1,0 +1,9 @@
+{
+  "probes": [
+    {
+      "id": "solr_system_info",
+      "path": "/solr/admin/info/system",
+      "parser": "solr_system_info"
+    }
+  ]
+}

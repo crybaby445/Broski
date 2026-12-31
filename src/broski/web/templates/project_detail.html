@@ -227,6 +227,20 @@
         </select>
       </div>
       <div class="field">
+        <label for="assessment_exploitation_requires_validation">Validation gate</label>
+        <select id="assessment_exploitation_requires_validation" name="exploitation_requires_validation">
+          <option value="true" selected>Require validation before exploitation</option>
+          <option value="false">LAB ONLY: skip validation before exploitation</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="assessment_lab_allow_llm_poc">Exploitation mode</label>
+        <select id="assessment_lab_allow_llm_poc" name="lab_allow_llm_poc">
+          <option value="false" selected>Catalog PoCs only (default)</option>
+          <option value="true">LAB ONLY: allow LLM-proposed constrained HTTP PoC</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="assessment_recon_approval_policy">Scanner approvals override</label>
         <select id="assessment_recon_approval_policy" name="recon_approval_policy">
           <option value="" selected>Use project default ({{ project.default_recon_approval_policy }})</option>
@@ -1587,6 +1601,36 @@
 </section>
 
 </details>
+
+<section class="card" id="target-requests">
+  <div class="card-head"><h2>Target expansion requests</h2><span class="muted mono">{{ target_requests | length }} request(s)</span></div>
+  {% if target_requests %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Target</th><th>Status</th><th>Rationale</th><th>Decision</th></tr></thead>
+    <tbody>
+      {% for item in target_requests %}
+      <tr>
+        <td><code>{{ item.target }}</code></td>
+        <td><span class="badge" data-status="{{ item.status }}">{{ item.status }}</span></td>
+        <td>{{ (item.details.get("rationale") or "")[:160] }}</td>
+        <td>
+          {% if item.status == "pending" %}
+          <form method="post" action="/ui/projects/{{ project.id }}/target-requests/{{ item.id }}/decision" style="display:inline">
+            <input type="hidden" name="approve" value="true">
+            <button class="btn-secondary btn-small" type="submit">Approve</button>
+          </form>
+          <form method="post" action="/ui/projects/{{ project.id }}/target-requests/{{ item.id }}/decision" style="display:inline">
+            <input type="hidden" name="approve" value="false">
+            <button class="btn-danger btn-small" type="submit">Deny</button>
+          </form>
+          {% else %}<span class="muted">{{ (item.details.get("decided_by") or "") }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">No target expansion requests.</p>{% endif %}
+</section>
 
 <section class="card" id="danger-zone">
   <div class="card-head">

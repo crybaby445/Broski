@@ -113,3 +113,14 @@ INFO:     127.0.0.1:36634 - "GET /api/projects/0df6078a-8009-4839-985a-06aac86a8
 INFO:     127.0.0.1:36634 - "GET /api/projects/0df6078a-8009-4839-985a-06aac86a8d95/summary HTTP/1.1" 200 OK
 INFO:     127.0.0.1:36634 - "GET /api/projects/0df6078a-8009-4839-985a-06aac86a8d95/summary HTTP/1.1" 200 OK
 INFO:     127.0.0.1:46666 - "GET /api/projects/0df6078a-8009-4839-985a-06aac86a8d95/summary HTTP/1.1" 200 OK
+INFO:     Started server process [1912918]
+INFO:     Waiting for application startup.
+2026-12-29 20:05:27,976 [broski.worker] INFO: Broski worker started
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:33260 - "GET / HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+2026-12-29 20:45:46,164 [broski.worker] INFO: Broski worker stopped
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1912918]

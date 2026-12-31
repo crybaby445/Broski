@@ -9,6 +9,7 @@ triggers:
   - http surface
 allowed_methods:
   - http_get
+  - http_metadata_probe
   - httpx
   - tls_check
   - whatweb

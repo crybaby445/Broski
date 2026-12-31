@@ -43,3 +43,12 @@ postgres-down:
 
 test-postgres:
 	BROSKI_TEST_POSTGRES_URL="$(TEST_POSTGRES_URL)" uv run pytest -m postgres
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f api worker

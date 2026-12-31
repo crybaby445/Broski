@@ -192,6 +192,7 @@ def test_plan_task_catalog_and_validation() -> None:
         "validation_strategy",
         "validation_suite",
         "exploitation_suite",
+        "lab_command",
         "report_generate",
         "agent_loop",
     } == set(catalog)

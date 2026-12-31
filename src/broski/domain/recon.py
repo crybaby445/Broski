@@ -45,9 +45,7 @@ def list_coverage(session: Session, *, project_id: str) -> list[ReconCoverage]:
 def list_leads(session: Session, *, project_id: str) -> list[ReconLead]:
     return list(
         session.scalars(
-            select(ReconLead)
-            .where(ReconLead.project_id == project_id)
-            .order_by(ReconLead.value)
+            select(ReconLead).where(ReconLead.project_id == project_id).order_by(ReconLead.value)
         )
     )
 
@@ -317,9 +315,7 @@ def extract_endpoints(summary: dict[str, Any]) -> list[dict[str, Any]]:
                 {
                     "url": url,
                     "path": urlsplit(url).path or "/",
-                    "status_code": _as_status_code(
-                        item.get("status_code", item.get("status"))
-                    ),
+                    "status_code": _as_status_code(item.get("status_code", item.get("status"))),
                     "title": item.get("title") if isinstance(item.get("title"), str) else None,
                     "content_type": (
                         item.get("content_type")
@@ -348,6 +344,32 @@ def extract_endpoints(summary: dict[str, Any]) -> list[dict[str, Any]]:
                 }
             )
     return extracted
+
+
+def _maybe_propose_discovered_target(
+    session: Session,
+    *,
+    project_id: str,
+    host: str,
+    job: Job,
+    evidence_id: str,
+) -> None:
+    """Queue an approval-gated scope expansion request for an out-of-scope discovered host."""
+    from broski.domain import target_requests as target_requests_service
+
+    try:
+        target_requests_service.propose_if_out_of_scope(
+            session,
+            actor_id=f"recon:{job.method}",
+            project_id=project_id,
+            target=host,
+            port=job.port,
+            protocol=job.protocol,
+            rationale=f"Discovered by {job.method} during recon job {job.id}",
+            evidence_ids=[evidence_id],
+        )
+    except Exception:
+        session.rollback()
 
 
 def record_job_recon_result(
@@ -380,6 +402,20 @@ def record_job_recon_result(
                 details=item["details"],
             )
         )
+    endpoint_hosts = {
+        str(urlsplit(item["url"]).hostname or "").strip()
+        for item in extracted
+        if urlsplit(item["url"]).hostname
+    }
+    for endpoint_host in sorted(endpoint_hosts):
+        if endpoint_host.lower() != job.target.lower():
+            _maybe_propose_discovered_target(
+                session,
+                project_id=project_id,
+                host=endpoint_host,
+                job=job,
+                evidence_id=evidence_id,
+            )
     result_count = 0
     for key in ("discovered_count", "result_count", "subdomain_count"):
         value = summary.get(key)
@@ -401,6 +437,13 @@ def record_job_recon_result(
                 source=job.method,
                 evidence_id=evidence_id,
                 details=item if isinstance(item, dict) else {},
+            )
+            _maybe_propose_discovered_target(
+                session,
+                project_id=project_id,
+                host=host,
+                job=job,
+                evidence_id=evidence_id,
             )
     record_coverage(
         session,
@@ -454,11 +497,7 @@ def scan_roots(session: Session, project: AssessmentProject) -> list[dict[str, A
                 "target_value": rule.target_value,
                 "ports": list(rule.ports or []),
                 "protocols": list(rule.protocols or []),
-                "methods": (
-                    [m.lower() for m in rule.methods]
-                    if rule.methods
-                    else allowed_methods
-                ),
+                "methods": ([m.lower() for m in rule.methods] if rule.methods else allowed_methods),
             }
         )
     return roots
@@ -517,9 +556,7 @@ def recon_snapshot(session: Session, project: AssessmentProject) -> dict[str, An
     }
 
 
-def recon_planning_context(
-    session: Session, project: AssessmentProject
-) -> dict[str, Any]:
+def recon_planning_context(session: Session, project: AssessmentProject) -> dict[str, Any]:
     project = effective_project(project)  # type: ignore[assignment]
     snapshot = recon_snapshot(session, project)
     endpoints = list_endpoints(session, project_id=project.id)
@@ -581,11 +618,7 @@ def derive_recon_gaps(session: Session, project: AssessmentProject) -> list[dict
                 "message": "No assets have been discovered or imported yet.",
             }
         )
-    domains = [
-        asset
-        for asset in snapshot["assets"]
-        if asset["kind"] == "domain"
-    ]
+    domains = [asset for asset in snapshot["assets"] if asset["kind"] == "domain"]
     if domains and "dns_lookup" not in snapshot["coverage_by_method"]:
         gaps.append(
             {
@@ -594,6 +627,35 @@ def derive_recon_gaps(session: Session, project: AssessmentProject) -> list[dict
                 "message": "Domain assets exist but no dns_lookup coverage is recorded.",
             }
         )
+    if snapshot["service_count"]:
+        web_services_missing_identity = [
+            service
+            for service in snapshot["services"]
+            if (service.get("name") or "").lower().startswith("http")
+            and (not service.get("product") or not service.get("version"))
+        ]
+        if web_services_missing_identity:
+            gaps.append(
+                {
+                    "code": "service_identity_unconfirmed",
+                    "severity": "medium",
+                    "service_ids": [str(item.get("id")) for item in web_services_missing_identity],
+                    "targets": [
+                        {
+                            "asset_id": item.get("asset_id"),
+                            "port": item.get("port"),
+                            "protocol": item.get("protocol"),
+                            "product": item.get("product"),
+                            "version": item.get("version"),
+                        }
+                        for item in web_services_missing_identity[:20]
+                    ],
+                    "message": (
+                        "Web service product/version is unconfirmed; run a deterministic "
+                        "metadata probe before version-specific CVE research."
+                    ),
+                }
+            )
     if snapshot["asset_count"] and snapshot["service_count"] == 0:
         gaps.append(
             {
@@ -665,12 +727,7 @@ def correlate_recon(session: Session, project: AssessmentProject) -> dict[str, A
         endpoint.asset_id for endpoint in endpoints if endpoint.asset_id
     )
     technologies = sorted(
-        {
-            tech
-            for endpoint in endpoints
-            for tech in (endpoint.technology or [])
-            if tech
-        }
+        {tech for endpoint in endpoints for tech in (endpoint.technology or []) if tech}
     )
     relationships: list[dict[str, Any]] = []
     for asset in snapshot["assets"]:
@@ -682,9 +739,7 @@ def correlate_recon(session: Session, project: AssessmentProject) -> dict[str, A
                 "kind": asset["kind"],
                 "resolved_ips": resolved_ips if isinstance(resolved_ips, list) else [],
                 "service_count": sum(
-                    1
-                    for service in snapshot["services"]
-                    if service["asset_id"] == asset["id"]
+                    1 for service in snapshot["services"] if service["asset_id"] == asset["id"]
                 ),
                 "endpoint_count": endpoints_by_asset.get(asset["id"], 0),
             }

@@ -1,0 +1,272 @@
+name: broski
+
+x-broski-env: &broski-env
+  BROSKI_APP__HOST: "0.0.0.0"
+  BROSKI_APP__PORT: "8000"
+  BROSKI_APP__DATA_DIR: "/app/data"
+  BROSKI_APP__DATABASE_URL: "postgresql+psycopg://broski:${POSTGRES_PASSWORD:-change-me-now}@postgres:5432/broski"
+  BROSKI_WORKER__INLINE: "false"
+  BROSKI_WORKER__POLL_INTERVAL_SECONDS: "0.5"
+  BROSKI_INTEL__ONLINE_ENABLED: "false"
+  BROSKI_INTEL__WEB_RESEARCH_URL: "http://web-research:8090"
+  BROSKI_WEB_RESEARCH_TOKEN: "${BROSKI_WEB_RESEARCH_TOKEN:-}"
+  BROSKI_TOOL_RUNNER__URL: "http://tool-runner:8091"
+  BROSKI_TOOL_RUNNER__MANAGER_URL: "http://runner-manager:8092"
+  BROSKI_TOOL_RUNNER__TIMEOUT_SECONDS: "300"
+  BROSKI_TOOL_RUNNER_TOKEN: "${BROSKI_TOOL_RUNNER_TOKEN:-}"
+  BROSKI_RUNNER_MANAGER_TOKEN: "${BROSKI_RUNNER_MANAGER_TOKEN:-}"
+
+x-container-hardening: &container-hardening
+  security_opt:
+    - no-new-privileges:true
+  read_only: true
+  tmpfs:
+    - /tmp
+  init: true
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: broski
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-now}
+      POSTGRES_DB: broski
+    volumes:
+      - broski-postgres:/var/lib/postgresql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U broski -d broski"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: broski-app:local
+    command: ["broski", "--host", "0.0.0.0", "--port", "8000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *broski-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      web-research:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - broski-data:/app/data
+    networks:
+      - backend
+      - egress
+      - research
+      - tools
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  worker:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: broski-app:local
+    command: ["broski", "--worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *broski-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - broski-data:/app/data
+    networks:
+      - backend
+      - egress
+      - research
+      - tools
+
+  runner-manager:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: broski-app:local
+    command:
+      [
+        "python",
+        "-m",
+        "broski.tool_runner.manager",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8092",
+      ]
+    user: "0:0"
+    environment:
+      BROSKI_RUNNER_MANAGER_TOKEN: "${BROSKI_RUNNER_MANAGER_TOKEN:-}"
+      BROSKI_TOOL_RUNNER_IMAGE: "broski-tool-runner:local"
+      BROSKI_RUNNER_IDLE_SECONDS: "1800"
+      BROSKI_EGRESS_GUARD_SOCKET: "/run/broski-egress/guard.sock"
+      BROSKI_EGRESS_GUARD_TOKEN: "${BROSKI_EGRESS_GUARD_TOKEN:-}"
+      BROSKI_EGRESS_REQUIRE_GUARD: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - broski-egress:/run/broski-egress
+    networks:
+      - tools
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  egress-guard:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: broski-app:local
+    command:
+      [
+        "python",
+        "-m",
+        "broski.tool_runner.egress_guard",
+        "--uds",
+        "/run/broski-egress/guard.sock",
+      ]
+    user: "0:0"
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    tmpfs:
+      - /tmp
+      - /run
+    volumes:
+      - broski-egress:/run/broski-egress
+    environment:
+      BROSKI_EGRESS_GUARD_TOKEN: "${BROSKI_EGRESS_GUARD_TOKEN:-}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import httpx; t=httpx.HTTPTransport(uds='/run/broski-egress/guard.sock'); r=httpx.Client(transport=t, base_url='http://egress-guard').get('/health', timeout=3); raise SystemExit(0 if r.status_code == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  tool-runner:
+    <<: *container-hardening
+    profiles: ["direct-runner"]
+    build:
+      context: .
+      dockerfile: Dockerfile.tool-runner
+    image: broski-tool-runner:local
+    command:
+      [
+        "python",
+        "-m",
+        "broski.tool_runner.service",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8091",
+      ]
+    environment:
+      BROSKI_TOOL_RUNNER_TOKEN: "${BROSKI_TOOL_RUNNER_TOKEN:-}"
+    networks:
+      - tools
+    tmpfs:
+      - /tmp:size=256m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  web-research:
+    <<: *container-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: broski-app:local
+    command:
+      [
+        "python",
+        "-m",
+        "broski.web_research.service",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8090",
+      ]
+    environment:
+      BROSKI_WEB_RESEARCH_TOKEN: "${BROSKI_WEB_RESEARCH_TOKEN:-}"
+      NVD_API_KEY: "${NVD_API_KEY:-}"
+    networks:
+      - research
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  broski-postgres:
+  broski-data:
+  broski-egress:
+
+networks:
+  backend:
+    internal: true
+  egress: {}
+  research: {}
+  tools: {}

@@ -124,6 +124,9 @@ class IntelSettings(BaseModel):
     )
     online_timeout_seconds: float = Field(default=10.0, gt=0)
     nvd_api_key_env: str = "NVD_API_KEY"
+    web_research_url: str | None = None
+    web_research_token_env: str = "BROSKI_WEB_RESEARCH_TOKEN"
+    cache_ttl_seconds: int = Field(default=86400, ge=0)
 
 
 class PlanSettings(BaseModel):
@@ -133,6 +136,65 @@ class PlanSettings(BaseModel):
     max_runtime_minutes: int = Field(default=30, ge=1)
     max_task_retries: int = Field(default=1, ge=0, le=5)
     require_evidence_validation: bool = True
+
+
+class ExploitIntelSettings(BaseModel):
+    enabled: bool = False
+    github_api_url: str = "https://api.github.com/search/repositories"
+    timeout_seconds: float = Field(default=10.0, gt=0)
+    max_candidates: int = Field(default=10, ge=1, le=50)
+    searchsploit_enabled: bool = True
+    searchsploit_path: str = "searchsploit"
+    exploitdb_root: str = "/usr/share/exploitdb"
+
+
+class ValidationProbeSettings(BaseModel):
+    enabled: bool = False
+    nuclei_tags: list[str] = Field(
+        default_factory=lambda: ["cve", "exposure", "misconfiguration", "headers", "ssl", "tech"]
+    )
+    nuclei_severity: list[str] = Field(
+        default_factory=lambda: ["info", "low", "medium", "high", "critical"]
+    )
+    nuclei_excluded_tags: list[str] = Field(
+        default_factory=lambda: [
+            "fuzz",
+            "bruteforce",
+            "dos",
+            "intrusive",
+            "interactsh",
+            "oob",
+            "fuzzing",
+        ]
+    )
+    nuclei_max_templates: int = Field(default=50, ge=1, le=500)
+    rate_limit: int = Field(default=5, ge=1, le=100)
+    timeout_seconds: float = Field(default=60.0, gt=0)
+
+
+class ExploitReviewSettings(BaseModel):
+    max_bytes: int = Field(default=1_000_000, ge=1024, le=10_000_000)
+    quarantine_dir: str = "exploit_quarantine"
+    allow_archives: bool = False
+    allowed_hosts: list[str] = Field(
+        default_factory=lambda: [
+            "raw.githubusercontent.com",
+            "github.com",
+            "www.exploit-db.com",
+            "exploit-db.com",
+            "gitlab.com",
+        ]
+    )
+    fetch_timeout_seconds: float = Field(default=15.0, gt=0)
+    auto_quarantine: bool = False
+
+
+class ToolRunnerSettings(BaseModel):
+    url: str | None = None
+    manager_url: str | None = None
+    manager_token_env: str = "BROSKI_RUNNER_MANAGER_TOKEN"
+    token_env: str = "BROSKI_TOOL_RUNNER_TOKEN"
+    timeout_seconds: float = Field(default=300.0, gt=0)
 
 
 class AuthSettings(BaseModel):
@@ -152,6 +214,10 @@ class Settings(BaseModel):
     intel: IntelSettings = Field(default_factory=IntelSettings)
     plans: PlanSettings = Field(default_factory=PlanSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
+    tool_runner: ToolRunnerSettings = Field(default_factory=ToolRunnerSettings)
+    exploit_intel: ExploitIntelSettings = Field(default_factory=ExploitIntelSettings)
+    exploit_review: ExploitReviewSettings = Field(default_factory=ExploitReviewSettings)
+    validation_probes: ValidationProbeSettings = Field(default_factory=ValidationProbeSettings)
 
 
 def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:

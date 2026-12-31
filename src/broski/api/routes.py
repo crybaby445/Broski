@@ -46,6 +46,9 @@ from broski.api.schemas import (
     AutonomousReconRequest,
     EvidenceResponse,
     EvidenceValidationUpdate,
+    ExploitArtifactDecisionRequest,
+    ExploitArtifactExecuteRequest,
+    ExploitArtifactQuarantineRequest,
     ExploitationDecisionRequest,
     ExploitationModeUpdate,
     ExploitationOutcomeRequest,
@@ -55,6 +58,7 @@ from broski.api.schemas import (
     FindingValidationUpdate,
     IngestResponse,
     JobResponse,
+    LabCommandRequest,
     LLMConfigResponse,
     LoopRunResponse,
     NucleiTemplateCatalogResponse,
@@ -123,6 +127,8 @@ from broski.domain import agent_campaigns as agent_campaigns_service
 from broski.domain import agent_messages as agent_messages_service
 from broski.domain import assessments as assessments_service
 from broski.domain import evidence as evidence_service
+from broski.domain import exploit_artifact_execution as artifact_execution_service
+from broski.domain import exploit_review as exploit_review_service
 from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import ingestion as ingestion_service
@@ -145,7 +151,7 @@ from broski.domain.agent_trace import (
     campaign_trace,
     provenance_graph,
 )
-from broski.domain.audit import list_audit_events
+from broski.domain.audit import list_audit_events, record_audit_event
 from broski.domain.capabilities import list_capabilities
 from broski.domain.exploit_catalog import catalog_snapshot
 from broski.domain.llm_budget import (
@@ -191,9 +197,7 @@ def get_agent_campaign_trace(
     return campaign_trace(session, campaign_id)
 
 
-def _load_campaign_for_project(
-    session: Session, *, project_id: str, campaign_id: str
-) -> Any:
+def _load_campaign_for_project(session: Session, *, project_id: str, campaign_id: str) -> Any:
     campaign = agent_campaigns_service.get_campaign(session, campaign_id)
     if campaign.project_id != project_id:
         raise NotFoundError(
@@ -211,9 +215,7 @@ def list_agent_campaigns(
     project_service.get_project(session, project_id)
     return [
         agent_campaigns_service.campaign_snapshot(campaign)
-        for campaign in agent_campaigns_service.list_campaigns(
-            session, project_id=project_id
-        )
+        for campaign in agent_campaigns_service.list_campaigns(session, project_id=project_id)
     ]
 
 
@@ -232,9 +234,7 @@ def create_agent_campaign_endpoint(
     project_service.get_project(session, project_id)
     budget_limits = None
     if payload.budget is not None:
-        budget_limits = AgentBudgetLimits.model_validate(
-            payload.budget.model_dump()
-        )
+        budget_limits = AgentBudgetLimits.model_validate(payload.budget.model_dump())
     campaign, supervisor = create_goal_campaign(
         session,
         project_id=project_id,
@@ -266,9 +266,7 @@ def pause_agent_campaign_endpoint(
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> dict[str, Any]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     agent_campaigns_service.pause_agent_campaign(
         session, campaign_id=campaign_id, actor_id=actor_id
     )
@@ -282,9 +280,7 @@ def cancel_agent_campaign_endpoint(
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> dict[str, Any]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     agent_campaigns_service.cancel_agent_campaign(
         session, campaign_id=campaign_id, actor_id=actor_id
     )
@@ -300,9 +296,7 @@ def resume_agent_campaign_endpoint(
     settings: Settings = Depends(get_settings),
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> dict[str, Any]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     resume_goal_campaign(
         session,
         settings=settings,
@@ -313,18 +307,14 @@ def resume_agent_campaign_endpoint(
     return campaign_trace(session, campaign_id)
 
 
-@router.post(
-    "/projects/{project_id}/agent-campaigns/{campaign_id}/acknowledge-review"
-)
+@router.post("/projects/{project_id}/agent-campaigns/{campaign_id}/acknowledge-review")
 def acknowledge_agent_campaign_review_endpoint(
     project_id: str,
     campaign_id: str,
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> dict[str, Any]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     agent_campaigns_service.acknowledge_campaign_review(
         session, campaign_id=campaign_id, actor_id=actor_id
     )
@@ -338,9 +328,7 @@ def _load_session_for_campaign(
     campaign_id: str,
     session_id: str,
 ) -> Any:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     agent_session = agent_campaigns_service.get_session(session, session_id)
     if agent_session.campaign_id != campaign_id:
         raise NotFoundError(
@@ -356,9 +344,7 @@ def get_agent_campaign_endpoint(
     campaign_id: str,
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
-    campaign = _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    campaign = _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return agent_campaigns_service.campaign_snapshot(campaign)
 
 
@@ -368,20 +354,14 @@ def list_agent_sessions_endpoint(
     campaign_id: str,
     session: Session = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return [
         agent_campaigns_service.session_snapshot(agent_session)
-        for agent_session in agent_campaigns_service.list_sessions(
-            session, campaign_id=campaign_id
-        )
+        for agent_session in agent_campaigns_service.list_sessions(session, campaign_id=campaign_id)
     ]
 
 
-@router.get(
-    "/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}"
-)
+@router.get("/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}")
 def get_agent_session_endpoint(
     project_id: str,
     campaign_id: str,
@@ -397,9 +377,7 @@ def get_agent_session_endpoint(
     return agent_session_trace(session, session_id)
 
 
-@router.post(
-    "/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}/pause"
-)
+@router.post("/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}/pause")
 def pause_agent_session_endpoint(
     project_id: str,
     campaign_id: str,
@@ -413,15 +391,11 @@ def pause_agent_session_endpoint(
         campaign_id=campaign_id,
         session_id=session_id,
     )
-    agent_campaigns_service.pause_agent_session(
-        session, session_id=session_id, actor_id=actor_id
-    )
+    agent_campaigns_service.pause_agent_session(session, session_id=session_id, actor_id=actor_id)
     return agent_session_trace(session, session_id)
 
 
-@router.post(
-    "/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}/cancel"
-)
+@router.post("/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}/cancel")
 def cancel_agent_session_endpoint(
     project_id: str,
     campaign_id: str,
@@ -435,15 +409,11 @@ def cancel_agent_session_endpoint(
         campaign_id=campaign_id,
         session_id=session_id,
     )
-    agent_campaigns_service.cancel_agent_session(
-        session, session_id=session_id, actor_id=actor_id
-    )
+    agent_campaigns_service.cancel_agent_session(session, session_id=session_id, actor_id=actor_id)
     return agent_session_trace(session, session_id)
 
 
-@router.post(
-    "/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}/resume"
-)
+@router.post("/projects/{project_id}/agent-campaigns/{campaign_id}/sessions/{session_id}/resume")
 def resume_agent_session_endpoint(
     project_id: str,
     campaign_id: str,
@@ -478,12 +448,8 @@ def list_agent_campaign_messages_endpoint(
     limit: int = Query(default=200, ge=1, le=1000),
     session: Session = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
-    messages = agent_messages_service.list_messages(
-        session, campaign_id=campaign_id, limit=limit
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
+    messages = agent_messages_service.list_messages(session, campaign_id=campaign_id, limit=limit)
     if status_filter is not None:
         messages = [item for item in messages if item.status == status_filter]
     if kind is not None:
@@ -498,9 +464,7 @@ def list_agent_campaign_blackboard_endpoint(
     namespace: str | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return [
         agent_blackboard_service.blackboard_snapshot(entry)
         for entry in agent_blackboard_service.list_blackboard_entries(
@@ -515,9 +479,7 @@ def get_agent_campaign_budgets_endpoint(
     campaign_id: str,
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return campaign_budget_trace(session, campaign_id)
 
 
@@ -527,9 +489,7 @@ def list_agent_campaign_links_endpoint(
     campaign_id: str,
     session: Session = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     links: list[dict[str, Any]] = campaign_trace(session, campaign_id)["entity_links"]
     return links
 
@@ -540,9 +500,7 @@ def get_agent_campaign_graph_endpoint(
     campaign_id: str,
     session: Session = Depends(get_session),
 ) -> dict[str, Any]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return provenance_graph(campaign_trace(session, campaign_id))
 
 
@@ -552,9 +510,7 @@ def list_agent_campaign_approvals_endpoint(
     campaign_id: str,
     session: Session = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return campaign_approvals(session, campaign_id)
 
 
@@ -568,9 +524,7 @@ def get_agent_campaign_audit_endpoint(
     limit: int = Query(default=200, ge=1, le=1000),
     session: Session = Depends(get_session),
 ) -> list[AuditEvent]:
-    _load_campaign_for_project(
-        session, project_id=project_id, campaign_id=campaign_id
-    )
+    _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
     return campaign_audit_events(session, campaign_id, limit=limit)
 
 
@@ -589,18 +543,14 @@ def list_nuclei_templates(
     q: str | None = Query(default=None),
     settings: Settings = Depends(get_settings),
 ) -> NucleiTemplateCatalogResponse:
-    catalog = discover_nuclei_templates(
-        resolve_repo_path(settings.tools.nuclei_templates_dir)
-    )
+    catalog = discover_nuclei_templates(resolve_repo_path(settings.tools.nuclei_templates_dir))
     templates = catalog.templates
     if tag is not None and tag.strip():
         tag_filter = tag.strip().lower()
         templates = [item for item in templates if tag_filter in item.tags]
     if severity is not None and severity.strip():
         severity_filter = severity.strip().lower()
-        templates = [
-            item for item in templates if item.severity == severity_filter
-        ]
+        templates = [item for item in templates if item.severity == severity_filter]
     if q is not None and q.strip():
         needle = q.strip().lower()
         templates = [
@@ -633,15 +583,10 @@ def list_nuclei_templates(
 def list_users_endpoint(
     session: Session = Depends(get_session),
 ) -> list[UserResponse]:
-    return [
-        UserResponse.model_validate(user)
-        for user in users_service.list_users(session)
-    ]
+    return [UserResponse.model_validate(user) for user in users_service.list_users(session)]
 
 
-@router.post(
-    "/users", response_model=UserCreatedResponse, status_code=status.HTTP_201_CREATED
-)
+@router.post("/users", response_model=UserCreatedResponse, status_code=status.HTTP_201_CREATED)
 def create_user_endpoint(
     payload: UserCreateRequest,
     session: Session = Depends(get_session),
@@ -690,9 +635,7 @@ def rotate_user_key_endpoint(
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> UserCreatedResponse:
-    user, api_key = users_service.rotate_api_key(
-        session, actor_id=actor_id, user_id=user_id
-    )
+    user, api_key = users_service.rotate_api_key(session, actor_id=actor_id, user_id=user_id)
     base = UserResponse.model_validate(user)
     return UserCreatedResponse(**base.model_dump(), api_key=api_key)
 
@@ -707,10 +650,7 @@ def list_skills(settings: Settings = Depends(get_settings)) -> list[SkillRespons
 
 @router.get("/plan-task-types", response_model=list[PlanTaskTypeResponse])
 def get_plan_task_types() -> list[PlanTaskTypeResponse]:
-    return [
-        PlanTaskTypeResponse.model_validate(item)
-        for item in list_plan_task_types()
-    ]
+    return [PlanTaskTypeResponse.model_validate(item) for item in list_plan_task_types()]
 
 
 @router.post(
@@ -726,9 +666,7 @@ def create_plan_endpoint(
     settings: Settings = Depends(get_settings),
     provider: LLMProvider = Depends(get_llm_provider),
 ) -> AssessmentPlan:
-    with assessments_service.use_runnable_assessment(
-        session, project_id, actor_id=actor_id
-    ):
+    with assessments_service.use_runnable_assessment(session, project_id, actor_id=actor_id):
         return create_assessment_plan(
             session,
             settings=settings,
@@ -744,9 +682,7 @@ def create_plan_endpoint(
         )
 
 
-@router.get(
-    "/projects/{project_id}/summary", response_model=ProjectSummaryResponse
-)
+@router.get("/projects/{project_id}/summary", response_model=ProjectSummaryResponse)
 def project_summary(
     project_id: str,
     session: Session = Depends(get_session),
@@ -770,14 +706,10 @@ def archive_plan_endpoint(
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> AssessmentPlan:
-    return plans_service.archive_plan(
-        session, plan_id=plan_id, actor_id=actor_id
-    )
+    return plans_service.archive_plan(session, plan_id=plan_id, actor_id=actor_id)
 
 
-@router.get(
-    "/plans/{plan_id}/checkpoints", response_model=list[PlanCheckpointResponse]
-)
+@router.get("/plans/{plan_id}/checkpoints", response_model=list[PlanCheckpointResponse])
 def list_plan_checkpoints_endpoint(
     plan_id: str,
     session: Session = Depends(get_session),
@@ -846,9 +778,7 @@ def list_projects(
     session: Session = Depends(get_session),
 ) -> list[AssessmentProject]:
     auth = getattr(request.state, "auth", None)
-    return acl.filter_accessible_projects(
-        session, project_service.list_projects(session), auth
-    )
+    return acl.filter_accessible_projects(session, project_service.list_projects(session), auth)
 
 
 @router.post("/projects/preflight")
@@ -966,11 +896,9 @@ def create_assessment_endpoint(
         max_tasks=payload.max_tasks,
         allow_recon_loop=payload.allow_recon_loop,
         recon_approval_policy=payload.recon_approval_policy,
-        llm_budget=(
-            payload.llm_budget.model_dump()
-            if payload.llm_budget is not None
-            else None
-        ),
+        exploitation_requires_validation=payload.exploitation_requires_validation,
+        lab_allow_llm_poc=payload.lab_allow_llm_poc,
+        llm_budget=(payload.llm_budget.model_dump() if payload.llm_budget is not None else None),
     )
     plan_id: str | None = None
     if payload.start:
@@ -1029,9 +957,7 @@ def cancel_assessment_endpoint(
     from sqlalchemy import select
 
     plans = list(
-        session.scalars(
-            select(AssessmentPlan).where(AssessmentPlan.assessment_id == assessment_id)
-        )
+        session.scalars(select(AssessmentPlan).where(AssessmentPlan.assessment_id == assessment_id))
     )
     for plan in plans:
         if plan.status not in ("completed", "failed", "blocked", "cancelled"):
@@ -1059,9 +985,7 @@ def archive_assessment_endpoint(
     actor_id: str = Depends(get_actor_id),
 ) -> AssessmentResponse:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    assessments_service.update_assessment_status(
-        session, assessment, "archived", actor_id=actor_id
-    )
+    assessments_service.update_assessment_status(session, assessment, "archived", actor_id=actor_id)
     session.commit()
     assessment = assessments_service.get_assessment(session, assessment_id)
     return AssessmentResponse.model_validate(assessments_service.assessment_snapshot(assessment))
@@ -1185,6 +1109,26 @@ def add_scope_rule(
     )
 
 
+def _release_runner_for_project(settings: Any, session: Session, project_id: str) -> None:
+    import os as _os
+
+    import httpx as _httpx
+
+    from broski.domain import assessments as _assessments
+
+    assessment = _assessments.latest_assessment(session, project_id)
+    manager_url = (settings.tool_runner.manager_url or "").rstrip("/")
+    if assessment is None or not manager_url:
+        return
+    token = _os.environ.get(settings.tool_runner.manager_token_env or "") or ""
+    with __import__("contextlib").suppress(Exception):
+        _httpx.delete(
+            f"{manager_url}/sessions/{assessment.id}",
+            headers={"X-Runner-Manager-Token": token},
+            timeout=5.0,
+        )
+
+
 @router.put(
     "/projects/{project_id}/scope-rules/{rule_id}",
     response_model=ScopeRuleResponse,
@@ -1195,8 +1139,9 @@ def update_scope_rule(
     payload: ScopeRuleCreate,
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
 ) -> ScopeRule:
-    return project_service.update_scope_rule(
+    rule = project_service.update_scope_rule(
         session,
         actor_id=actor_id,
         project_id=project_id,
@@ -1211,6 +1156,8 @@ def update_scope_rule(
         max_concurrency=payload.max_concurrency,
         confirm=payload.confirm,
     )
+    _release_runner_for_project(settings, session, project_id)
+    return rule
 
 
 @router.delete(
@@ -1223,6 +1170,7 @@ def delete_scope_rule(
     confirm: bool = Query(default=False),
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
 ) -> None:
     project_service.delete_scope_rule(
         session,
@@ -1231,6 +1179,7 @@ def delete_scope_rule(
         rule_id=rule_id,
         confirm=confirm,
     )
+    _release_runner_for_project(settings, session, project_id)
 
 
 @router.post(
@@ -1253,9 +1202,7 @@ def evaluate_policy(
     )
 
 
-@router.get(
-    "/projects/{project_id}/members", response_model=list[ProjectMemberResponse]
-)
+@router.get("/projects/{project_id}/members", response_model=list[ProjectMemberResponse])
 def list_project_members_endpoint(
     project_id: str,
     session: Session = Depends(get_session),
@@ -1340,9 +1287,7 @@ def get_project_audit(
 ) -> list[AuditEvent]:
     project_service.get_project(session, project_id)
     if campaign_id is not None:
-        _load_campaign_for_project(
-            session, project_id=project_id, campaign_id=campaign_id
-        )
+        _load_campaign_for_project(session, project_id=project_id, campaign_id=campaign_id)
         return campaign_audit_events(session, campaign_id, limit=limit)
     return list_audit_events(session, project_id=project_id, limit=limit)
 
@@ -1443,15 +1388,11 @@ def list_approvals(
                 code="project_forbidden",
                 status_code=403,
             )
-        approvals = job_service.list_approvals(
-            session, project_id=project_id, status=status_filter
-        )
+        approvals = job_service.list_approvals(session, project_id=project_id, status=status_filter)
         if project_id is not None:
             return approvals
         return [approval for approval in approvals if approval.project_id in allowed]
-    return job_service.list_approvals(
-        session, project_id=project_id, status=status_filter
-    )
+    return job_service.list_approvals(session, project_id=project_id, status=status_filter)
 
 
 @router.post("/approvals/{approval_id}/approve", response_model=ApprovalResponse)
@@ -1677,9 +1618,7 @@ def list_project_exploitation_requests(
     session: Session = Depends(get_session),
 ) -> list[Any]:
     project_service.get_project(session, project_id)
-    return exploitation_service.list_exploitation_requests(
-        session, project_id=project_id
-    )
+    return exploitation_service.list_exploitation_requests(session, project_id=project_id)
 
 
 @router.get(
@@ -1854,9 +1793,7 @@ def list_project_validation_records(
     session: Session = Depends(get_session),
 ) -> list[Any]:
     project_service.get_project(session, project_id)
-    return validation_service.list_validation_records(
-        session, project_id=project_id
-    )
+    return validation_service.list_validation_records(session, project_id=project_id)
 
 
 @router.get("/validation/{record_id}", response_model=ValidationRecordResponse)
@@ -1884,9 +1821,7 @@ def run_research_endpoint(
     ledger = None
     if assessment is not None:
         ledger = ledger_for_assessment(assessment, settings)
-        runtime_provider = AssessmentBudgetProvider(
-            provider, ledger, phase="research"
-        )
+        runtime_provider = AssessmentBudgetProvider(provider, ledger, phase="research")
     suite = run_research_analysis_suite(
         session,
         settings=settings,
@@ -1947,9 +1882,7 @@ def run_autonomous_recon_endpoint(
         "Perform autonomous reconnaissance using passive recon agents and bounded active "
         "discovery, then correlate gaps and draft a report."
     )
-    with assessments_service.use_runnable_assessment(
-        session, project_id, actor_id=actor_id
-    ):
+    with assessments_service.use_runnable_assessment(session, project_id, actor_id=actor_id):
         return create_assessment_plan(
             session,
             settings=settings,
@@ -1993,9 +1926,7 @@ def list_recon_endpoints_endpoint(
     project_service.get_project(session, project_id)
     return [
         ReconEndpointResponse.model_validate(item)
-        for item in recon_service.list_endpoints(
-            session, project_id=project_id
-        )
+        for item in recon_service.list_endpoints(session, project_id=project_id)
     ]
 
 
@@ -2025,9 +1956,7 @@ def list_recon_coverage_endpoint(
     project_service.get_project(session, project_id)
     return [
         ReconCoverageResponse.model_validate(item)
-        for item in recon_service.list_coverage(
-            session, project_id=project_id
-        )
+        for item in recon_service.list_coverage(session, project_id=project_id)
     ]
 
 
@@ -2042,21 +1971,15 @@ def get_recon_overview(
         "correlation": recon_service.correlate_recon(session, project),
         "endpoints": [
             ReconEndpointResponse.model_validate(item).model_dump()
-            for item in recon_service.list_endpoints(
-                session, project_id=project_id
-            )
+            for item in recon_service.list_endpoints(session, project_id=project_id)
         ],
         "coverage": [
             ReconCoverageResponse.model_validate(item).model_dump()
-            for item in recon_service.list_coverage(
-                session, project_id=project_id
-            )
+            for item in recon_service.list_coverage(session, project_id=project_id)
         ],
         "leads": [
             ReconLeadResponse.model_validate(item).model_dump()
-            for item in recon_service.list_leads(
-                session, project_id=project_id
-            )
+            for item in recon_service.list_leads(session, project_id=project_id)
         ],
     }
 
@@ -2123,9 +2046,7 @@ def cancel_loop_endpoint(
     session: Session = Depends(get_session),
     actor_id: str = Depends(get_actor_id),
 ) -> LoopRun:
-    return loops_service.cancel_loop_run(
-        session, loop_run_id=loop_run_id, actor_id=actor_id
-    )
+    return loops_service.cancel_loop_run(session, loop_run_id=loop_run_id, actor_id=actor_id)
 
 
 @router.post(
@@ -2206,22 +2127,16 @@ def export_report(
         return Response(
             content=markdown_to_pdf(report.markdown_content),
             media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'attachment; filename="report-{report.id}.pdf"'
-            },
+            headers={"Content-Disposition": f'attachment; filename="report-{report.id}.pdf"'},
         )
     return Response(
         content=report.markdown_content,
         media_type="text/markdown",
-        headers={
-            "Content-Disposition": f'attachment; filename="report-{report.id}.md"'
-        },
+        headers={"Content-Disposition": f'attachment; filename="report-{report.id}.md"'},
     )
 
 
-@router.get(
-    "/assessments/{assessment_id}/summary", response_model=ProjectSummaryResponse
-)
+@router.get("/assessments/{assessment_id}/summary", response_model=ProjectSummaryResponse)
 def assessment_summary(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> dict[str, Any]:
@@ -2239,9 +2154,7 @@ def assessment_findings(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[Finding]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return findings_service.list_findings(
-        session, project_id=assessment.project_id
-    )
+    return findings_service.list_findings(session, project_id=assessment.project_id)
 
 
 @router.get(
@@ -2252,29 +2165,19 @@ def assessment_evidence(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[Evidence]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return evidence_service.list_evidence(
-        session, project_id=assessment.project_id
-    )
+    return evidence_service.list_evidence(session, project_id=assessment.project_id)
 
 
 @router.get("/assessments/{assessment_id}/jobs", response_model=list[JobResponse])
-def assessment_jobs(
-    assessment_id: str, session: Session = Depends(get_session)
-) -> list[Job]:
+def assessment_jobs(assessment_id: str, session: Session = Depends(get_session)) -> list[Job]:
     assessment = assessments_service.get_assessment(session, assessment_id)
     return job_service.list_jobs(session, project_id=assessment.project_id)
 
 
-@router.get(
-    "/assessments/{assessment_id}/assets", response_model=list[AssetResponse]
-)
-def assessment_assets(
-    assessment_id: str, session: Session = Depends(get_session)
-) -> list[Asset]:
+@router.get("/assessments/{assessment_id}/assets", response_model=list[AssetResponse])
+def assessment_assets(assessment_id: str, session: Session = Depends(get_session)) -> list[Asset]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return inventory_service.list_assets(
-        session, project_id=assessment.project_id
-    )
+    return inventory_service.list_assets(session, project_id=assessment.project_id)
 
 
 @router.get(
@@ -2285,27 +2188,19 @@ def assessment_services(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[Service]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return inventory_service.list_services(
-        session, project_id=assessment.project_id
-    )
+    return inventory_service.list_services(session, project_id=assessment.project_id)
 
 
 @router.get(
     "/assessments/{assessment_id}/reports",
     response_model=list[ReportResponse],
 )
-def assessment_reports(
-    assessment_id: str, session: Session = Depends(get_session)
-) -> list[Report]:
+def assessment_reports(assessment_id: str, session: Session = Depends(get_session)) -> list[Report]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return reports_service.list_reports(
-        session, project_id=assessment.project_id
-    )
+    return reports_service.list_reports(session, project_id=assessment.project_id)
 
 
-@router.get(
-    "/assessments/{assessment_id}/plans", response_model=list[PlanResponse]
-)
+@router.get("/assessments/{assessment_id}/plans", response_model=list[PlanResponse])
 def assessment_plans(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[AssessmentPlan]:
@@ -2317,13 +2212,9 @@ def assessment_plans(
     "/assessments/{assessment_id}/loops",
     response_model=list[LoopRunResponse],
 )
-def assessment_loops(
-    assessment_id: str, session: Session = Depends(get_session)
-) -> list[LoopRun]:
+def assessment_loops(assessment_id: str, session: Session = Depends(get_session)) -> list[LoopRun]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return loops_service.list_loop_runs(
-        session, project_id=assessment.project_id
-    )
+    return loops_service.list_loop_runs(session, project_id=assessment.project_id)
 
 
 @router.get(
@@ -2334,9 +2225,7 @@ def assessment_research_items(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[Any]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return research_service.list_research_items(
-        session, project_id=assessment.project_id
-    )
+    return research_service.list_research_items(session, project_id=assessment.project_id)
 
 
 @router.get(
@@ -2347,9 +2236,7 @@ def assessment_validation_records(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[Any]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return validation_service.list_validation_records(
-        session, project_id=assessment.project_id
-    )
+    return validation_service.list_validation_records(session, project_id=assessment.project_id)
 
 
 @router.get(
@@ -2373,9 +2260,7 @@ def assessment_approvals(
     assessment_id: str, session: Session = Depends(get_session)
 ) -> list[ApprovalRequest]:
     assessment = assessments_service.get_assessment(session, assessment_id)
-    return job_service.list_approvals(
-        session, project_id=assessment.project_id
-    )
+    return job_service.list_approvals(session, project_id=assessment.project_id)
 
 
 @router.get(
@@ -2388,9 +2273,7 @@ def assessment_recon_endpoints(
     assessment = assessments_service.get_assessment(session, assessment_id)
     return [
         ReconEndpointResponse.model_validate(item)
-        for item in recon_service.list_endpoints(
-            session, project_id=assessment.project_id
-        )
+        for item in recon_service.list_endpoints(session, project_id=assessment.project_id)
     ]
 
 
@@ -2404,9 +2287,7 @@ def assessment_recon_leads(
     assessment = assessments_service.get_assessment(session, assessment_id)
     return [
         ReconLeadResponse.model_validate(item)
-        for item in recon_service.list_leads(
-            session, project_id=assessment.project_id
-        )
+        for item in recon_service.list_leads(session, project_id=assessment.project_id)
     ]
 
 
@@ -2420,9 +2301,7 @@ def assessment_recon_coverage(
     assessment = assessments_service.get_assessment(session, assessment_id)
     return [
         ReconCoverageResponse.model_validate(item)
-        for item in recon_service.list_coverage(
-            session, project_id=assessment.project_id
-        )
+        for item in recon_service.list_coverage(session, project_id=assessment.project_id)
     ]
 
 
@@ -2513,9 +2392,7 @@ def run_assessment_research(
         settings=settings,
         project_id=assessment.project_id,
         actor_id=actor_id,
-        provider=AssessmentBudgetProvider(
-            provider, ledger, phase="research"
-        ),
+        provider=AssessmentBudgetProvider(provider, ledger, phase="research"),
     )
     save_assessment_budget_usage(assessment, ledger)
     session.commit()
@@ -2577,4 +2454,267 @@ def generate_assessment_report(
         actor_id=actor_id,
         project_id=assessment.project_id,
         report_type=payload.report_type,
+    )
+
+
+@router.get("/exploit-artifacts")
+def list_exploit_artifacts_endpoint(
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> list[dict[str, Any]]:
+    return [
+        review.snapshot()
+        for review in exploit_review_service.list_artifact_reviews(
+            data_dir=settings.app.data_dir, settings=settings.exploit_review
+        )
+    ]
+
+
+@router.get("/exploit-artifacts/{sha256}")
+def get_exploit_artifact_endpoint(
+    sha256: str,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    review = exploit_review_service.load_artifact_review(
+        sha256, data_dir=settings.app.data_dir, settings=settings.exploit_review
+    )
+    result = review.snapshot()
+    result["preview"] = exploit_review_service.artifact_preview(review)
+    return result
+
+
+@router.post("/exploit-artifacts/quarantine", status_code=status.HTTP_201_CREATED)
+def quarantine_exploit_artifact_endpoint(
+    payload: ExploitArtifactQuarantineRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    review = exploit_review_service.fetch_and_quarantine_url(
+        payload.url,
+        data_dir=settings.app.data_dir,
+        filename=payload.filename,
+        cve_id=payload.cve_id,
+        note=payload.note,
+        settings=settings.exploit_review,
+    )
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="exploit_artifact.quarantined",
+        entity_type="exploit_artifact",
+        entity_id=review.sha256,
+        project_id=payload.project_id,
+        details=review.snapshot(),
+    )
+    session.commit()
+    return review.snapshot()
+
+
+@router.post("/exploit-artifacts/discover", status_code=status.HTTP_201_CREATED)
+def discover_exploit_artifacts_endpoint(
+    payload: dict[str, Any],
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    from broski.domain import exploit_review as exploit_review_service
+    from broski.domain.exploit_intel import ExploitIntelProvider
+
+    raw_cves = payload.get("cve_ids")
+    if not isinstance(raw_cves, list) or not raw_cves:
+        raise ValidationError("cve_ids must be a non-empty list", code="invalid_cve_ids")
+    cve_ids = [str(item).strip().upper() for item in raw_cves if str(item).strip()]
+    references = payload.get("references") if isinstance(payload.get("references"), list) else []
+    provider = ExploitIntelProvider(settings.exploit_intel)
+    candidates = [candidate.snapshot() for candidate in provider.query_cves(cve_ids, references)]
+    auto_quarantine = bool(payload.get("auto_quarantine", settings.exploit_review.auto_quarantine))
+    if auto_quarantine and candidates:
+        candidates = exploit_review_service.queue_candidate_reviews(
+            candidates,
+            data_dir=settings.app.data_dir,
+            settings=settings.exploit_review,
+        )
+    project_id = payload.get("project_id")
+    project_id_value = str(project_id) if isinstance(project_id, str) and project_id else None
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="exploit_artifact.discovered",
+        entity_type="exploit_artifact",
+        entity_id="discovery",
+        project_id=project_id_value,
+        details={
+            "cve_ids": cve_ids,
+            "candidate_count": len(candidates),
+            "auto_quarantine": auto_quarantine,
+        },
+    )
+    session.commit()
+    return {
+        "cve_ids": cve_ids,
+        "candidate_count": len(candidates),
+        "auto_quarantine": auto_quarantine,
+        "candidates": candidates,
+    }
+
+
+@router.post("/exploit-artifacts/{sha256}/decision")
+def decide_exploit_artifact_endpoint(
+    sha256: str,
+    payload: ExploitArtifactDecisionRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    before = exploit_review_service.load_artifact_review(
+        sha256, data_dir=settings.app.data_dir, settings=settings.exploit_review
+    ).snapshot()
+    review = exploit_review_service.review_artifact_decision(
+        sha256,
+        data_dir=settings.app.data_dir,
+        actor_id=actor_id,
+        approve=payload.approve,
+        note=payload.note,
+        settings=settings.exploit_review,
+    )
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="exploit_artifact.approved" if payload.approve else "exploit_artifact.rejected",
+        entity_type="exploit_artifact",
+        entity_id=sha256,
+        project_id=payload.project_id,
+        before=before,
+        after=review.snapshot(),
+        details={"note": payload.note},
+    )
+    session.commit()
+    return review.snapshot()
+
+
+@router.post("/exploit-artifacts/{sha256}/validate")
+def validate_exploit_artifact_endpoint(
+    sha256: str,
+    assessment_id: str = Query(...),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    manager_url = settings.tool_runner.manager_url or ""
+    if not manager_url:
+        raise ValidationError(
+            "tool_runner.manager_url is not configured",
+            code="artifact_validation_unavailable",
+        )
+    token = os.environ.get(settings.tool_runner.manager_token_env or "") or ""
+    review = exploit_review_service.record_dynamic_validation(
+        sha256,
+        data_dir=settings.app.data_dir,
+        assessment_id=assessment_id,
+        actor_id=actor_id,
+        manager_url=manager_url,
+        manager_token=token,
+        settings=settings.exploit_review,
+    )
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="exploit_artifact.dynamic_validated",
+        entity_type="exploit_artifact",
+        entity_id=sha256,
+        details={
+            "assessment_id": assessment_id,
+            "result": review.metadata.get("dynamic_validation"),
+        },
+    )
+    session.commit()
+    return review.snapshot()
+
+
+@router.post("/exploit-artifacts/{sha256}/execute")
+def execute_exploit_artifact_endpoint(
+    sha256: str,
+    payload: ExploitArtifactExecuteRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    return artifact_execution_service.execute_approved_artifact(
+        session,
+        settings=settings,
+        actor_id=actor_id,
+        project_id=payload.project_id,
+        sha256=sha256,
+        target=payload.target,
+        port=payload.port,
+        protocol=payload.protocol.lower(),
+        confirm=payload.confirm,
+        timeout_seconds=payload.timeout_seconds,
+        command=payload.command,
+    )
+
+
+@router.get("/projects/{project_id}/target-requests")
+def list_target_requests_endpoint(
+    project_id: str, session: Session = Depends(get_session)
+) -> list[dict[str, Any]]:
+    from broski.domain import target_requests as target_requests_service
+
+    return target_requests_service.list_target_requests(session, project_id=project_id)
+
+
+@router.post("/projects/{project_id}/target-requests", status_code=status.HTTP_201_CREATED)
+def propose_target_request_endpoint(
+    project_id: str,
+    payload: dict[str, Any],
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> dict[str, Any]:
+    from broski.domain import target_requests as target_requests_service
+
+    return target_requests_service.propose_target_request(
+        session, actor_id=actor_id, project_id=project_id, payload=payload
+    )
+
+
+@router.post("/target-requests/{request_id}/decision")
+def decide_target_request_endpoint(
+    request_id: str,
+    payload: dict[str, Any],
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+) -> dict[str, Any]:
+    from broski.domain import target_requests as target_requests_service
+
+    return target_requests_service.decide_target_request(
+        session,
+        actor_id=actor_id,
+        request_id=request_id,
+        approve=bool(payload.get("approve")),
+        note=str(payload.get("note") or ""),
+    )
+
+
+@router.post("/projects/{project_id}/lab/commands")
+def run_lab_command_endpoint(
+    project_id: str,
+    payload: LabCommandRequest,
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    from broski.domain.exploit_artifact_execution import execute_lab_command
+
+    return execute_lab_command(
+        session,
+        settings=settings,
+        actor_id=actor_id,
+        project_id=project_id,
+        target=payload.target,
+        port=payload.port,
+        protocol=payload.protocol.lower(),
+        command=payload.command,
+        confirm=payload.confirm,
+        timeout_seconds=payload.timeout_seconds,
     )

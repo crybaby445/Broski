@@ -56,15 +56,20 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     "subfinder": ToolSpec(
         "subfinder", RiskTier.PASSIVE, False, True, "Passive subdomain discovery"
     ),
-    "http_get": ToolSpec(
-        "http_get", RiskTier.PASSIVE, False, True, "Single HTTP GET probe"
-    ),
+    "http_get": ToolSpec("http_get", RiskTier.PASSIVE, False, True, "Single HTTP GET probe"),
     "http_methods": ToolSpec(
         "http_methods",
         RiskTier.PASSIVE,
         False,
         True,
         "Safe HTTP OPTIONS/Allow method discovery probe",
+    ),
+    "http_metadata_probe": ToolSpec(
+        "http_metadata_probe",
+        RiskTier.PASSIVE,
+        False,
+        True,
+        "Safe metadata endpoint probe for deterministic product/version extraction",
     ),
     "http_crawl": ToolSpec(
         "http_crawl",
@@ -79,9 +84,7 @@ TOOL_SPECS: dict[str, ToolSpec] = {
     "tls_check": ToolSpec(
         "tls_check", RiskTier.PASSIVE, False, True, "TLS handshake and certificate check"
     ),
-    "nmap": ToolSpec(
-        "nmap", RiskTier.ACTIVE, False, True, "Port and service discovery scan"
-    ),
+    "nmap": ToolSpec("nmap", RiskTier.ACTIVE, False, True, "Port and service discovery scan"),
     "dir_enum": ToolSpec(
         "dir_enum", RiskTier.ACTIVE, False, True, "Directory and endpoint discovery"
     ),
@@ -119,6 +122,13 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         True,
         True,
         "Approval-gated Nuclei scan using pinned allowlisted templates only",
+    ),
+    "nuclei_validate": ToolSpec(
+        "nuclei_validate",
+        RiskTier.CONSEQUENTIAL,
+        True,
+        True,
+        "Non-intrusive Nuclei validation using safe tags and pinned templates only",
     ),
     "whatweb": ToolSpec(
         "whatweb",
@@ -207,6 +217,7 @@ DEFAULT_PROTOCOLS: dict[str, str] = {
     "katana": "tcp",
     "vuln_scan": "tcp",
     "nuclei": "tcp",
+    "nuclei_validate": "tcp",
     "whatweb": "tcp",
     "amass": "udp",
     "feroxbuster": "tcp",
@@ -472,9 +483,7 @@ class PolicyEngine:
 
         allow_rules = [(rule, pattern) for rule, pattern in parsed_rules if rule.action == "allow"]
         target_matched = [
-            (rule, pattern)
-            for rule, pattern in allow_rules
-            if matches_allow(pattern, resolved)
+            (rule, pattern) for rule, pattern in allow_rules if matches_allow(pattern, resolved)
         ]
         if not target_matched:
             return _decision(

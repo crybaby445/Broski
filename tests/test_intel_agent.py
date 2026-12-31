@@ -32,9 +32,7 @@ class _FakeNvdClient:
                                         {"cvssData": {"baseScore": 9.8, "baseSeverity": "CRITICAL"}}
                                     ]
                                 },
-                                "weaknesses": [
-                                    {"description": [{"value": "CWE-502"}]}
-                                ],
+                                "weaknesses": [{"description": [{"value": "CWE-502"}]}],
                                 "configurations": [
                                     {
                                         "nodes": [
@@ -93,9 +91,42 @@ def test_nvd_provider_matches_observed_version_range() -> None:
     assert record.cwe_refs == ("CWE-502",)
     assert record.references[0]["url"].startswith("https://nvd.nist.gov/")
     assert record.matched_services[0]["version"] == "9.0.97"
-    assert client.calls[0]["params"]["keywordSearch"] == "Apache Tomcat 9.0.97"
+    assert client.calls[0]["params"]["keywordSearch"] == "Apache Tomcat"
 
 
 def test_online_disabled_uses_local_provider_only() -> None:
     provider = build_intel_provider(IntelSettings(online_enabled=False))
     assert provider.name == "local_snapshot"
+
+
+def test_osv_provider_parses_cve_aliases() -> None:
+    from broski.domain.intel_online import OsvIntelProvider
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {
+                "vulns": [
+                    {
+                        "id": "OSV-2025-1",
+                        "aliases": ["CVE-2025-0001"],
+                        "summary": "Test issue",
+                        "details": "Details",
+                        "references": [
+                            {"type": "ADVISORY", "url": "https://osv.dev/vulnerability/OSV-2025-1"}
+                        ],
+                    }
+                ]
+            }
+
+    class _Client:
+        def post(self, url: str, **kwargs: Any) -> _Resp:
+            return _Resp()
+
+    provider = OsvIntelProvider(IntelSettings(), client=_Client())  # type: ignore[arg-type]
+    result = provider.query({"services": [{"id": "s1", "product": "testpkg", "version": "1.2.3"}]})
+    assert result.status == "ok"
+    assert result.records[0].cve_id == "CVE-2025-0001"
+    assert result.records[0].references[0]["url"].startswith("https://osv.dev/")

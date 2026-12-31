@@ -11,6 +11,7 @@ from broski.tools.adapters.ffuf import FfufAdapter
 from broski.tools.adapters.gobuster import GobusterAdapter
 from broski.tools.adapters.http_crawl import HttpCrawlAdapter
 from broski.tools.adapters.http_get import HttpGetAdapter
+from broski.tools.adapters.http_metadata_probe import HttpMetadataProbeAdapter
 from broski.tools.adapters.http_methods import HttpMethodsAdapter
 from broski.tools.adapters.httpx_probe import HttpxAdapter
 from broski.tools.adapters.katana import KatanaAdapter
@@ -18,6 +19,7 @@ from broski.tools.adapters.naabu import NaabuAdapter
 from broski.tools.adapters.nikto import NiktoAdapter
 from broski.tools.adapters.nmap import NmapAdapter
 from broski.tools.adapters.nuclei import NucleiAdapter
+from broski.tools.adapters.nuclei_validation import NucleiValidationAdapter
 from broski.tools.adapters.subfinder import SubfinderAdapter
 from broski.tools.adapters.tls_check import TlsCheckAdapter
 from broski.tools.adapters.vuln_scan import VulnScanAdapter
@@ -32,6 +34,7 @@ _ADAPTERS: dict[str, ToolAdapter] = {
         HttpGetAdapter(),
         HttpCrawlAdapter(),
         HttpMethodsAdapter(),
+        HttpMetadataProbeAdapter(),
         TlsCheckAdapter(),
         NmapAdapter(),
         DirEnumAdapter(),
@@ -42,6 +45,7 @@ _ADAPTERS: dict[str, ToolAdapter] = {
         KatanaAdapter(),
         VulnScanAdapter(),
         NucleiAdapter(),
+        NucleiValidationAdapter(),
         WhatwebAdapter(),
         AmassAdapter(),
         FeroxbusterAdapter(),

@@ -15,6 +15,7 @@ from broski.domain import findings as findings_service
 from broski.domain import projects as project_service
 from broski.domain import research as research_service
 from broski.domain import validation as validation_service
+from broski.domain.validation_probes import safe_nuclei_parameters
 from broski.domain.validation_rules import (
     ValidationAssessment,
     assess_research_item,
@@ -26,9 +27,7 @@ class _ValidationAnalysisAgent(BaseAgent):
     default_skill_id: str | None = None
 
     def input_summary(self, context: AgentContext) -> dict[str, Any]:
-        snapshot = validation_service.validation_snapshot(
-            context.session, context.project
-        )
+        snapshot = validation_service.validation_snapshot(context.session, context.project)
         return {
             "project_id": context.project.id,
             "research_item_count": snapshot["research_item_count"],
@@ -36,9 +35,7 @@ class _ValidationAnalysisAgent(BaseAgent):
             "unvalidated_count": snapshot["unvalidated_count"],
         }
 
-    def _run(
-        self, context: AgentContext, dossier: dict[str, Any]
-    ) -> dict[str, Any]:
+    def _run(self, context: AgentContext, dossier: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
 
     def execute(self, context: AgentContext) -> AgentExecution:
@@ -54,15 +51,9 @@ class ValidationIntakeAgent(_ValidationAnalysisAgent):
     agent_name = "validation_intake"
     default_skill_id = "validation-intake"
 
-    def _run(
-        self, context: AgentContext, dossier: dict[str, Any]
-    ) -> dict[str, Any]:
-        items = research_service.list_research_items(
-            context.session, project_id=context.project.id
-        )
-        snapshot = validation_service.validation_snapshot(
-            context.session, context.project
-        )
+    def _run(self, context: AgentContext, dossier: dict[str, Any]) -> dict[str, Any]:
+        items = research_service.list_research_items(context.session, project_id=context.project.id)
+        snapshot = validation_service.validation_snapshot(context.session, context.project)
         by_type = Counter(item.research_type for item in items)
         return {
             "research_item_count": len(items),
@@ -79,9 +70,7 @@ class ValidationIntakeAgent(_ValidationAnalysisAgent):
                 }
                 for item in items[:200]
             ],
-            "gaps": validation_service.derive_validation_gaps(
-                context.session, context.project
-            ),
+            "gaps": validation_service.derive_validation_gaps(context.session, context.project),
         }
 
 
@@ -89,15 +78,9 @@ class ValidationEvidenceAgent(_ValidationAnalysisAgent):
     agent_name = "validation_evidence"
     default_skill_id = "validation-evidence"
 
-    def _run(
-        self, context: AgentContext, dossier: dict[str, Any]
-    ) -> dict[str, Any]:
-        items = research_service.list_research_items(
-            context.session, project_id=context.project.id
-        )
-        ordered = sorted(
-            items, key=lambda item: (item.research_type == "exploitation", item.title)
-        )
+    def _run(self, context: AgentContext, dossier: dict[str, Any]) -> dict[str, Any]:
+        items = research_service.list_research_items(context.session, project_id=context.project.id)
+        ordered = sorted(items, key=lambda item: (item.research_type == "exploitation", item.title))
         parent_results: dict[str, ValidationAssessment] = {}
         records: list[dict[str, Any]] = []
         verdicts: Counter[str] = Counter()
@@ -143,11 +126,79 @@ class ValidationEvidenceAgent(_ValidationAnalysisAgent):
                     "confidence": record.confidence,
                 }
             )
+        probe_matches: list[dict[str, Any]] = []
+        if context.settings.validation_probes.enabled:
+            from broski.tools import gateway as gateway_module
+
+            params = safe_nuclei_parameters(context.settings.validation_probes)
+            for item in items:
+                if not (item.cve_refs and item.asset_identifier and params):
+                    continue
+                try:
+                    job = gateway_module.submit_tool_job(
+                        context.session,
+                        settings=context.settings,
+                        actor_id=context.actor_id,
+                        project_id=context.project.id,
+                        method="nuclei_validate",
+                        target=item.asset_identifier,
+                        port=item.port,
+                        protocol=item.protocol or "tcp",
+                        parameters=params,
+                        execute_sync=True,
+                    )
+                except Exception as exc:
+                    probe_matches.append(
+                        {"research_item_id": item.id, "status": "error", "error": str(exc)}
+                    )
+                    continue
+                result = job.result_summary or {}
+                finding_ids = list(result.get("finding_ids") or [])
+                evidence_ids = [
+                    str(entry["id"])
+                    for entry in result.get("evidence", [])
+                    if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+                ]
+                if job.status == "succeeded" and finding_ids:
+                    record = validation_service.record_validation_result(
+                        context.session,
+                        actor_id=context.actor_id,
+                        project_id=context.project.id,
+                        research_item=item,
+                        verdict="confirmed",
+                        confidence="medium",
+                        rationale=(
+                            "Nuclei safe validation template matched the target and "
+                            "produced evidence."
+                        ),
+                        validation_method="nuclei_validate",
+                        evidence_ids=evidence_ids,
+                        finding_ids=finding_ids,
+                        source=self.agent_name,
+                        details={
+                            "probe": "nuclei_validate",
+                            "job_id": job.id,
+                            "match_count": len(finding_ids),
+                        },
+                    )
+                    probe_matches.append(
+                        {
+                            "research_item_id": item.id,
+                            "job_id": job.id,
+                            "validation_record_id": record.id,
+                            "finding_count": len(finding_ids),
+                        }
+                    )
+                else:
+                    probe_matches.append(
+                        {"research_item_id": item.id, "job_id": job.id, "status": job.status}
+                    )
         return {
             "items_assessed": len(items),
             "record_count": len(records),
             "by_verdict": dict(sorted(verdicts.items())),
             "records": records,
+            "validation_probes": probe_matches,
         }
 
 
@@ -155,12 +206,8 @@ class ValidationPreconditionAgent(_ValidationAnalysisAgent):
     agent_name = "validation_precondition"
     default_skill_id = "validation-preconditions"
 
-    def _run(
-        self, context: AgentContext, dossier: dict[str, Any]
-    ) -> dict[str, Any]:
-        items = research_service.list_research_items(
-            context.session, project_id=context.project.id
-        )
+    def _run(self, context: AgentContext, dossier: dict[str, Any]) -> dict[str, Any]:
+        items = research_service.list_research_items(context.session, project_id=context.project.id)
         checked = 0
         unmet = 0
         results: list[dict[str, Any]] = []
@@ -204,12 +251,8 @@ class ValidationQAAgent(_ValidationAnalysisAgent):
     agent_name = "validation_qa"
     default_skill_id = "validation-qa"
 
-    def _run(
-        self, context: AgentContext, dossier: dict[str, Any]
-    ) -> dict[str, Any]:
-        items = research_service.list_research_items(
-            context.session, project_id=context.project.id
-        )
+    def _run(self, context: AgentContext, dossier: dict[str, Any]) -> dict[str, Any]:
+        items = research_service.list_research_items(context.session, project_id=context.project.id)
         issues: list[dict[str, Any]] = []
         for item in items:
             record = validation_service.get_validation_record_for_item(
@@ -246,8 +289,7 @@ class ValidationQAAgent(_ValidationAnalysisAgent):
                     verdict="needs_review",
                     confidence="low",
                     rationale=(
-                        "Validation QA requires analyst review: "
-                        + ", ".join(record_issues)
+                        "Validation QA requires analyst review: " + ", ".join(record_issues)
                     ),
                     validation_method="qa_review",
                     evidence_ids=list(record.evidence_ids or []),
@@ -269,9 +311,7 @@ class ValidationQAAgent(_ValidationAnalysisAgent):
                     record=record,
                     details={"qa": {"issues": []}},
                 )
-        snapshot = validation_service.validation_snapshot(
-            context.session, context.project
-        )
+        snapshot = validation_service.validation_snapshot(context.session, context.project)
         return {
             "records_checked": snapshot["record_count"],
             "issue_count": len(issues),
@@ -284,12 +324,8 @@ class ValidationStrategyAgent(_ValidationAnalysisAgent):
     agent_name = "validation_strategy"
     default_skill_id = "validation-strategy"
 
-    def _run(
-        self, context: AgentContext, dossier: dict[str, Any]
-    ) -> dict[str, Any]:
-        items = research_service.list_research_items(
-            context.session, project_id=context.project.id
-        )
+    def _run(self, context: AgentContext, dossier: dict[str, Any]) -> dict[str, Any]:
+        items = research_service.list_research_items(context.session, project_id=context.project.id)
         records = validation_service.list_validation_records(
             context.session, project_id=context.project.id
         )
@@ -328,9 +364,7 @@ class ValidationStrategyAgent(_ValidationAnalysisAgent):
             "needs_validation_items": needs_work,
             "ready_for_next_phase": [entry["research_item_id"] for entry in confirmed],
             "research_items_total": len(item_by_id),
-            "gaps": validation_service.derive_validation_gaps(
-                context.session, context.project
-            ),
+            "gaps": validation_service.derive_validation_gaps(context.session, context.project),
         }
 
 

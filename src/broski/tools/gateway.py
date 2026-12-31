@@ -6,9 +6,11 @@ import hashlib
 import ipaddress
 import json
 import logging
+import os
 import shutil
 from typing import Any, NoReturn
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,13 +20,20 @@ from broski.db.models import ApprovalRequest, Finding, Job, utcnow
 from broski.domain import jobs as job_service
 from broski.domain import projects as project_service
 from broski.domain import recon as recon_service
+from broski.domain.assessments import effective_project
 from broski.domain.audit import record_audit_event
 from broski.domain.evidence import create_evidence
 from broski.domain.inventory import upsert_asset, upsert_service
 from broski.domain.policy import PolicyDecision, PolicyEngine
 from broski.domain.scope import extract_host_port
+from broski.tool_runner.contracts import policy_snapshot, result_from_payload
 from broski.tools.adapters import get_adapter
-from broski.tools.base import FindingObservation, ToolContext, ToolResult
+from broski.tools.base import (
+    FindingObservation,
+    ToolContext,
+    ToolExecutionError,
+    ToolResult,
+)
 
 WORKER_ACTOR = "worker"
 
@@ -582,6 +591,66 @@ def _sync_exploit_outcome(session: Session, job: Job) -> None:
         session.rollback()
 
 
+
+def _execute_remote_tool(
+    settings: Settings,
+    *,
+    job: Job,
+    project: Any,
+    decision: PolicyDecision,
+    host: str,
+    assessment_id: str,
+) -> ToolResult:
+    manager_url = (settings.tool_runner.manager_url or "").rstrip("/")
+    direct_url = (settings.tool_runner.url or "").rstrip("/")
+    url = (manager_url or direct_url) + "/execute"
+    headers = {"Content-Type": "application/json"}
+    if manager_url:
+        manager_token = os.environ.get(
+            settings.tool_runner.manager_token_env or ""
+        )
+        if manager_token:
+            headers["X-Runner-Manager-Token"] = manager_token
+    else:
+        token = os.environ.get(settings.tool_runner.token_env or "")
+        if token:
+            headers["X-Tool-Runner-Token"] = token
+    effective = effective_project(project)
+    payload = {
+        "assessment_id": assessment_id,
+        "job_id": job.id,
+        "project_id": job.project_id,
+        "method": job.method,
+        "target": job.target,
+        "host": host,
+        "resolved_ips": list(decision.resolved_ips),
+        "port": job.port,
+        "protocol": job.protocol,
+        "parameters": dict(job.parameters or {}),
+        "limits": dict(job.limits or {}),
+        "policy": policy_snapshot(effective),
+    }
+    try:
+        response = httpx.post(
+            url,
+            json=payload,
+            headers=headers,
+            timeout=settings.tool_runner.timeout_seconds,
+        )
+        response.raise_for_status()
+        body = response.json()
+    except Exception as exc:
+        raise ToolExecutionError(
+            f"tool-runner request failed ({url}): {type(exc).__name__}: {exc}"
+        ) from exc
+    if not isinstance(body, dict) or body.get("status") != "succeeded":
+        error = body.get("error") if isinstance(body, dict) else "invalid response"
+        raise ToolExecutionError(f"tool-runner failed: {error}")
+    raw_result = body.get("result")
+    if not isinstance(raw_result, dict):
+        raise ToolExecutionError("tool-runner returned no result payload")
+    return result_from_payload(raw_result)
+
 def execute_job(
     session: Session,
     *,
@@ -667,8 +736,12 @@ def execute_job(
         return job_service.get_job(session, job.id)
 
     host = _normalized_host(job.target)
+    remote_tool_runner = bool(
+        settings.tool_runner.url or settings.tool_runner.manager_url
+    )
     workspace = (settings.app.data_dir / "tmp" / "jobs" / job.id).resolve()
-    workspace.mkdir(parents=True, exist_ok=True)
+    if not remote_tool_runner:
+        workspace.mkdir(parents=True, exist_ok=True)
     context = ToolContext(
         job_id=job.id,
         project_id=project.id,
@@ -688,14 +761,25 @@ def execute_job(
     )
 
     try:
-        result = adapter.execute(context)
+        if remote_tool_runner:
+            result = _execute_remote_tool(
+                settings,
+                job=job,
+                project=project,
+                decision=decision,
+                host=host,
+                assessment_id=job.assessment_id,
+            )
+        else:
+            result = adapter.execute(context)
         _persist_result(session, settings=settings, job=job, context=context, result=result)
     except Exception as exc:
         session.rollback()
         failed_job = job_service.get_job(session, job.id)
         _mark_failed(session, job=failed_job, error=f"{type(exc).__name__}: {exc}")
     finally:
-        shutil.rmtree(workspace, ignore_errors=True)
+        if not remote_tool_runner:
+            shutil.rmtree(workspace, ignore_errors=True)
 
     _sync_exploit_outcome(session, job)
     return job_service.get_job(session, job.id)

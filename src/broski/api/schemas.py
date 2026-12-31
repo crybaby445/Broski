@@ -202,6 +202,8 @@ class AssessmentCreate(BaseModel):
     max_tasks: int | None = Field(default=None, ge=1, le=12)
     allow_recon_loop: bool | None = None
     recon_approval_policy: ReconApprovalPolicy | None = None
+    exploitation_requires_validation: bool = True
+    lab_allow_llm_poc: bool = False
     llm_budget: AssessmentLLMBudgetInput | None = None
     start: bool = True
     background: bool = True
@@ -223,6 +225,8 @@ class AssessmentResponse(BaseModel):
     config_hash: str
     exploitation_mode: str
     recon_approval_policy: str = "auto"
+    exploitation_requires_validation: bool = True
+    lab_allow_llm_poc: bool = False
     orchestration_mode: str
     max_tasks: int
     allow_recon_loop: bool
@@ -1011,3 +1015,44 @@ class ReportResponse(ORMResponse):
     published_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class ExploitArtifactQuarantineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(min_length=8, max_length=2048)
+    filename: str | None = Field(default=None, max_length=255)
+    cve_id: str | None = Field(default=None, max_length=32)
+    note: str = Field(default="", max_length=1000)
+    project_id: str | None = Field(default=None, max_length=64)
+
+
+class ExploitArtifactDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    approve: bool
+    note: str = Field(default="", max_length=2000)
+    project_id: str | None = Field(default=None, max_length=64)
+
+
+class ExploitArtifactExecuteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str = Field(min_length=1, max_length=64)
+    target: str = Field(min_length=1, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str = Field(default="tcp", max_length=16)
+    confirm: bool = False
+    timeout_seconds: float = Field(default=60.0, ge=5.0, le=300.0)
+    command: str = Field(default="id", max_length=500)
+
+
+class LabCommandRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target: str = Field(min_length=1, max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    protocol: str = Field(default="tcp", max_length=16)
+    command: str = Field(min_length=1, max_length=4000)
+    confirm: bool = False
+    timeout_seconds: float = Field(default=60.0, ge=5.0, le=300.0)

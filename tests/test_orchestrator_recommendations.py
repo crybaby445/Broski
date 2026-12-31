@@ -76,6 +76,7 @@ def test_agent_registry_catalog_and_registration() -> None:
         "validation_strategy",
         "validation_suite",
         "exploitation_suite",
+        "lab_command",
         "report_generate",
         "agent_loop",
     }

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -112,8 +115,7 @@ PASSIVE_AGENT_TASK_TYPES = (
     + VALIDATION_SUITE_TASK_TYPES
 )
 TASK_SPECS: dict[str, dict[str, Any]] = {
-    spec.task_type: spec.to_task_spec()
-    for spec in AGENT_REGISTRY.capabilities()
+    spec.task_type: spec.to_task_spec() for spec in AGENT_REGISTRY.capabilities()
 }
 
 
@@ -128,9 +130,7 @@ def validate_plan_task(task_type: str, parameters: Any) -> dict[str, Any]:
             code="invalid_plan_task",
         )
     if not isinstance(parameters, dict):
-        raise ValidationError(
-            "Plan task parameters must be an object", code="invalid_plan_task"
-        )
+        raise ValidationError("Plan task parameters must be an object", code="invalid_plan_task")
     if task_type in PASSIVE_AGENT_TASK_TYPES:
         if parameters:
             raise ValidationError(
@@ -156,6 +156,59 @@ def validate_plan_task(task_type: str, parameters: Any) -> dict[str, Any]:
                 code="invalid_plan_task",
             )
         return {"max_iterations": max_iterations}
+    if task_type == "lab_command":
+        allowed = {"target", "port", "protocol", "command", "timeout_seconds"}
+        unknown = set(parameters) - allowed
+        if unknown:
+            raise ValidationError(
+                f"Unknown lab_command parameters: {sorted(unknown)}",
+                code="invalid_plan_task",
+            )
+        target = parameters.get("target")
+        if not isinstance(target, str) or not target.strip() or len(target.strip()) > 512:
+            raise ValidationError(
+                "lab_command requires target between 1 and 512 characters",
+                code="invalid_plan_task",
+            )
+        command = parameters.get("command")
+        if not isinstance(command, str) or not command.strip() or len(command.strip()) > 8000:
+            raise ValidationError(
+                "lab_command requires command between 1 and 8000 characters",
+                code="invalid_plan_task",
+            )
+        lab_params: dict[str, Any] = {
+            "target": target.strip(),
+            "command": command.strip(),
+        }
+        if "port" in parameters:
+            port = parameters["port"]
+            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+                raise ValidationError(
+                    "lab_command port must be an integer between 1 and 65535",
+                    code="invalid_plan_task",
+                )
+            lab_params["port"] = port
+        if "protocol" in parameters:
+            protocol = parameters["protocol"]
+            if protocol not in ("tcp", "udp"):
+                raise ValidationError(
+                    "lab_command protocol must be tcp or udp",
+                    code="invalid_plan_task",
+                )
+            lab_params["protocol"] = protocol
+        if "timeout_seconds" in parameters:
+            timeout = parameters["timeout_seconds"]
+            if (
+                isinstance(timeout, bool)
+                or not isinstance(timeout, int | float)
+                or not 1 <= float(timeout) <= 300
+            ):
+                raise ValidationError(
+                    "lab_command timeout_seconds must be between 1 and 300",
+                    code="invalid_plan_task",
+                )
+            lab_params["timeout_seconds"] = float(timeout)
+        return lab_params
     if task_type == "exploitation_suite":
         if parameters:
             raise ValidationError(
@@ -262,6 +315,7 @@ def _default_tasks(
     max_tasks: int,
     *,
     autonomous: bool = False,
+    skip_validation: bool = False,
 ) -> list[dict[str, Any]]:
     tasks: list[dict[str, Any]] = []
     if allow_recon_loop:
@@ -269,8 +323,9 @@ def _default_tasks(
     if autonomous:
         tasks.append({"task_type": "recon_suite", "parameters": {}})
         tasks.append({"task_type": "research_suite", "parameters": {}})
-        tasks.append({"task_type": "validation_suite", "parameters": {}})
-        if allow_recon_loop:
+        if not skip_validation:
+            tasks.append({"task_type": "validation_suite", "parameters": {}})
+        if allow_recon_loop or skip_validation:
             tasks.append({"task_type": "exploitation_suite", "parameters": {}})
         tasks.extend(
             [
@@ -304,7 +359,6 @@ def _default_tasks(
     return tasks[:max_tasks]
 
 
-
 def _phase_for_task_type(task_type: str) -> str:
     if task_type in ("recon_suite", "recon_loop") or task_type.startswith("recon_"):
         return "recon"
@@ -314,7 +368,7 @@ def _phase_for_task_type(task_type: str) -> str:
         return "validation"
     if task_type in ANALYSIS_TASK_TYPES or task_type == "agent_loop":
         return "analysis"
-    if task_type == "exploitation_suite":
+    if task_type in ("exploitation_suite", "lab_command"):
         return "exploitation"
     if task_type == "report_generate":
         return "report"
@@ -328,9 +382,7 @@ def _budget_provider_for_task(
 ) -> LLMProvider | None:
     if provider is None:
         return None
-    return AssessmentBudgetProvider(
-        provider, ledger, phase=_phase_for_task_type(task_type)
-    )
+    return AssessmentBudgetProvider(provider, ledger, phase=_phase_for_task_type(task_type))
 
 
 def _prune_redundant_suite_agent_tasks(
@@ -389,6 +441,7 @@ def _prune_redundant_suite_agent_tasks(
         old_to_new[index] = len(kept)
     return kept
 
+
 def _normalize_planned_tasks(
     raw_tasks: Any, *, max_tasks: int, allow_recon_loop: bool
 ) -> list[dict[str, Any]]:
@@ -421,9 +474,7 @@ def _normalize_planned_tasks(
         if parameters is None:
             parameters = {}
         if not isinstance(task_type, str):
-            raise ValidationError(
-                "Planned task is missing task_type", code="invalid_plan_planner"
-            )
+            raise ValidationError("Planned task is missing task_type", code="invalid_plan_planner")
         if task_type == "recon_loop" and not allow_recon_loop:
             raise ValidationError(
                 "recon_loop task is not allowed unless allow_recon_loop is true",
@@ -445,8 +496,7 @@ def _normalize_planned_tasks(
                     or not 1 <= dependency < index
                 ):
                     raise ValidationError(
-                        f"depends_on for task {index} must reference earlier 1-based "
-                        "task indexes",
+                        f"depends_on for task {index} must reference earlier 1-based task indexes",
                         code="invalid_plan_planner",
                     )
                 if dependency not in parsed_dependencies:
@@ -466,9 +516,7 @@ def _normalize_planned_tasks(
         )
     normalized = _prune_redundant_suite_agent_tasks(normalized)
     if not normalized:
-        raise ValidationError(
-            "Planner returned no usable tasks", code="invalid_plan_planner"
-        )
+        raise ValidationError("Planner returned no usable tasks", code="invalid_plan_planner")
     return normalized
 
 
@@ -528,22 +576,16 @@ def _build_plan_preflight(
     return preflight
 
 
-def _revalidate_plan_preflight(
-    session: Session, plan: AssessmentPlan
-) -> dict[str, Any]:
+def _revalidate_plan_preflight(session: Session, plan: AssessmentPlan) -> dict[str, Any]:
     project = project_service.get_project(session, plan.project_id)
     has_active_task = any(
         bool((TASK_SPECS.get(task.task_type) or {}).get("execution_class") == "active")
         for task in plan.tasks
     )
     requires_active = bool(plan.allow_recon_loop or has_active_task)
-    preflight = _build_plan_preflight(
-        project, allow_recon_loop=requires_active, use_snapshot=False
-    )
+    preflight = _build_plan_preflight(project, allow_recon_loop=requires_active, use_snapshot=False)
     preflight["active_required"] = requires_active
-    preflight["passed"] = (
-        bool(preflight.get("active_allowed")) if requires_active else True
-    )
+    preflight["passed"] = bool(preflight.get("active_allowed")) if requires_active else True
     return preflight
 
 
@@ -597,23 +639,17 @@ def _observe_plan(session: Session, plan: AssessmentPlan) -> dict[str, Any]:
     findings = findings_service.list_findings(session, project_id=plan.project_id)
     unassessed = sum(1 for finding in findings if finding.risk_assessment is None)
     unvalidated = sum(
-        1
-        for finding in findings
-        if finding.validation_status in ("unverified", "needs_review")
+        1 for finding in findings if finding.validation_status in ("unverified", "needs_review")
     )
     evidence_count = int(
         session.scalar(
-            select(func.count())
-            .select_from(Evidence)
-            .where(Evidence.project_id == plan.project_id)
+            select(func.count()).select_from(Evidence).where(Evidence.project_id == plan.project_id)
         )
         or 0
     )
     report_count = int(
         session.scalar(
-            select(func.count())
-            .select_from(Report)
-            .where(Report.project_id == plan.project_id)
+            select(func.count()).select_from(Report).where(Report.project_id == plan.project_id)
         )
         or 0
     )
@@ -732,9 +768,7 @@ def _set_decision(
     if observation is not None:
         decision["observation"] = observation
         decision["gaps"] = [
-            gap.get("code")
-            for gap in observation.get("gaps", [])
-            if isinstance(gap, dict)
+            gap.get("code") for gap in observation.get("gaps", []) if isinstance(gap, dict)
         ]
     if extra:
         decision.update(extra)
@@ -813,8 +847,7 @@ def _replan_task_suggestions(
     plan: AssessmentPlan, observation: dict[str, Any], *, available_slots: int
 ) -> list[dict[str, Any]]:
     existing_keys = {
-        (task.task_type, json.dumps(task.parameters or {}, sort_keys=True))
-        for task in plan.tasks
+        (task.task_type, json.dumps(task.parameters or {}, sort_keys=True)) for task in plan.tasks
     }
     active_allowed = bool(plan.preflight.get("active_allowed"))
     suggestions: list[dict[str, Any]] = []
@@ -855,9 +888,7 @@ def _request_replan_tasks(
     available_slots = plan.max_tasks - len(plan.tasks)
     if available_slots <= 0:
         return [], "none"
-    deterministic = _replan_task_suggestions(
-        plan, observation, available_slots=available_slots
-    )
+    deterministic = _replan_task_suggestions(plan, observation, available_slots=available_slots)
     if budgeted is not None:
         existing_tasks = [
             {
@@ -964,9 +995,7 @@ def _append_replan_tasks(
     )
     if not specs:
         return [], "none"
-    base_dependencies = [
-        task.id for task in plan.tasks if task.status == "completed"
-    ]
+    base_dependencies = [task.id for task in plan.tasks if task.status == "completed"]
     next_order_index = max((task.order_index for task in plan.tasks), default=0) + 1
     new_tasks: list[PlanTask] = []
     ids_by_index: dict[int, str] = {}
@@ -1017,9 +1046,7 @@ def _append_replan_tasks(
             "replan_count": plan.replan_count,
             "replan_mode": mode,
             "gaps": [
-                gap.get("code")
-                for gap in observation.get("gaps", [])
-                if isinstance(gap, dict)
+                gap.get("code") for gap in observation.get("gaps", []) if isinstance(gap, dict)
             ],
             "task_ids": [task.id for task in new_tasks],
         },
@@ -1035,30 +1062,20 @@ def _project_snapshot(session: Session, project: AssessmentProject) -> dict[str,
         "status": project.status,
         "assets": len(inventory_service.list_assets(session, project_id=project.id)),
         "services": len(inventory_service.list_services(session, project_id=project.id)),
-        "findings": len(
-            findings_service.list_findings(session, project_id=project.id)
-        ),
+        "findings": len(findings_service.list_findings(session, project_id=project.id)),
         "jobs": len(job_service.list_jobs(session, project_id=project.id)),
-        "loop_runs": len(
-            loops_service.list_loop_runs(session, project_id=project.id)
-        ),
+        "loop_runs": len(loops_service.list_loop_runs(session, project_id=project.id)),
         "reports": len(reports_service.list_reports(session, project_id=project.id)),
-        "research_items": len(
-            research_service.list_research_items(session, project_id=project.id)
-        ),
+        "research_items": len(research_service.list_research_items(session, project_id=project.id)),
         "validation_records": len(
-            validation_service.list_validation_records(
-                session, project_id=project.id
-            )
+            validation_service.list_validation_records(session, project_id=project.id)
         ),
         "has_authorization": project.authorization is not None,
         "exploitation_mode": project.exploitation_mode,
         "recon": recon_service.recon_planning_context(session, project),
         "research": research_service.research_planning_context(session, project),
         "validation": validation_service.validation_planning_context(session, project),
-        "exploitation": exploitation_service.exploitation_planning_context(
-            session, project
-        ),
+        "exploitation": exploitation_service.exploitation_planning_context(session, project),
     }
 
 
@@ -1230,9 +1247,7 @@ def _run_analysis_task(
 ) -> AgentOutcome:
     spec = AGENT_REGISTRY.get(task_type)
     if spec is None or spec.factory is None:
-        raise ValidationError(
-            f"Unsupported analysis task '{task_type}'", code="invalid_plan_task"
-        )
+        raise ValidationError(f"Unsupported analysis task '{task_type}'", code="invalid_plan_task")
     if not spec.available:
         raise ValidationError(
             f"Agent '{spec.agent_id}' is unavailable for task '{task_type}'",
@@ -1244,6 +1259,7 @@ def _run_analysis_task(
 def _finalize_cycle(
     session: Session,
     *,
+    settings: Settings,
     plan: AssessmentPlan,
     actor_id: str,
     is_resume: bool,
@@ -1276,15 +1292,9 @@ def _finalize_cycle(
             outcome=outcome_by_status.get(plan.status, "complete"),
             reason=plan.stop_reason or plan.status,
         )
-    cycle_calls = (
-        budget_ledger.calls - initial_assessment_calls
-        if budget_ledger is not None
-        else 0
-    )
+    cycle_calls = budget_ledger.calls - initial_assessment_calls if budget_ledger is not None else 0
     cycle_tokens = (
-        budget_ledger.total_tokens - initial_assessment_tokens
-        if budget_ledger is not None
-        else 0
+        budget_ledger.total_tokens - initial_assessment_tokens if budget_ledger is not None else 0
     )
     plan.llm_calls = initial_calls + cycle_calls
     plan.llm_total_tokens = initial_tokens + cycle_tokens
@@ -1440,6 +1450,18 @@ def _finalize_cycle(
     from broski.domain import assessments as assessments_service
 
     assessments_service.sync_assessment_from_plan(session, plan)
+    if terminal and settings.tool_runner.manager_url:
+        manager_url = settings.tool_runner.manager_url.rstrip("/")
+        headers: dict[str, str] = {}
+        token = os.environ.get(settings.tool_runner.manager_token_env or "")
+        if token:
+            headers["X-Runner-Manager-Token"] = token
+        with contextlib.suppress(Exception):
+            httpx.delete(
+                f"{manager_url}/sessions/{plan.assessment_id}",
+                headers=headers,
+                timeout=10.0,
+            )
     session.commit()
     return plans_service.get_plan(session, plan.id)
 
@@ -1455,11 +1477,7 @@ def _concurrency_limit(settings: Settings, project: AssessmentProject) -> int:
     project = effective_project(project)  # type: ignore[assignment]
     configured = settings.plans.max_concurrent_tasks
     restriction = (project.restrictions or {}).get("max_concurrent_plan_tasks")
-    if (
-        isinstance(restriction, int)
-        and not isinstance(restriction, bool)
-        and restriction > 0
-    ):
+    if isinstance(restriction, int) and not isinstance(restriction, bool) and restriction > 0:
         return max(1, min(configured, restriction))
     return configured
 
@@ -1491,9 +1509,7 @@ def _run_plan_task_in_thread(
             else:
                 provider = built
 
-        assessment = (
-            task_session.get(Assessment, assessment_id) if assessment_id else None
-        )
+        assessment = task_session.get(Assessment, assessment_id) if assessment_id else None
         if assessment is None:
             from broski.domain import assessments as assessments_service
 
@@ -1580,21 +1596,45 @@ def _run_plan_task_body(
                 "error": None if validation_ok else "Validation suite failed",
                 "retryable": False,
             }
+        if task_type == "lab_command":
+            from broski.agents.capability_executor import execute_capability
+
+            try:
+                execution = execute_capability(
+                    task_session,
+                    settings=settings,
+                    project_id=project_id,
+                    capability_id="autonomous_lab_command",
+                    actor_id=actor_id,
+                    parameters=parameters,
+                )
+            except BroskiError as exc:
+                return {
+                    "status": "failed",
+                    "output_summary": {"lab_command": {"error": exc.code}},
+                    "error": f"{exc.code}: {exc.message}",
+                    "retryable": False,
+                }
+            return {
+                "status": "completed" if execution.status == "completed" else "failed",
+                "output_summary": {"lab_command": execution.summary},
+                "error": None if execution.status == "completed" else "Lab command failed",
+                "retryable": False,
+            }
         if task_type == "exploitation_suite":
             sweep = exploitation_service.run_exploitation_sweep(
                 task_session,
                 settings=settings,
                 project_id=project_id,
                 actor_id=actor_id,
+                provider=provider,
             )
             exploitation_ok = not sweep["errors"] or sweep["prepared"] > 0
             return {
                 "status": "completed" if exploitation_ok else "failed",
                 "output_summary": {"exploitation_suite": sweep},
                 "error": (
-                    None
-                    if exploitation_ok
-                    else "Exploitation sweep could not prepare any requests"
+                    None if exploitation_ok else "Exploitation sweep could not prepare any requests"
                 ),
                 "retryable": False,
             }
@@ -1610,9 +1650,7 @@ def _run_plan_task_body(
                 ),
             )
             return {
-                "status": "completed"
-                if outcome.status in ("succeeded", "partial")
-                else "failed",
+                "status": "completed" if outcome.status in ("succeeded", "partial") else "failed",
                 "output_summary": {
                     "agent_name": outcome.agent_name,
                     "agent_status": outcome.status,
@@ -1640,20 +1678,14 @@ def _run_plan_task_body(
             error = None
             if status in ("blocked", "failed", "cancelled"):
                 error = (
-                    loop_summary.stop_reason
-                    or "; ".join(loop_summary.llm_errors)
-                    or "Loop blocked"
+                    loop_summary.stop_reason or "; ".join(loop_summary.llm_errors) or "Loop blocked"
                 )
-            retryable = (
-                status not in ("blocked", "cancelled")
-                and loop_summary.stop_reason
-                not in (
-                    "approval_denied",
-                    "denied",
-                    "budget_exhausted",
-                    "missing_authorization",
-                    "no_scope_rules",
-                )
+            retryable = status not in ("blocked", "cancelled") and loop_summary.stop_reason not in (
+                "approval_denied",
+                "denied",
+                "budget_exhausted",
+                "missing_authorization",
+                "no_scope_rules",
             )
             return {
                 "status": status,
@@ -1675,9 +1707,7 @@ def _run_plan_task_body(
                 agent_definition_id=agent_id,
                 budget_limits=limits,
                 no_progress_threshold=int(parameters.get("no_progress_threshold", 3)),
-                no_progress_action=str(
-                    parameters.get("no_progress_action", "terminate")
-                ),
+                no_progress_action=str(parameters.get("no_progress_action", "terminate")),
                 provider=provider,
                 worker_id="plan-worker",
             )
@@ -1692,9 +1722,7 @@ def _run_plan_task_body(
             return {
                 "status": task_status,
                 "output_summary": {
-                    "agent_session": agent_campaigns_service.session_snapshot(
-                        agent_session
-                    ),
+                    "agent_session": agent_campaigns_service.session_snapshot(agent_session),
                     "outcome": agent_session.outcome,
                     "termination_reason": agent_session.termination_reason,
                 },
@@ -1722,9 +1750,7 @@ def _run_plan_task_body(
                 "report_id": report.id,
                 "error": None,
             }
-        raise ValidationError(
-            f"Unsupported plan task type '{task_type}'", code="invalid_plan_task"
-        )
+        raise ValidationError(f"Unsupported plan task type '{task_type}'", code="invalid_plan_task")
 
 
 def _apply_task_result(
@@ -1801,10 +1827,11 @@ def _execute_plan_cycle(
         initial_calls=assessment.llm_calls if assessment is not None else 0,
         initial_tokens=assessment.llm_total_tokens if assessment is not None else 0,
         initial_phase_calls=(
-            dict(assessment.llm_phase_calls or {})
-            if assessment is not None
-            else None
+            dict(assessment.llm_phase_calls or {}) if assessment is not None else None
         ),
+    )
+    lab_skip_validation = assessment is not None and not getattr(
+        assessment, "exploitation_requires_validation", True
     )
     initial_assessment_calls = budget_ledger.calls
     initial_assessment_tokens = budget_ledger.total_tokens
@@ -1823,10 +1850,7 @@ def _execute_plan_cycle(
     now_for_limits = utcnow()
     runtime_preflight = _revalidate_plan_preflight(session, plan)
     runtime_reason = _runtime_preflight_reason(runtime_preflight)
-    if (
-        plan.deadline_at is not None
-        and _as_utc(plan.deadline_at) <= now_for_limits
-    ):
+    if plan.deadline_at is not None and _as_utc(plan.deadline_at) <= now_for_limits:
         limit_reason = "plan_deadline_exceeded"
     elif plan.cycle_count >= plan.max_cycles:
         limit_reason = "plan_max_cycles_exceeded"
@@ -1869,6 +1893,7 @@ def _execute_plan_cycle(
         session.commit()
         return _finalize_cycle(
             session,
+            settings=settings,
             plan=plan,
             actor_id=actor_id,
             is_resume=is_resume,
@@ -1909,6 +1934,7 @@ def _execute_plan_cycle(
                 plan.allow_recon_loop,
                 plan.max_tasks,
                 autonomous=plan.orchestration_mode == "autonomous",
+                skip_validation=lab_skip_validation,
             )
         elif not budget_ledger.has_capacity("planning"):
             llm_errors.append("planner: LLM budget exhausted")
@@ -1916,6 +1942,7 @@ def _execute_plan_cycle(
                 plan.allow_recon_loop,
                 plan.max_tasks,
                 autonomous=plan.orchestration_mode == "autonomous",
+                skip_validation=lab_skip_validation,
             )
         else:
             payload = {
@@ -1923,9 +1950,7 @@ def _execute_plan_cycle(
                 "project_snapshot": _project_snapshot(session, project),
                 "recon": recon_service.recon_planning_context(session, project),
                 "research": research_service.research_planning_context(session, project),
-                "validation": validation_service.validation_planning_context(
-                    session, project
-                ),
+                "validation": validation_service.validation_planning_context(session, project),
                 "objective": plan.objective,
                 "max_tasks": plan.max_tasks,
                 "allow_recon_loop": plan.allow_recon_loop,
@@ -1942,6 +1967,13 @@ def _execute_plan_cycle(
                     "mode executes within scope/policy gates); use "
                     "recon/research/validation gaps to prioritize and replan within limits. "
                     "Never expand scope or self-approve."
+                    + (
+                        " LAB EXPERIMENT FLAG ACTIVE: skip validation_suite and all "
+                        "validation agents; order research_suite directly before "
+                        "exploitation_suite."
+                        if lab_skip_validation
+                        else ""
+                    )
                 ),
             }
             try:
@@ -1961,6 +1993,7 @@ def _execute_plan_cycle(
                     plan.allow_recon_loop,
                     plan.max_tasks,
                     autonomous=plan.orchestration_mode == "autonomous",
+                    skip_validation=lab_skip_validation,
                 )
             else:
                 try:
@@ -2030,9 +2063,7 @@ def _execute_plan_cycle(
         )
         session.commit()
     else:
-        awaiting = next(
-            (task for task in plan.tasks if task.status == "awaiting_approval"), None
-        )
+        awaiting = next((task for task in plan.tasks if task.status == "awaiting_approval"), None)
         if awaiting is not None:
             _settle_awaiting_task(
                 session,
@@ -2040,9 +2071,7 @@ def _execute_plan_cycle(
                 plan=plan,
                 task=awaiting,
                 actor_id=actor_id,
-                provider=_budget_provider_for_task(
-                    provider, budget_ledger, awaiting.task_type
-                ),
+                provider=_budget_provider_for_task(provider, budget_ledger, awaiting.task_type),
             )
             if awaiting.status == "awaiting_approval":
                 plan.status = "awaiting_approval"
@@ -2051,9 +2080,7 @@ def _execute_plan_cycle(
                 session.flush()
             elif awaiting.status in ("blocked", "failed", "cancelled"):
                 plan.status = "failed" if awaiting.status == "failed" else "blocked"
-                plan.stop_reason = (
-                    "task_failed" if awaiting.status == "failed" else "task_blocked"
-                )
+                plan.stop_reason = "task_failed" if awaiting.status == "failed" else "task_blocked"
                 plan.error = awaiting.error
                 plan.finished_at = utcnow()
                 plan.updated_at = utcnow()
@@ -2254,9 +2281,7 @@ def _execute_plan_cycle(
                         for task in ordered:
                             if task.status in ("pending", "awaiting_approval"):
                                 if task.task_type == "recon_loop" and task.loop_run_id:
-                                    loop_run = loops_service.get_loop_run(
-                                        session, task.loop_run_id
-                                    )
+                                    loop_run = loops_service.get_loop_run(session, task.loop_run_id)
                                     if loop_run.status not in (
                                         "completed",
                                         "blocked",
@@ -2311,11 +2336,7 @@ def _execute_plan_cycle(
                             actor_id=actor_id,
                             outcome="await_approval",
                             reason="approval_required",
-                            extra={
-                                "awaiting_task_ids": [
-                                    task.id for task in awaiting_tasks
-                                ]
-                            },
+                            extra={"awaiting_task_ids": [task.id for task in awaiting_tasks]},
                         )
                         session.flush()
                         record_audit_event(
@@ -2329,9 +2350,7 @@ def _execute_plan_cycle(
                                 "plan_id": plan.id,
                                 "task_ids": [task.id for task in awaiting_tasks],
                                 "loop_run_ids": [
-                                    task.loop_run_id
-                                    for task in awaiting_tasks
-                                    if task.loop_run_id
+                                    task.loop_run_id for task in awaiting_tasks if task.loop_run_id
                                 ],
                             },
                         )
@@ -2347,20 +2366,16 @@ def _execute_plan_cycle(
                         )
                         plan.status = (
                             "failed"
-                            if failed_task is not None
-                            and failed_task.status == "failed"
+                            if failed_task is not None and failed_task.status == "failed"
                             else "blocked"
                         )
                         plan.stop_reason = (
                             "task_failed"
-                            if failed_task is not None
-                            and failed_task.status == "failed"
+                            if failed_task is not None and failed_task.status == "failed"
                             else "task_blocked"
                         )
                         plan.error = (
-                            failed_task.error
-                            if failed_task is not None
-                            else "Plan stopped"
+                            failed_task.error if failed_task is not None else "Plan stopped"
                         )
                         plan.finished_at = utcnow()
                         plan.updated_at = utcnow()
@@ -2373,9 +2388,7 @@ def _execute_plan_cycle(
                             reason=plan.stop_reason or plan.status,
                             extra={
                                 "error": plan.error,
-                                "failed_task_id": (
-                                    failed_task.id if failed_task else None
-                                ),
+                                "failed_task_id": (failed_task.id if failed_task else None),
                             },
                         )
                         session.flush()
@@ -2445,10 +2458,7 @@ def _execute_plan_cycle(
                         replan_block_reason = "task_limit_reached"
                     elif plan.cycle_count >= plan.max_cycles:
                         replan_block_reason = "cycle_limit_reached"
-                    elif (
-                        plan.deadline_at is not None
-                        and _as_utc(plan.deadline_at) <= now
-                    ):
+                    elif plan.deadline_at is not None and _as_utc(plan.deadline_at) <= now:
                         replan_block_reason = "deadline_exceeded"
                     else:
                         added_tasks, replan_mode = _append_replan_tasks(
@@ -2470,9 +2480,7 @@ def _execute_plan_cycle(
                                 observation=observation,
                                 extra={
                                     "replan_mode": replan_mode,
-                                    "added_task_ids": [
-                                        task.id for task in added_tasks
-                                    ],
+                                    "added_task_ids": [task.id for task in added_tasks],
                                 },
                             )
                             plan.status = "running"
@@ -2482,9 +2490,7 @@ def _execute_plan_cycle(
                             plan.updated_at = utcnow()
                             session.flush()
                             session.commit()
-                            ordered = sorted(
-                                plan.tasks, key=lambda item: item.order_index
-                            )
+                            ordered = sorted(plan.tasks, key=lambda item: item.order_index)
                             by_id = {task.id: task for task in ordered}
                             continue
                         replan_block_reason = "no_new_tasks"
@@ -2594,6 +2600,7 @@ def _execute_plan_cycle(
 
     return _finalize_cycle(
         session,
+        settings=settings,
         plan=plan,
         actor_id=actor_id,
         is_resume=is_resume,
@@ -2662,14 +2669,11 @@ def create_assessment_plan(
         )
         session.commit()
         raise ValidationError(
-            "Plan preflight failed for active tasks: "
-            + ", ".join(preflight["issues"]),
+            "Plan preflight failed for active tasks: " + ", ".join(preflight["issues"]),
             code="plan_preflight_failed",
         )
     start_base = (
-        scheduled_utc
-        if scheduled_utc is not None and scheduled_utc > utcnow()
-        else utcnow()
+        scheduled_utc if scheduled_utc is not None and scheduled_utc > utcnow() else utcnow()
     )
     deadline_at = start_base + timedelta(minutes=settings.plans.max_runtime_minutes)
     cleaned_objective = objective.strip() if isinstance(objective, str) else None
@@ -2706,9 +2710,7 @@ def create_assessment_plan(
                 "max_replans": plan.max_replans,
                 "max_task_retries": plan.max_task_retries,
                 "require_evidence_validation": plan.require_evidence_validation,
-                "deadline_at": (
-                    plan.deadline_at.isoformat() if plan.deadline_at else None
-                ),
+                "deadline_at": (plan.deadline_at.isoformat() if plan.deadline_at else None),
             },
         },
     )

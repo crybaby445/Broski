@@ -109,6 +109,7 @@ def build_snapshot(
     *,
     llm_budget: dict[str, Any] | None = None,
     recon_approval_policy: str | None = None,
+    exploitation_requires_validation: bool = True,
 ) -> dict[str, Any]:
     authorization = (
         _authorization_snapshot(project.authorization)
@@ -134,6 +135,7 @@ def build_snapshot(
             else project.default_recon_approval_policy
         ),
         "llm_budget": llm_budget,
+        "exploitation_requires_validation": exploitation_requires_validation,
         "authorization": authorization,
         "scope_rules": scope_rules,
     }
@@ -162,6 +164,8 @@ def assessment_snapshot(assessment: Assessment) -> dict[str, Any]:
         "config_hash": assessment.config_hash,
         "exploitation_mode": assessment.exploitation_mode,
         "recon_approval_policy": assessment.recon_approval_policy,
+        "exploitation_requires_validation": assessment.exploitation_requires_validation,
+        "lab_allow_llm_poc": assessment.lab_allow_llm_poc,
         "orchestration_mode": assessment.orchestration_mode,
         "max_tasks": assessment.max_tasks,
         "allow_recon_loop": assessment.allow_recon_loop,
@@ -231,11 +235,13 @@ def _apply_snapshot(
     *,
     llm_budget: dict[str, Any] | None = None,
     recon_approval_policy: str | None = None,
+    exploitation_requires_validation: bool = True,
 ) -> None:
     snapshot = build_snapshot(
         project,
         llm_budget=llm_budget,
         recon_approval_policy=recon_approval_policy,
+        exploitation_requires_validation=exploitation_requires_validation,
     )
     assessment.authorization_snapshot = snapshot["authorization"]
     assessment.scope_snapshot = snapshot["scope_rules"]
@@ -257,6 +263,11 @@ def refresh_draft_assessment_snapshot(
         project,
         llm_budget=(assessment.config_snapshot or {}).get("llm_budget"),
         recon_approval_policy=assessment.recon_approval_policy,
+        exploitation_requires_validation=(
+            assessment.exploitation_requires_validation
+            if hasattr(assessment, "exploitation_requires_validation")
+            else True
+        ),
     )
     if project.goal:
         assessment.goals_snapshot = [project.goal]
@@ -280,6 +291,8 @@ def create_assessment(
     allow_recon_loop: bool | None = None,
     llm_budget: Any = None,
     recon_approval_policy: str | None = None,
+    exploitation_requires_validation: bool = True,
+    lab_allow_llm_poc: bool = False,
     status: str = "draft",
     ensure_snapshot: bool = True,
     commit: bool = True,
@@ -311,9 +324,7 @@ def create_assessment(
     else:
         normalized_mode = "copilot"
     normalized_orchestration = (
-        (orchestration_mode or project.default_orchestration_mode or "autonomous")
-        .strip()
-        .lower()
+        (orchestration_mode or project.default_orchestration_mode or "autonomous").strip().lower()
     )
     if normalized_orchestration not in ("standard", "autonomous"):
         raise ValidationError(
@@ -324,9 +335,7 @@ def create_assessment(
         int(max_tasks) if max_tasks is not None else int(project.default_max_tasks or 8)
     )
     if not 1 <= resolved_max_tasks <= 12:
-        raise ValidationError(
-            "max_tasks must be between 1 and 12", code="invalid_plan_config"
-        )
+        raise ValidationError("max_tasks must be between 1 and 12", code="invalid_plan_config")
     resolved_recon = (
         bool(allow_recon_loop)
         if allow_recon_loop is not None
@@ -337,9 +346,7 @@ def create_assessment(
         if recon_approval_policy is not None
         else project.default_recon_approval_policy
     )
-    resolved_goal = (
-        objective.strip() if isinstance(objective, str) and objective.strip() else None
-    )
+    resolved_goal = objective.strip() if isinstance(objective, str) and objective.strip() else None
     if resolved_goal is None and goals:
         first_goal = str(goals[0]).strip() if goals else ""
         resolved_goal = first_goal or None
@@ -349,9 +356,7 @@ def create_assessment(
     resolved_objective = resolved_goal
     normalized_llm_budget = normalize_assessment_llm_budget(llm_budget)
     max_run_number = session.scalar(
-        select(func.max(Assessment.run_number)).where(
-            Assessment.project_id == project_id
-        )
+        select(func.max(Assessment.run_number)).where(Assessment.project_id == project_id)
     )
     run_number = int(max_run_number or 0) + 1
     assessment = Assessment(
@@ -364,6 +369,8 @@ def create_assessment(
         goals_snapshot=resolved_goals,
         exploitation_mode=normalized_mode,
         recon_approval_policy=resolved_recon_approval_policy,
+        exploitation_requires_validation=bool(exploitation_requires_validation),
+        lab_allow_llm_poc=bool(lab_allow_llm_poc),
         orchestration_mode=normalized_orchestration,
         max_tasks=resolved_max_tasks,
         allow_recon_loop=resolved_recon,
@@ -374,6 +381,7 @@ def create_assessment(
         project,
         llm_budget=normalized_llm_budget,
         recon_approval_policy=resolved_recon_approval_policy,
+        exploitation_requires_validation=bool(exploitation_requires_validation),
     )
     session.add(assessment)
     session.flush()
@@ -429,6 +437,31 @@ def update_assessment_status(
     return assessment
 
 
+def refresh_assessment_policy_snapshot(
+    session: Session, project: AssessmentProject
+) -> Assessment | None:
+    """Refresh the latest active assessment policy snapshot after an approved scope change."""
+    assessment = latest_assessment(session, project.id)
+    if assessment is None:
+        return None
+    if assessment.status in ("completed", "cancelled", "failed"):
+        return assessment
+    session.flush()
+    session.expire(project, ["authorization", "scope_rules"])
+    _apply_snapshot(
+        assessment,
+        project,
+        llm_budget=(assessment.config_snapshot or {}).get("llm_budget"),
+        recon_approval_policy=assessment.recon_approval_policy,
+        exploitation_requires_validation=bool(
+            getattr(assessment, "exploitation_requires_validation", True)
+        ),
+    )
+    assessment.updated_at = utcnow()
+    session.flush()
+    return assessment
+
+
 def assessment_context_for(assessment: Assessment) -> AssessmentContext:
     config = assessment.config_snapshot or {}
     return AssessmentContext(
@@ -443,6 +476,10 @@ def assessment_context_for(assessment: Assessment) -> AssessmentContext:
             or config.get("recon_approval_policy")
             or DEFAULT_RECON_APPROVAL_POLICY
         ),
+        exploitation_requires_validation=bool(
+            getattr(assessment, "exploitation_requires_validation", True)
+        ),
+        lab_allow_llm_poc=bool(getattr(assessment, "lab_allow_llm_poc", False)),
         objective=assessment.objective,
         goals=tuple(assessment.goals_snapshot or []),
     )

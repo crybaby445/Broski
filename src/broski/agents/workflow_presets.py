@@ -110,6 +110,14 @@ WORKFLOW_PRESETS: dict[str, WorkflowPreset] = {
         description="Confirmed-only exploitation sweep (hard validation precondition).",
         steps=(PresetStep("exploitation_sweep"),),
     ),
+    "autonomous_lab_command": WorkflowPreset(
+        id="autonomous_lab_command",
+        description=(
+            "LAB ONLY: execute an explicitly supplied command in a disposable sandbox "
+            "when the latest assessment enables lab_allow_llm_poc."
+        ),
+        steps=(PresetStep("autonomous_lab_command"),),
+    ),
 }
 
 PLAN_TASK_CAPABILITIES: dict[str, str] = {
@@ -141,6 +149,7 @@ PLAN_TASK_CAPABILITIES: dict[str, str] = {
     "validation_strategy": "validation_evidence",
     "validation_suite": "validation_evidence",
     "exploitation_suite": "exploitation_sweep",
+    "lab_command": "autonomous_lab_command",
     "report_generate": "reporting_draft",
 }
 

@@ -185,9 +185,7 @@ def _authorization_lines(project: Any) -> list[str]:
             ]
             for rule in project.scope_rules
         ]
-        lines.extend(
-            _markdown_table(["Action", "Target", "Ports", "Protocols", "Methods"], rows)
-        )
+        lines.extend(_markdown_table(["Action", "Target", "Ports", "Protocols", "Methods"], rows))
         lines.append("")
     else:
         lines.append("No scope rules are configured.")
@@ -256,9 +254,7 @@ def _flagged_lines(flagged: list[Finding]) -> list[str]:
                 _asset_label(finding),
             ]
         )
-    lines.extend(
-        _markdown_table(["Finding", "Validation", "Priority", "Asset"], rows)
-    )
+    lines.extend(_markdown_table(["Finding", "Validation", "Priority", "Asset"], rows))
     lines.append("")
     return lines
 
@@ -351,9 +347,7 @@ def _research_lines(research_data: dict[str, Any]) -> list[str]:
     lines.append(f"- **Research items:** {len(items)}")
     cves = sorted({cve for item in items for cve in (item.get("cve_refs") or [])})
     lines.append(f"- **CVE references:** {', '.join(cves) if cves else 'none'}")
-    exploitation_count = sum(
-        1 for item in items if item.get("research_type") == "exploitation"
-    )
+    exploitation_count = sum(1 for item in items if item.get("research_type") == "exploitation")
     lines.append(f"- **Exploitation context items:** {exploitation_count}")
     lines.append("")
     if items:
@@ -398,9 +392,7 @@ def _research_lines(research_data: dict[str, Any]) -> list[str]:
                     lines.append(f"- {step}")
                 lines.append("")
             context_text = (
-                details.get("exploitation_context")
-                if isinstance(details, dict)
-                else None
+                details.get("exploitation_context") if isinstance(details, dict) else None
             )
             if isinstance(context_text, str) and context_text:
                 lines.extend([f"**Exploitation context:** {context_text}", ""])
@@ -495,6 +487,40 @@ def _exploitation_lines(exploitation_data: dict[str, Any]) -> list[str]:
         lines.append("")
     else:
         lines.extend(["No exploitation requests recorded.", ""])
+    artifact_executions = exploitation_data.get("artifact_executions") or []
+    if artifact_executions:
+        lines.extend(["### Approved artifact executions", ""])
+        rows = [
+            [
+                item.get("title") or "",
+                ", ".join(item.get("cve_refs") or []) or "-",
+                str(item.get("sha256") or "")[:12],
+                f"{item.get('target') or ''}:{item.get('port') or ''}",
+                str(item.get("status") or ""),
+                str(item.get("evidence_id") or ""),
+            ]
+            for item in artifact_executions[:100]
+        ]
+        lines.extend(
+            _markdown_table(
+                ["Research item", "CVEs", "Artifact", "Target", "Status", "Evidence"],
+                rows,
+            )
+        )
+        lines.append("")
+    blocked = exploitation_data.get("blocked_reasons") or []
+    if blocked:
+        lines.extend(["### Exploitation blocked / skipped reasons", ""])
+        rows = [
+            [
+                item.get("title") or "",
+                ", ".join(item.get("cve_refs") or []) or "-",
+                str(item.get("reason") or ""),
+            ]
+            for item in blocked[:100]
+        ]
+        lines.extend(_markdown_table(["Research item", "CVEs", "Reason"], rows))
+        lines.append("")
     return lines
 
 
@@ -539,12 +565,8 @@ def _build_technical(
         if finding.cvss_vector:
             cvss = f"{cvss} (`{finding.cvss_vector}`)"
         lines.append(f"- **CVSS:** {cvss}")
-        lines.append(
-            f"- **Evidence IDs:** {', '.join(finding.evidence_ids or []) or 'none'}"
-        )
-        lines.append(
-            f"- **Source:** {finding.source} ({finding.source_name or 'unknown'})"
-        )
+        lines.append(f"- **Evidence IDs:** {', '.join(finding.evidence_ids or []) or 'none'}")
+        lines.append(f"- **Source:** {finding.source} ({finding.source_name or 'unknown'})")
         lines.append("")
         if finding.description:
             lines.extend([finding.description, ""])
@@ -608,9 +630,7 @@ def _build_executive(
                 ]
             )
         lines.extend(
-            _markdown_table(
-                ["Finding", "Severity", "Priority", "Validation", "Asset"], rows
-            )
+            _markdown_table(["Finding", "Severity", "Priority", "Validation", "Asset"], rows)
         )
     else:
         lines.append("No findings recorded.")
@@ -663,15 +683,9 @@ def _build_attack_surface(
     gaps: list[str] = []
     for asset in assets:
         details = asset.details or {}
-        missing = [
-            label
-            for label in ("criticality", "exposure")
-            if not details.get(label)
-        ]
+        missing = [label for label in ("criticality", "exposure") if not details.get(label)]
         if missing:
-            gaps.append(
-                f"- **{asset.identifier}:** missing {', '.join(missing)} information."
-            )
+            gaps.append(f"- **{asset.identifier}:** missing {', '.join(missing)} information.")
     if gaps:
         lines.extend(gaps)
     else:
@@ -766,9 +780,7 @@ def _build_remediation(*, header: list[str], findings: list[Finding]) -> str:
             ]
             for finding in group
         ]
-        lines.extend(
-            _markdown_table(["Finding", "Asset", "Validation", "Recommendation"], rows)
-        )
+        lines.extend(_markdown_table(["Finding", "Asset", "Validation", "Recommendation"], rows))
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -803,8 +815,7 @@ def markdown_to_html(markdown: str) -> str:
         body = table_rows[1:]
         cells = "".join(f"<th>{inline(cell)}</th>" for cell in header)
         body_html = "".join(
-            "<tr>" + "".join(f"<td>{inline(cell)}</td>" for cell in row) + "</tr>"
-            for row in body
+            "<tr>" + "".join(f"<td>{inline(cell)}</td>" for cell in row) + "</tr>" for row in body
         )
         output.append(f"<table><thead><tr>{cells}</tr></thead><tbody>{body_html}</tbody></table>")
         table_rows = []
@@ -877,11 +888,7 @@ def get_report(session: Session, report_id: str) -> Report:
 
 
 def list_reports(session: Session, *, project_id: str) -> list[Report]:
-    stmt = (
-        select(Report)
-        .where(Report.project_id == project_id)
-        .order_by(Report.created_at.desc())
-    )
+    stmt = select(Report).where(Report.project_id == project_id).order_by(Report.created_at.desc())
     return list(session.scalars(stmt))
 
 
@@ -907,13 +914,9 @@ def generate_report(
     recon_coverage = recon_service.list_coverage(session, project_id=project.id)
     recon_leads = recon_service.list_leads(session, project_id=project.id)
     recon_gaps = recon_service.derive_recon_gaps(session, project)
-    research_items = research_service.list_research_items(
-        session, project_id=project.id
-    )
+    research_items = research_service.list_research_items(session, project_id=project.id)
     research_gaps = research_service.derive_research_gaps(session, project)
-    validation_records = validation_service.list_validation_records(
-        session, project_id=project.id
-    )
+    validation_records = validation_service.list_validation_records(session, project_id=project.id)
     validation_gaps = validation_service.derive_validation_gaps(session, project)
     validation_data: dict[str, Any] = {
         "records": [
@@ -921,11 +924,7 @@ def generate_report(
                 "id": record.id,
                 "research_item_id": record.research_item_id,
                 "research_title": next(
-                    (
-                        item.title
-                        for item in research_items
-                        if item.id == record.research_item_id
-                    ),
+                    (item.title for item in research_items if item.id == record.research_item_id),
                     record.research_item_id,
                 ),
                 "verdict": record.verdict,
@@ -937,9 +936,7 @@ def generate_report(
             }
             for record in validation_records[:100]
         ],
-        "by_verdict": dict(
-            Counter(record.verdict for record in validation_records)
-        ),
+        "by_verdict": dict(Counter(record.verdict for record in validation_records)),
         "gaps": validation_gaps,
     }
     exploitation_requests = exploitation_service.list_exploitation_requests(
@@ -960,9 +957,29 @@ def generate_report(
             }
             for request in exploitation_requests[:100]
         ],
-        "by_status": dict(
-            Counter(request.status for request in exploitation_requests)
-        ),
+        "by_status": dict(Counter(request.status for request in exploitation_requests)),
+        "artifact_executions": [
+            {
+                "research_item_id": item.id,
+                "title": item.title,
+                "cve_refs": list(item.cve_refs or []),
+                **execution,
+            }
+            for item in research_items
+            if isinstance(item.details, dict)
+            and isinstance(item.details.get("artifact_execution"), dict)
+            for execution in [item.details["artifact_execution"]]
+        ],
+        "blocked_reasons": [
+            {
+                "research_item_id": item.id,
+                "title": item.title,
+                "cve_refs": list(item.cve_refs or []),
+                "reason": (item.details or {}).get("exploitation_blocked_reason"),
+            }
+            for item in research_items
+            if isinstance(item.details, dict) and item.details.get("exploitation_blocked_reason")
+        ],
     }
     recon_data: dict[str, Any] = {
         "endpoints": [
@@ -1100,9 +1117,9 @@ def generate_report(
             "recon_leads": len(recon_leads),
         },
         "recon": {
-            "coverage_by_method": recon_service.recon_snapshot(
-                session, project
-            )["coverage_by_method"],
+            "coverage_by_method": recon_service.recon_snapshot(session, project)[
+                "coverage_by_method"
+            ],
             "gap_codes": [gap.get("code") for gap in recon_gaps],
             "coverage": recon_data["coverage"],
             "leads": recon_data["leads"],

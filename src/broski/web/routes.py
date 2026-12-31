@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,7 @@ from broski.domain import acl
 from broski.domain import agent_campaigns as agent_campaigns_service
 from broski.domain import assessments as assessments_service
 from broski.domain import evidence as evidence_service
+from broski.domain import exploit_review as exploit_review_service
 from broski.domain import exploitation as exploitation_service
 from broski.domain import findings as findings_service
 from broski.domain import ingestion as ingestion_service
@@ -67,7 +69,7 @@ from broski.domain.agent_trace import (
     campaign_trace,
     provenance_graph,
 )
-from broski.domain.audit import list_audit_events
+from broski.domain.audit import list_audit_events, record_audit_event
 from broski.domain.exploit_catalog import catalog_snapshot
 from broski.domain.llm_budget import (
     AssessmentBudgetProvider,
@@ -219,8 +221,7 @@ COLLECTION_META: dict[str, tuple[str, str]] = {
     ),
     "validation": (
         "Validation",
-        "Evidence-based confirmation and refutation of research items across "
-        "accessible projects.",
+        "Evidence-based confirmation and refutation of research items across accessible projects.",
     ),
     "exploitation": (
         "Exploitation approvals",
@@ -238,18 +239,12 @@ COLLECTION_META: dict[str, tuple[str, str]] = {
 }
 
 
-def _accessible_projects(
-    session: Session, request: Request
-) -> list[Any]:
+def _accessible_projects(session: Session, request: Request) -> list[Any]:
     auth = getattr(request.state, "auth", None)
-    return acl.filter_accessible_projects(
-        session, project_service.list_projects(session), auth
-    )
+    return acl.filter_accessible_projects(session, project_service.list_projects(session), auth)
 
 
-def _paginate(
-    items: list[Any], *, page: int, per_page: int
-) -> tuple[list[Any], dict[str, Any]]:
+def _paginate(items: list[Any], *, page: int, per_page: int) -> tuple[list[Any], dict[str, Any]]:
     total = len(items)
     pages = max(1, math.ceil(total / per_page))
     current = min(max(page, 1), pages)
@@ -276,12 +271,8 @@ def _safe_next(value: str | None, fallback: str) -> str:
 def _phase_redirect(request: Request, project_id: str, anchor: str) -> RedirectResponse:
     assessment_id = request.query_params.get("assessment_id")
     if assessment_id:
-        return RedirectResponse(
-            url=f"/assessments/{assessment_id}", status_code=303
-        )
-    return RedirectResponse(
-        url=f"/projects/{project_id}#{anchor}", status_code=303
-    )
+        return RedirectResponse(url=f"/assessments/{assessment_id}", status_code=303)
+    return RedirectResponse(url=f"/projects/{project_id}#{anchor}", status_code=303)
 
 
 def _render_collection(
@@ -313,15 +304,11 @@ def _render_projects(
     status_code: int = 200,
 ) -> Response:
     auth = getattr(request.state, "auth", None)
-    projects = acl.filter_accessible_projects(
-        session, project_service.list_projects(session), auth
-    )
+    projects = acl.filter_accessible_projects(session, project_service.list_projects(session), auth)
     allowed = acl.accessible_project_ids(session, auth)
     assessments = list(
         session.scalars(
-            select(Assessment).order_by(
-                Assessment.created_at.desc(), Assessment.run_number.desc()
-            )
+            select(Assessment).order_by(Assessment.created_at.desc(), Assessment.run_number.desc())
         )
     )
     if allowed is not None:
@@ -329,9 +316,7 @@ def _render_projects(
     latest_by_project: dict[str, Any] = {}
     counts_by_project: dict[str, int] = {}
     for item in assessments:
-        counts_by_project[item.project_id] = (
-            counts_by_project.get(item.project_id, 0) + 1
-        )
+        counts_by_project[item.project_id] = counts_by_project.get(item.project_id, 0) + 1
         latest_by_project.setdefault(item.project_id, item)
     project_rows = [
         {
@@ -399,15 +384,11 @@ def _render_dashboard(
     status_code: int = 200,
 ) -> Response:
     auth = getattr(request.state, "auth", None)
-    projects = acl.filter_accessible_projects(
-        session, project_service.list_projects(session), auth
-    )
+    projects = acl.filter_accessible_projects(session, project_service.list_projects(session), auth)
     allowed = acl.accessible_project_ids(session, auth)
     assessments = list(
         session.scalars(
-            select(Assessment).order_by(
-                Assessment.created_at.desc(), Assessment.run_number.desc()
-            )
+            select(Assessment).order_by(Assessment.created_at.desc(), Assessment.run_number.desc())
         )
     )
     if allowed is not None:
@@ -430,9 +411,7 @@ def _render_dashboard(
         "assessments": len(assessments),
         "findings": _count(Finding),
         "evidence": _count(Evidence),
-        "pending_approvals": _count(
-            ApprovalRequest, ApprovalRequest.status == "pending"
-        ),
+        "pending_approvals": _count(ApprovalRequest, ApprovalRequest.status == "pending"),
         "active": len(
             [
                 item
@@ -465,14 +444,10 @@ def _nuclei_template_context(request: Request) -> dict[str, Any]:
             "nuclei_severities": _NUCLEI_SEVERITIES,
             "nuclei_template_warnings": ["Application settings unavailable"],
         }
-    catalog = discover_nuclei_templates(
-        resolve_repo_path(settings.tools.nuclei_templates_dir)
-    )
+    catalog = discover_nuclei_templates(resolve_repo_path(settings.tools.nuclei_templates_dir))
     return {
         "nuclei_templates": catalog.templates,
-        "nuclei_tags": sorted(
-            {tag for template in catalog.templates for tag in template.tags}
-        ),
+        "nuclei_tags": sorted({tag for template in catalog.templates for tag in template.tags}),
         "nuclei_severities": _NUCLEI_SEVERITIES,
         "nuclei_template_warnings": catalog.warnings,
     }
@@ -488,9 +463,7 @@ def _render_project_detail(
     loop_notice: dict[str, str] | None = None,
 ) -> Response:
     project = project_service.get_project(session, project_id)
-    with assessments_service.use_latest_assessment(
-        session, project_id
-    ) as current_assessment:
+    with assessments_service.use_latest_assessment(session, project_id) as current_assessment:
         return _render_project_detail_inner(
             request,
             session,
@@ -524,35 +497,28 @@ def _render_project_detail_inner(
     reports = reports_service.list_reports(session, project_id=project_id)
     loop_runs = loops_service.list_loop_runs(session, project_id=project_id)
     plans = plans_service.list_plans(session, project_id=project_id)
-    agent_campaigns = agent_campaigns_service.list_campaigns(
-        session, project_id=project_id
-    )
+    agent_campaigns = agent_campaigns_service.list_campaigns(session, project_id=project_id)
     members = acl.list_project_members(session, project_id)
     recon_endpoints = recon_service.list_endpoints(session, project_id=project_id)
     recon_coverage = recon_service.list_coverage(session, project_id=project_id)
     recon_leads = recon_service.list_leads(session, project_id=project_id)
     recon_gaps = recon_service.derive_recon_gaps(session, project)
+    from broski.domain import target_requests as target_requests_service
+
+    target_requests = target_requests_service.list_target_requests(session, project_id=project_id)
     research_snapshot = research_service.research_snapshot(session, project)
-    research_items = research_service.list_research_items(
-        session, project_id=project_id
-    )
+    research_items = research_service.list_research_items(session, project_id=project_id)
     validation_snapshot = validation_service.validation_snapshot(session, project)
-    validation_records = validation_service.list_validation_records(
-        session, project_id=project_id
-    )
+    validation_records = validation_service.list_validation_records(session, project_id=project_id)
     research_title_by_id = {item.id: item.title for item in research_items}
-    validation_by_research = {
-        record.research_item_id: record for record in validation_records
-    }
+    validation_by_research = {record.research_item_id: record for record in validation_records}
     confirmed_validation_records = [
         record for record in validation_records if record.verdict == "confirmed"
     ]
     exploitation_requests = exploitation_service.list_exploitation_requests(
         session, project_id=project_id
     )
-    exploitation_snapshot = exploitation_service.exploitation_snapshot(
-        session, project
-    )
+    exploitation_snapshot = exploitation_service.exploitation_snapshot(session, project)
     priority_counts: dict[str, int] = {}
     for finding in findings:
         priority = (
@@ -597,6 +563,7 @@ def _render_project_detail_inner(
             "recon_coverage": recon_coverage,
             "recon_leads": recon_leads,
             "recon_gaps": recon_gaps,
+            "target_requests": target_requests,
             "research_snapshot": research_snapshot,
             "research_items": research_items,
             "research_gaps": research_snapshot.get("gaps", []),
@@ -763,9 +730,7 @@ def _render_finding_detail(
     project = project_service.get_project(session, finding.project_id)
     evidence_by_id = {
         item.id: item
-        for item in evidence_service.list_evidence(
-            session, project_id=finding.project_id
-        )
+        for item in evidence_service.list_evidence(session, project_id=finding.project_id)
     }
     linked_evidence = [
         evidence_by_id[evidence_id]
@@ -773,9 +738,7 @@ def _render_finding_detail(
         if evidence_id in evidence_by_id
     ]
     missing_evidence_ids = [
-        evidence_id
-        for evidence_id in finding.evidence_ids
-        if evidence_id not in evidence_by_id
+        evidence_id for evidence_id in finding.evidence_ids if evidence_id not in evidence_by_id
     ]
     return templates.TemplateResponse(
         request,
@@ -805,15 +768,11 @@ def _render_research_detail(
     project = project_service.get_project(session, item.project_id)
     evidence_by_id = {
         evidence.id: evidence
-        for evidence in evidence_service.list_evidence(
-            session, project_id=item.project_id
-        )
+        for evidence in evidence_service.list_evidence(session, project_id=item.project_id)
     }
     finding_by_id = {
         finding.id: finding
-        for finding in findings_service.list_findings(
-            session, project_id=item.project_id
-        )
+        for finding in findings_service.list_findings(session, project_id=item.project_id)
     }
     linked_evidence = [
         evidence_by_id[evidence_id]
@@ -821,19 +780,13 @@ def _render_research_detail(
         if evidence_id in evidence_by_id
     ]
     linked_findings = [
-        finding_by_id[finding_id]
-        for finding_id in item.finding_ids
-        if finding_id in finding_by_id
+        finding_by_id[finding_id] for finding_id in item.finding_ids if finding_id in finding_by_id
     ]
     missing_evidence_ids = [
-        evidence_id
-        for evidence_id in item.evidence_ids
-        if evidence_id not in evidence_by_id
+        evidence_id for evidence_id in item.evidence_ids if evidence_id not in evidence_by_id
     ]
     missing_finding_ids = [
-        finding_id
-        for finding_id in item.finding_ids
-        if finding_id not in finding_by_id
+        finding_id for finding_id in item.finding_ids if finding_id not in finding_by_id
     ]
     validation_record = validation_service.get_validation_record_for_item(
         session, project_id=item.project_id, research_item_id=item.id
@@ -876,15 +829,11 @@ def _render_validation_detail(
     item = research_service.get_research_item(session, record.research_item_id)
     evidence_by_id = {
         evidence.id: evidence
-        for evidence in evidence_service.list_evidence(
-            session, project_id=record.project_id
-        )
+        for evidence in evidence_service.list_evidence(session, project_id=record.project_id)
     }
     finding_by_id = {
         finding.id: finding
-        for finding in findings_service.list_findings(
-            session, project_id=record.project_id
-        )
+        for finding in findings_service.list_findings(session, project_id=record.project_id)
     }
     linked_evidence = [
         evidence_by_id[evidence_id]
@@ -927,9 +876,7 @@ def _render_exploitation_detail(
     error: str | None = None,
     status_code: int = 200,
 ) -> Response:
-    exploitation_request = exploitation_service.get_exploitation_request(
-        session, request_id
-    )
+    exploitation_request = exploitation_service.get_exploitation_request(session, request_id)
     project = project_service.get_project(session, exploitation_request.project_id)
     validation_record = validation_service.get_validation_record(
         session, exploitation_request.validation_record_id
@@ -976,9 +923,7 @@ def _render_job_detail(
         {
             "job": job,
             "project": project,
-            "evidences": sorted(
-                job.evidences, key=lambda item: item.created_at, reverse=True
-            ),
+            "evidences": sorted(job.evidences, key=lambda item: item.created_at, reverse=True),
             "error": error,
         },
         status_code=status_code,
@@ -1079,9 +1024,7 @@ def _render_findings_page(
     project_names = {project.id: project.name for project in projects}
     findings: list[Any] = []
     for project in projects:
-        findings.extend(
-            findings_service.list_findings(session, project_id=project.id)
-        )
+        findings.extend(findings_service.list_findings(session, project_id=project.id))
     findings.sort(key=lambda item: item.created_at, reverse=True)
     findings, pagination = _paginate(findings, page=page, per_page=per_page)
     return _render_collection(
@@ -1102,9 +1045,7 @@ def ui_findings(
     per_page: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_session),
 ) -> Response:
-    return _render_findings_page(
-        request, session, page=page, per_page=per_page
-    )
+    return _render_findings_page(request, session, page=page, per_page=per_page)
 
 
 @router.get("/findings/{finding_id}", response_class=HTMLResponse)
@@ -1116,9 +1057,7 @@ def ui_finding_detail(
     try:
         return _render_finding_detail(request, session, finding_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/research", response_class=HTMLResponse)
@@ -1132,19 +1071,13 @@ def ui_research(
     project_names = {project.id: project.name for project in projects}
     research_items: list[Any] = []
     for project in projects:
-        research_items.extend(
-            research_service.list_research_items(session, project_id=project.id)
-        )
+        research_items.extend(research_service.list_research_items(session, project_id=project.id))
     research_items.sort(key=lambda item: item.first_seen, reverse=True)
-    research_items, pagination = _paginate(
-        research_items, page=page, per_page=per_page
-    )
+    research_items, pagination = _paginate(research_items, page=page, per_page=per_page)
     validation_by_research = {
         record.research_item_id: record
         for project in projects
-        for record in validation_service.list_validation_records(
-            session, project_id=project.id
-        )
+        for record in validation_service.list_validation_records(session, project_id=project.id)
     }
     return _render_collection(
         request,
@@ -1165,9 +1098,7 @@ def ui_research_detail(
     try:
         return _render_research_detail(request, session, research_item_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/validation", response_class=HTMLResponse)
@@ -1181,9 +1112,7 @@ def ui_validation(
     project_names = {project.id: project.name for project in projects}
     research_titles: dict[str, str] = {}
     for project in projects:
-        for item in research_service.list_research_items(
-            session, project_id=project.id
-        ):
+        for item in research_service.list_research_items(session, project_id=project.id):
             research_titles[item.id] = item.title
     records = [
         record
@@ -1211,9 +1140,7 @@ def ui_validation_detail(
     try:
         return _render_validation_detail(request, session, record_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/exploitation", response_class=HTMLResponse)
@@ -1237,9 +1164,7 @@ def ui_exploitation(
     research_titles = {
         item.id: item.title
         for project in projects
-        for item in research_service.list_research_items(
-            session, project_id=project.id
-        )
+        for item in research_service.list_research_items(session, project_id=project.id)
     }
     return _render_collection(
         request,
@@ -1260,9 +1185,7 @@ def ui_exploitation_detail(
     try:
         return _render_exploitation_detail(request, session, request_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/assets", response_class=HTMLResponse)
@@ -1279,13 +1202,9 @@ def ui_assets(
     services: list[Any] = []
     for project in projects:
         assets.extend(inventory_service.list_assets(session, project_id=project.id))
-        services.extend(
-            inventory_service.list_services(session, project_id=project.id)
-        )
+        services.extend(inventory_service.list_services(session, project_id=project.id))
     assets, assets_pagination = _paginate(assets, page=page, per_page=per_page)
-    services, services_pagination = _paginate(
-        services, page=services_page, per_page=per_page
-    )
+    services, services_pagination = _paginate(services, page=services_page, per_page=per_page)
     return _render_collection(
         request,
         "assets",
@@ -1308,9 +1227,7 @@ def ui_evidence(
     project_names = {project.id: project.name for project in projects}
     allowed = set(project_names)
     evidences = [
-        item
-        for item in evidence_service.list_evidence(session)
-        if item.project_id in allowed
+        item for item in evidence_service.list_evidence(session) if item.project_id in allowed
     ]
     evidences, pagination = _paginate(evidences, page=page, per_page=per_page)
     return _render_collection(
@@ -1330,13 +1247,9 @@ def ui_evidence_detail(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     try:
-        return _render_evidence_detail(
-            request, session, evidence_id, settings=settings
-        )
+        return _render_evidence_detail(request, session, evidence_id, settings=settings)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/evidence/{evidence_id}/download")
@@ -1354,16 +1267,12 @@ def ui_evidence_download(
             status_code=404,
         )
     media_type = (
-        "application/json"
-        if evidence.filename.endswith(".json")
-        else "text/plain; charset=utf-8"
+        "application/json" if evidence.filename.endswith(".json") else "text/plain; charset=utf-8"
     )
     return Response(
         content=path.read_bytes(),
         media_type=media_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{evidence.filename}"'
-        },
+        headers={"Content-Disposition": f'attachment; filename="{evidence.filename}"'},
     )
 
 
@@ -1378,18 +1287,10 @@ def ui_jobs(
     projects = _accessible_projects(session, request)
     project_names = {project.id: project.name for project in projects}
     allowed = set(project_names)
-    jobs = [
-        item for item in job_service.list_jobs(session) if item.project_id in allowed
-    ]
-    approvals = [
-        item
-        for item in job_service.list_approvals(session)
-        if item.project_id in allowed
-    ]
+    jobs = [item for item in job_service.list_jobs(session) if item.project_id in allowed]
+    approvals = [item for item in job_service.list_approvals(session) if item.project_id in allowed]
     jobs, jobs_pagination = _paginate(jobs, page=page, per_page=per_page)
-    approvals, approvals_pagination = _paginate(
-        approvals, page=approvals_page, per_page=per_page
-    )
+    approvals, approvals_pagination = _paginate(approvals, page=approvals_page, per_page=per_page)
     return _render_collection(
         request,
         "jobs",
@@ -1410,9 +1311,7 @@ def ui_job_detail(
     try:
         return _render_job_detail(request, session, job_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/plans", response_class=HTMLResponse)
@@ -1451,9 +1350,7 @@ def ui_campaigns(
     for project in projects:
         campaigns.extend(
             agent_campaigns_service.campaign_snapshot(campaign)
-            for campaign in agent_campaigns_service.list_campaigns(
-                session, project_id=project.id
-            )
+            for campaign in agent_campaigns_service.list_campaigns(session, project_id=project.id)
         )
     campaigns.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
     campaigns, pagination = _paginate(campaigns, page=page, per_page=per_page)
@@ -1475,9 +1372,7 @@ def ui_campaign_detail(
     try:
         return _render_campaign_detail(request, session, campaign_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.get("/loops", response_class=HTMLResponse)
@@ -1491,9 +1386,7 @@ def ui_loops(
     project_names = {project.id: project.name for project in projects}
     loop_runs: list[Any] = []
     for project in projects:
-        loop_runs.extend(
-            loops_service.list_loop_runs(session, project_id=project.id)
-        )
+        loop_runs.extend(loops_service.list_loop_runs(session, project_id=project.id))
     loop_runs.sort(key=lambda item: item.created_at, reverse=True)
     loop_runs, pagination = _paginate(loop_runs, page=page, per_page=per_page)
     return _render_collection(
@@ -1710,9 +1603,7 @@ async def ui_create_project(
         if not parsed_protocols:
             parsed_protocols = list(derived.get("protocols") or [])
         parsed_rate = _parse_optional_float(max_rate_per_second, "max_rate_per_second")
-        parsed_concurrency = _parse_optional_int(
-            max_concurrency, "max_concurrency"
-        )
+        parsed_concurrency = _parse_optional_int(max_concurrency, "max_concurrency")
         methods_list = list(methods)
         mode = method_mode.strip().lower()
         if mode == "all":
@@ -1734,22 +1625,12 @@ async def ui_create_project(
             len(exclude_protocols),
         )
         for index in range(exclude_count):
-            etype = (
-                exclude_target_type[index]
-                if index < len(exclude_target_type)
-                else ""
-            ).strip()
+            etype = (exclude_target_type[index] if index < len(exclude_target_type) else "").strip()
             evalue = (
-                exclude_target_value[index]
-                if index < len(exclude_target_value)
-                else ""
+                exclude_target_value[index] if index < len(exclude_target_value) else ""
             ).strip()
-            eports = (
-                exclude_ports[index] if index < len(exclude_ports) else ""
-            ).strip()
-            eprotos = (
-                exclude_protocols[index] if index < len(exclude_protocols) else ""
-            ).strip()
+            eports = (exclude_ports[index] if index < len(exclude_ports) else "").strip()
+            eprotos = (exclude_protocols[index] if index < len(exclude_protocols) else "").strip()
             if not any([etype, evalue, eports, eprotos]):
                 continue
             if not etype or not evalue:
@@ -1775,8 +1656,7 @@ async def ui_create_project(
                 and row["target_value"] == resolved_target_value
             ):
                 ports_block = not row["parsed_ports"] or (
-                    bool(parsed_ports)
-                    and set(parsed_ports or []) <= set(row["parsed_ports"])
+                    bool(parsed_ports) and set(parsed_ports or []) <= set(row["parsed_ports"])
                 )
                 protocols_block = not row["parsed_protocols"] or (
                     bool(parsed_protocols)
@@ -1799,9 +1679,7 @@ async def ui_create_project(
             }
             for row in exclude_rows
         ]
-        has_auth_inputs = any(
-            [authorizer.strip(), *authorized_values]
-        )
+        has_auth_inputs = any([authorizer.strip(), *authorized_values])
         has_scope_inputs = bool(
             resolved_target_type
             or resolved_target_value
@@ -1851,9 +1729,7 @@ async def ui_create_project(
             default_max_tasks=max_tasks_value,
             default_allow_recon_loop=default_allow_recon_loop.strip().lower() != "false",
             default_orchestration_mode=default_orchestration_mode.strip() or "autonomous",
-            default_recon_approval_policy=(
-                default_recon_approval_policy.strip() or "auto"
-            ),
+            default_recon_approval_policy=(default_recon_approval_policy.strip() or "auto"),
         )
         if has_auth_inputs:
             project_service.set_authorization(
@@ -1919,9 +1795,7 @@ async def ui_create_project(
                     orchestration_mode=default_orchestration_mode.strip() or "autonomous",
                     provider=provider,
                 )
-                return RedirectResponse(
-                    url=f"/assessments/{assessment.id}", status_code=303
-                )
+                return RedirectResponse(url=f"/assessments/{assessment.id}", status_code=303)
     except (BroskiError, ValueError, ScopeError) as exc:
         return _render_project_new(
             request,
@@ -1956,9 +1830,7 @@ def ui_rename_project(
             error=_error_message(exc),
             status_code=_status_code(exc),
         )
-    return RedirectResponse(
-        url=f"/projects/{project_id}#project-settings", status_code=303
-    )
+    return RedirectResponse(url=f"/projects/{project_id}#project-settings", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/template")
@@ -1991,9 +1863,7 @@ def ui_update_project_template(
                 "goal": goal.strip(),
                 "default_max_tasks": max_tasks_value,
                 "default_orchestration_mode": default_orchestration_mode.strip(),
-                "default_recon_approval_policy": (
-                    default_recon_approval_policy.strip() or "auto"
-                ),
+                "default_recon_approval_policy": (default_recon_approval_policy.strip() or "auto"),
                 "default_allow_recon_loop": default_allow_recon_loop == "true",
             },
         )
@@ -2005,9 +1875,7 @@ def ui_update_project_template(
             error=_error_message(exc),
             status_code=_status_code(exc),
         )
-    return RedirectResponse(
-        url=f"/projects/{project_id}#project-settings", status_code=303
-    )
+    return RedirectResponse(url=f"/projects/{project_id}#project-settings", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/clone")
@@ -2064,9 +1932,7 @@ def ui_archive_project(
             error=_error_message(exc),
             status_code=_status_code(exc),
         )
-    return RedirectResponse(
-        url=f"/projects/{project_id}#project-settings", status_code=303
-    )
+    return RedirectResponse(url=f"/projects/{project_id}#project-settings", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/delete")
@@ -2178,9 +2044,7 @@ def ui_project_detail(
                 "iterations": request.query_params.get("loop_iterations", "0"),
                 "loop_run_id": request.query_params.get("loop_run_id", ""),
             }
-        return _render_project_detail(
-            request, session, project_id, loop_notice=loop_notice
-        )
+        return _render_project_detail(request, session, project_id, loop_notice=loop_notice)
     except BroskiError as exc:
         return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
@@ -2215,6 +2079,33 @@ def ui_upsert_authorization(
             request, session, project_id, error=_error_message(exc), status_code=_status_code(exc)
         )
     return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
+
+
+@router.post("/ui/projects/{project_id}/target-requests/{request_id}/decision")
+def ui_target_request_decision(
+    project_id: str,
+    request_id: str,
+    request: Request,
+    approve: str = Form(default=""),
+    note: str = Form(default=""),
+    session: Session = Depends(get_session),
+) -> Response:
+    from broski.domain import target_requests as target_requests_service
+
+    actor_id = getattr(request.state, "actor_id", None) or "ui-operator"
+    try:
+        target_requests_service.decide_target_request(
+            session,
+            actor_id=actor_id,
+            request_id=request_id,
+            approve=approve.lower() in ("1", "true", "yes", "approve"),
+            note=note,
+        )
+    except BroskiError as exc:
+        return _render_project_detail(
+            request, session, project_id, error=exc.message, status_code=exc.status_code
+        )
+    return RedirectResponse(url=f"/projects/{project_id}#target-requests", status_code=303)
 
 
 @router.post("/ui/projects/{project_id}/scope-rules")
@@ -2335,9 +2226,7 @@ def ui_submit_job(
             ui_filters: dict[str, list[str]] = {}
             selected_templates = [item.strip() for item in nuclei_templates if item.strip()]
             selected_tags = [item.strip() for item in nuclei_tags if item.strip()]
-            selected_severities = [
-                item.strip() for item in nuclei_severity if item.strip()
-            ]
+            selected_severities = [item.strip() for item in nuclei_severity if item.strip()]
             if selected_templates:
                 ui_filters["templates"] = selected_templates
             if selected_tags:
@@ -2399,9 +2288,7 @@ def _decide_approval_ui(
                 error=exc.message,
                 status_code=exc.status_code,
             )
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
     fallback = f"/projects/{approval.job.project_id}"
     return RedirectResponse(url=_safe_next(next_url, fallback), status_code=303)
 
@@ -2516,9 +2403,7 @@ def ui_bulk_delete_findings(
             error=exc.message,
             status_code=exc.status_code,
         )
-    return RedirectResponse(
-        url=_safe_next(next, "/findings"), status_code=303
-    )
+    return RedirectResponse(url=_safe_next(next, "/findings"), status_code=303)
 
 
 @router.post("/ui/findings/{finding_id}/delete")
@@ -2568,9 +2453,7 @@ def ui_delete_finding(
         if project_id is not None and next.startswith(f"/projects/{project_id}")
         else "/findings"
     )
-    return RedirectResponse(
-        url=_safe_next(next, fallback), status_code=303
-    )
+    return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
 
 
 @router.post("/ui/findings/bulk-validation")
@@ -2643,9 +2526,7 @@ def ui_validate_finding(
                 error=exc.message,
                 status_code=exc.status_code,
             )
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
     fallback = f"/projects/{finding.project_id}"
     return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
 
@@ -2719,9 +2600,7 @@ def ui_validate_evidence(
                 error=exc.message,
                 status_code=exc.status_code,
             )
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
     fallback = f"/projects/{evidence.project_id}"
     return RedirectResponse(url=_safe_next(next, fallback), status_code=303)
 
@@ -2746,9 +2625,7 @@ def ui_run_autonomous_recon(
             raise ValidationError(
                 "max_tasks must be an integer", code="invalid_plan_config"
             ) from exc
-        with assessments_service.use_runnable_assessment(
-            session, project_id, actor_id=actor_id
-        ):
+        with assessments_service.use_runnable_assessment(session, project_id, actor_id=actor_id):
             plan = create_assessment_plan(
                 session,
                 settings=settings,
@@ -2861,9 +2738,7 @@ def ui_create_exploitation_request(
             error=_error_message(exc),
             status_code=_status_code(exc),
         )
-    return RedirectResponse(
-        url=f"/exploitation/{exploitation_request.id}", status_code=303
-    )
+    return RedirectResponse(url=f"/exploitation/{exploitation_request.id}", status_code=303)
 
 
 def _decide_exploitation_ui(
@@ -3126,9 +3001,7 @@ def ui_run_research(
         ledger = None
         if assessment is not None:
             ledger = ledger_for_assessment(assessment, settings)
-            runtime_provider = AssessmentBudgetProvider(
-                provider, ledger, phase="research"
-            )
+            runtime_provider = AssessmentBudgetProvider(provider, ledger, phase="research")
         run_research_analysis_suite(
             session,
             settings=settings,
@@ -3189,9 +3062,7 @@ def ui_run_recon_loop(
             "loop_run_id": summary.loop_run_id or "",
         }
     )
-    return RedirectResponse(
-        url=f"/projects/{project_id}?{query}", status_code=303
-    )
+    return RedirectResponse(url=f"/projects/{project_id}?{query}", status_code=303)
 
 
 @router.get("/loops/{loop_run_id}", response_class=HTMLResponse)
@@ -3203,9 +3074,7 @@ def ui_loop_detail(
     try:
         return _render_loop_detail(request, session, loop_run_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.post("/ui/loops/{loop_run_id}/resume")
@@ -3240,9 +3109,7 @@ def ui_cancel_loop(
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
     try:
-        loops_service.cancel_loop_run(
-            session, loop_run_id=loop_run_id, actor_id=actor_id
-        )
+        loops_service.cancel_loop_run(session, loop_run_id=loop_run_id, actor_id=actor_id)
     except BroskiError as exc:
         return _render_loop_detail(
             request, session, loop_run_id, error=exc.message, status_code=exc.status_code
@@ -3273,13 +3140,9 @@ def ui_create_plan(
                 "max_tasks must be an integer", code="invalid_plan_config"
             ) from exc
         scheduled_value = (
-            _parse_datetime(scheduled_for, "scheduled_for")
-            if scheduled_for.strip()
-            else None
+            _parse_datetime(scheduled_for, "scheduled_for") if scheduled_for.strip() else None
         )
-        with assessments_service.use_runnable_assessment(
-            session, project_id, actor_id=actor_id
-        ):
+        with assessments_service.use_runnable_assessment(session, project_id, actor_id=actor_id):
             plan = create_assessment_plan(
                 session,
                 settings=settings,
@@ -3311,9 +3174,7 @@ def ui_plan_detail(
     try:
         return _render_plan_detail(request, session, plan_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.post("/ui/plans/{plan_id}/resume")
@@ -3403,9 +3264,7 @@ def ui_report_detail(
     try:
         return _render_report_detail(request, session, report_id)
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.post("/ui/reports/{report_id}/approve")
@@ -3465,6 +3324,7 @@ def ui_download_report(report_id: str, session: Session = Depends(get_session)) 
         headers={"Content-Disposition": f'attachment; filename="report-{report.id}.md"'},
     )
 
+
 def _parse_optional_nonnegative_int(raw: str, field: str) -> int | None:
     cleaned = raw.strip()
     if not cleaned:
@@ -3510,9 +3370,7 @@ def ui_create_agent_campaign(
             if parsed is not None:
                 overrides[field_name] = parsed
         budget = (
-            CAPABILITY_SUPERVISOR_DEFAULT_LIMITS.model_copy(update=overrides)
-            if overrides
-            else None
+            CAPABILITY_SUPERVISOR_DEFAULT_LIMITS.model_copy(update=overrides) if overrides else None
         )
         campaign, supervisor = create_goal_campaign(
             session,
@@ -3634,6 +3492,7 @@ def ui_resume_agent_campaign(
         status_code=303,
     )
 
+
 @router.post("/ui/agent-sessions/{session_id}/pause")
 def ui_pause_agent_session(
     session_id: str,
@@ -3642,9 +3501,7 @@ def ui_pause_agent_session(
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
     agent_session = agent_campaigns_service.get_session(session, session_id)
-    agent_campaigns_service.pause_agent_session(
-        session, session_id=session_id, actor_id=actor_id
-    )
+    agent_campaigns_service.pause_agent_session(session, session_id=session_id, actor_id=actor_id)
     return RedirectResponse(
         url=_safe_next(
             next,
@@ -3662,9 +3519,7 @@ def ui_cancel_agent_session(
     actor_id: str = Depends(get_actor_id),
 ) -> Response:
     agent_session = agent_campaigns_service.get_session(session, session_id)
-    agent_campaigns_service.cancel_agent_session(
-        session, session_id=session_id, actor_id=actor_id
-    )
+    agent_campaigns_service.cancel_agent_session(session, session_id=session_id, actor_id=actor_id)
     return RedirectResponse(
         url=_safe_next(
             next,
@@ -3708,7 +3563,6 @@ def ui_resume_agent_session(
         ),
         status_code=303,
     )
-
 
 
 ASSESSMENT_STATUS_OPTIONS = (
@@ -3812,9 +3666,7 @@ def ui_assessments(
     session: Session = Depends(get_session),
 ) -> Response:
     auth = getattr(request.state, "auth", None)
-    projects = acl.filter_accessible_projects(
-        session, project_service.list_projects(session), auth
-    )
+    projects = acl.filter_accessible_projects(session, project_service.list_projects(session), auth)
     projects_by_id = {project.id: project for project in projects}
     project_ids = list(projects_by_id)
     project_names = {project.id: project.name for project in projects}
@@ -3855,9 +3707,7 @@ def ui_assessments(
                 return False
         if project_filter and item.project_id != project_filter:
             return False
-        return not (
-            mode_filter and item.exploitation_mode.lower() != mode_filter
-        )
+        return not (mode_filter and item.exploitation_mode.lower() != mode_filter)
 
     base_assessments = [item for item in assessments if matches_base(item)]
     tab_counts = {
@@ -3913,9 +3763,7 @@ def ui_assessments(
     validation_counts = grouped_counts(ValidationRecord)
     findings_counts = grouped_counts(Finding)
     report_counts = grouped_counts(Report)
-    pending_approvals = grouped_counts(
-        ApprovalRequest, ApprovalRequest.status == "pending"
-    )
+    pending_approvals = grouped_counts(ApprovalRequest, ApprovalRequest.status == "pending")
     high_findings: dict[str, int] = {}
     if page_ids:
         rows = session.execute(
@@ -4059,15 +3907,11 @@ def ui_assessments(
     prev_url = query_url(page=page - 1) if page > 1 else ""
     next_url = query_url(page=page + 1) if page < pages else ""
     clear_url = "/assessments"
-    filters_active = bool(
-        search
-        or project_filter
-        or mode_filter
-        or (query.get("status") or "")
+    filters_active = bool(search or project_filter or mode_filter or (query.get("status") or ""))
+    live_refresh = (
+        any(row["assessment"].status in active_statuses for row in rows_data)
+        or tab_counts["active"] > 0
     )
-    live_refresh = any(
-        row["assessment"].status in active_statuses for row in rows_data
-    ) or tab_counts["active"] > 0
     return templates.TemplateResponse(
         request,
         "assessments.html",
@@ -4139,9 +3983,7 @@ def _assessment_pipeline(
     else:
         recon_status = "pending"
     research_status = "complete" if research_items else "pending"
-    validation_confirmed = sum(
-        1 for record in validation_records if record.verdict == "confirmed"
-    )
+    validation_confirmed = sum(1 for record in validation_records if record.verdict == "confirmed")
     validation_status = "complete" if validation_records else "pending"
     finding_status = "complete" if findings else "pending"
     request_statuses = [item.status for item in exploitation_requests]
@@ -4152,10 +3994,10 @@ def _assessment_pipeline(
     elif "pending_approval" in request_statuses:
         exploit_status = "awaiting_approval"
         exploit_summary = f"{len(exploitation_requests)} request(s) · awaiting approval"
-    elif any(
-        status in ("approved", "completed")
-        for status in request_statuses
-    ) or exploitation_requests:
+    elif (
+        any(status in ("approved", "completed") for status in request_statuses)
+        or exploitation_requests
+    ):
         exploit_status = "in_progress"
         exploit_summary = f"{len(exploitation_requests)} request(s) · in progress"
     elif terminal:
@@ -4232,30 +4074,14 @@ def ui_assessment_detail(
     try:
         with assessments_service.use_assessment(session, assessment_id) as assessment:
             project = project_service.get_project(session, assessment.project_id)
-            findings = findings_service.list_findings(
-                session, project_id=assessment.project_id
-            )
-            evidences = evidence_service.list_evidence(
-                session, project_id=assessment.project_id
-            )
-            assets = inventory_service.list_assets(
-                session, project_id=assessment.project_id
-            )
-            services = inventory_service.list_services(
-                session, project_id=assessment.project_id
-            )
-            jobs = job_service.list_jobs(
-                session, project_id=assessment.project_id
-            )
-            approvals = job_service.list_approvals(
-                session, project_id=assessment.project_id
-            )
-            plans = plans_service.list_plans(
-                session, project_id=assessment.project_id
-            )
-            reports = reports_service.list_reports(
-                session, project_id=assessment.project_id
-            )
+            findings = findings_service.list_findings(session, project_id=assessment.project_id)
+            evidences = evidence_service.list_evidence(session, project_id=assessment.project_id)
+            assets = inventory_service.list_assets(session, project_id=assessment.project_id)
+            services = inventory_service.list_services(session, project_id=assessment.project_id)
+            jobs = job_service.list_jobs(session, project_id=assessment.project_id)
+            approvals = job_service.list_approvals(session, project_id=assessment.project_id)
+            plans = plans_service.list_plans(session, project_id=assessment.project_id)
+            reports = reports_service.list_reports(session, project_id=assessment.project_id)
             research_items = research_service.list_research_items(
                 session, project_id=assessment.project_id
             )
@@ -4268,12 +4094,8 @@ def ui_assessment_detail(
             recon_endpoints = recon_service.list_endpoints(
                 session, project_id=assessment.project_id
             )
-            recon_coverage = recon_service.list_coverage(
-                session, project_id=assessment.project_id
-            )
-            audit_events = list_audit_events(
-                session, assessment_id=assessment_id, limit=100
-            )
+            recon_coverage = recon_service.list_coverage(session, project_id=assessment.project_id)
+            audit_events = list_audit_events(session, assessment_id=assessment_id, limit=100)
             pipeline = _assessment_pipeline(
                 assessment=assessment,
                 assets=assets,
@@ -4292,12 +4114,8 @@ def ui_assessment_detail(
             job_counts: dict[str, int] = {}
             for job in jobs:
                 job_counts[job.status] = job_counts.get(job.status, 0) + 1
-            failed_jobs = [
-                job for job in jobs if job.status in ("failed", "denied")
-            ]
-            other_jobs = [
-                job for job in jobs if job.status not in ("failed", "denied")
-            ]
+            failed_jobs = [job for job in jobs if job.status in ("failed", "denied")]
+            other_jobs = [job for job in jobs if job.status not in ("failed", "denied")]
             return templates.TemplateResponse(
                 request,
                 "assessment_detail.html",
@@ -4324,29 +4142,20 @@ def ui_assessment_detail(
                     "audit_events": audit_events,
                     "pipeline": pipeline,
                     "latest_report": (
-                        max(reports, key=lambda item: item.created_at)
-                        if reports
-                        else None
+                        max(reports, key=lambda item: item.created_at) if reports else None
                     ),
                     "latest_plan": (
-                        max(plans, key=lambda item: item.created_at)
-                        if plans
-                        else None
+                        max(plans, key=lambda item: item.created_at) if plans else None
                     ),
-                    "live_refresh": assessment.status
-                    in ("queued", "running", "awaiting_approval"),
+                    "live_refresh": assessment.status in ("queued", "running", "awaiting_approval"),
                     "created_label": _format_dt(assessment.created_at),
                     "started_label": _format_dt(assessment.started_at),
                     "finished_label": _format_dt(assessment.finished_at),
-                    "duration": _format_duration(
-                        assessment.started_at, assessment.finished_at
-                    ),
+                    "duration": _format_duration(assessment.started_at, assessment.finished_at),
                 },
             )
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
 
 
 @router.post("/ui/projects/{project_id}/assessments/rerun")
@@ -4362,9 +4171,7 @@ def ui_rerun_assessment(
         project = project_service.get_project(session, project_id)
         latest = assessments_service.latest_assessment(session, project_id)
         if latest is None:
-            raise ValidationError(
-                "No assessment exists to rerun.", code="assessment_not_found"
-            )
+            raise ValidationError("No assessment exists to rerun.", code="assessment_not_found")
         new_assessment = assessments_service.create_assessment(
             session,
             project_id=project_id,
@@ -4377,12 +4184,14 @@ def ui_rerun_assessment(
             max_tasks=latest.max_tasks,
             allow_recon_loop=latest.allow_recon_loop,
             recon_approval_policy=latest.recon_approval_policy,
+            exploitation_requires_validation=getattr(
+                latest, "exploitation_requires_validation", True
+            ),
+            lab_allow_llm_poc=getattr(latest, "lab_allow_llm_poc", False),
             llm_budget=(latest.config_snapshot or {}).get("llm_budget"),
         )
         try:
-            with assessments_service.use_assessment(
-                session, new_assessment.id
-            ) as current:
+            with assessments_service.use_assessment(session, new_assessment.id) as current:
                 create_assessment_plan(
                     session,
                     settings=settings,
@@ -4425,6 +4234,8 @@ def ui_start_assessment(
     exploitation_mode_confirm: str | None = Form(default=None),
     orchestration_mode: str = Form(default=""),
     recon_approval_policy: str = Form(default=""),
+    exploitation_requires_validation: str = Form(default="true"),
+    lab_allow_llm_poc: str = Form(default="false"),
     llm_max_calls: str = Form(default="40"),
     llm_max_total_tokens: str = Form(default="200000"),
     llm_phase_recon: str = Form(default=""),
@@ -4446,11 +4257,7 @@ def ui_start_assessment(
                 "max_tasks must be an integer", code="invalid_plan_config"
             ) from exc
         project = project_service.get_project(session, project_id)
-        resolved_mode = (
-            exploitation_mode.strip().lower()
-            or project.exploitation_mode
-            or "copilot"
-        )
+        resolved_mode = exploitation_mode.strip().lower() or project.exploitation_mode or "copilot"
         if resolved_mode == "auto" and exploitation_mode_confirm != "true":
             raise ValidationError(
                 "Auto-exploit override requires explicit confirmation.",
@@ -4487,31 +4294,24 @@ def ui_start_assessment(
             ("validation", llm_phase_validation),
             ("analysis", llm_phase_analysis),
         ):
-            parsed_phase = _parse_budget_value(
-                raw_value, f"llm_phase_{phase_name}"
-            )
+            parsed_phase = _parse_budget_value(raw_value, f"llm_phase_{phase_name}")
             if parsed_phase is not None:
                 phase_limits[phase_name] = parsed_phase
         unlimited_budget = llm_unlimited == "true"
         llm_budget = {
             "max_calls": (
-                None
-                if unlimited_budget
-                else _parse_budget_value(llm_max_calls, "llm_max_calls")
+                None if unlimited_budget else _parse_budget_value(llm_max_calls, "llm_max_calls")
             ),
             "max_total_tokens": (
                 None
                 if unlimited_budget
-                else _parse_budget_value(
-                    llm_max_total_tokens, "llm_max_total_tokens"
-                )
+                else _parse_budget_value(llm_max_total_tokens, "llm_max_total_tokens")
             ),
             "phase_max_calls": phase_limits,
             "unlimited_confirmed": llm_unlimited_confirm == "true",
         }
         if (
-            llm_budget["max_calls"] is None
-            or llm_budget["max_total_tokens"] is None
+            llm_budget["max_calls"] is None or llm_budget["max_total_tokens"] is None
         ) and llm_unlimited_confirm != "true":
             raise ValidationError(
                 "Unlimited LLM budget requires explicit confirmation.",
@@ -4527,15 +4327,15 @@ def ui_start_assessment(
             allow_recon_loop=allow_recon_loop == "true",
             exploitation_mode=resolved_mode,
             orchestration_mode=resolved_orchestration,
-            recon_approval_policy=(
-                recon_approval_policy.strip().lower() or None
+            recon_approval_policy=(recon_approval_policy.strip().lower() or None),
+            exploitation_requires_validation=(
+                exploitation_requires_validation.strip().lower() != "false"
             ),
+            lab_allow_llm_poc=(lab_allow_llm_poc.strip().lower() == "true"),
             llm_budget=llm_budget,
         )
         try:
-            with assessments_service.use_assessment(
-                session, assessment.id
-            ) as current:
+            with assessments_service.use_assessment(session, assessment.id) as current:
                 create_assessment_plan(
                     session,
                     settings=settings,
@@ -4597,12 +4397,8 @@ def ui_cancel_assessment(
         )
         session.commit()
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
-        )
-    return RedirectResponse(
-        url=_safe_next(next, f"/assessments/{assessment_id}"), status_code=303
-    )
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
+    return RedirectResponse(url=_safe_next(next, f"/assessments/{assessment_id}"), status_code=303)
 
 
 @router.post("/ui/assessments/{assessment_id}/archive")
@@ -4620,9 +4416,203 @@ def ui_archive_assessment(
         )
         session.commit()
     except BroskiError as exc:
-        return _render_projects(
-            request, session, error=exc.message, status_code=exc.status_code
+        return _render_projects(request, session, error=exc.message, status_code=exc.status_code)
+    return RedirectResponse(url=_safe_next(next, "/assessments"), status_code=303)
+
+
+def _render_exploit_artifacts(
+    request: Request,
+    settings: Settings,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    reviews = []
+    for review in exploit_review_service.list_artifact_reviews(
+        data_dir=settings.app.data_dir, settings=settings.exploit_review
+    ):
+        item = review.snapshot()
+        item["preview"] = exploit_review_service.artifact_preview(review)
+        reviews.append(item)
+    return templates.TemplateResponse(
+        request,
+        "exploit_artifacts.html",
+        {"reviews": reviews, "error": error},
+        status_code=status_code,
+    )
+
+
+@router.get("/exploit-artifacts", response_class=HTMLResponse)
+def ui_exploit_artifacts(
+    request: Request,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    return _render_exploit_artifacts(request, settings)
+
+
+@router.post("/ui/exploit-artifacts/quarantine")
+def ui_quarantine_exploit_artifact(
+    request: Request,
+    url: str = Form(...),
+    filename: str = Form(default=""),
+    cve_id: str = Form(default=""),
+    note: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        review = exploit_review_service.fetch_and_quarantine_url(
+            url,
+            data_dir=settings.app.data_dir,
+            filename=filename.strip() or None,
+            cve_id=cve_id.strip() or None,
+            note=note,
+            settings=settings.exploit_review,
         )
+        record_audit_event(
+            session,
+            actor_id=actor_id,
+            action="exploit_artifact.quarantined",
+            entity_type="exploit_artifact",
+            entity_id=review.sha256,
+            details=review.snapshot(),
+        )
+        session.commit()
+    except (BroskiError, ValueError) as exc:
+        reviews = [
+            {**r.snapshot(), "preview": exploit_review_service.artifact_preview(r)}
+            for r in exploit_review_service.list_artifact_reviews(
+                data_dir=settings.app.data_dir, settings=settings.exploit_review
+            )
+        ]
+        return templates.TemplateResponse(
+            request,
+            "exploit_artifacts.html",
+            {"reviews": reviews, "error": str(exc)},
+            status_code=422,
+        )
+    return RedirectResponse(url="/exploit-artifacts", status_code=303)
+
+
+@router.post("/ui/exploit-artifacts/{sha256}/decision")
+def ui_decide_exploit_artifact(
+    sha256: str,
+    approve: str = Form(...),
+    note: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        before = exploit_review_service.load_artifact_review(
+            sha256, data_dir=settings.app.data_dir, settings=settings.exploit_review
+        ).snapshot()
+        review = exploit_review_service.review_artifact_decision(
+            sha256,
+            data_dir=settings.app.data_dir,
+            actor_id=actor_id,
+            approve=approve == "approve",
+            note=note,
+            settings=settings.exploit_review,
+        )
+        record_audit_event(
+            session,
+            actor_id=actor_id,
+            action="exploit_artifact.approved"
+            if approve == "approve"
+            else "exploit_artifact.rejected",
+            entity_type="exploit_artifact",
+            entity_id=sha256,
+            before=before,
+            after=review.snapshot(),
+            details={"note": note},
+        )
+        session.commit()
+    except (BroskiError, ValueError):
+        return RedirectResponse(url="/exploit-artifacts", status_code=303)
+    return RedirectResponse(url="/exploit-artifacts", status_code=303)
+
+
+@router.post("/ui/exploit-artifacts/{sha256}/validate")
+def ui_validate_exploit_artifact(
+    sha256: str,
+    assessment_id: str = Form(default=""),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        manager_url = settings.tool_runner.manager_url or ""
+        if not manager_url:
+            raise ValueError("tool_runner.manager_url is not configured")
+        token = os.environ.get(settings.tool_runner.manager_token_env or "") or ""
+        review = exploit_review_service.record_dynamic_validation(
+            sha256,
+            data_dir=settings.app.data_dir,
+            assessment_id=assessment_id.strip() or "review",
+            actor_id=actor_id,
+            manager_url=manager_url,
+            manager_token=token,
+            settings=settings.exploit_review,
+        )
+        record_audit_event(
+            session,
+            actor_id=actor_id,
+            action="exploit_artifact.dynamic_validated",
+            entity_type="exploit_artifact",
+            entity_id=sha256,
+            details={"result": review.metadata.get("dynamic_validation")},
+        )
+        session.commit()
+    except (BroskiError, ValueError):
+        pass
+    return RedirectResponse(url="/exploit-artifacts", status_code=303)
+
+
+@router.post("/ui/exploit-artifacts/{sha256}/execute")
+def ui_execute_exploit_artifact(
+    sha256: str,
+    request: Request,
+    project_id: str = Form(...),
+    target: str = Form(...),
+    port: str = Form(default=""),
+    protocol: str = Form(default="tcp"),
+    confirm: str | None = Form(default=None),
+    timeout_seconds: str = Form(default="60"),
+    command: str = Form(default="id"),
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    try:
+        try:
+            port_value = int(port.strip()) if port.strip() else None
+            timeout_value = float(timeout_seconds.strip() or "60")
+        except ValueError as exc:
+            raise ValidationError(
+                "port/timeout must be numeric", code="invalid_artifact_execution"
+            ) from exc
+        result = __import__(
+            "broski.domain.exploit_artifact_execution",
+            fromlist=["execute_approved_artifact"],
+        ).execute_approved_artifact(
+            session,
+            settings=settings,
+            actor_id=actor_id,
+            project_id=project_id.strip(),
+            sha256=sha256,
+            target=target.strip(),
+            port=port_value,
+            protocol=protocol.strip().lower() or "tcp",
+            confirm=confirm == "true",
+            timeout_seconds=timeout_value,
+            command=command.strip() or "id",
+        )
+    except (BroskiError, ValueError) as exc:
+        return _render_exploit_artifacts(request, settings, error=str(exc), status_code=422)
     return RedirectResponse(
-        url=_safe_next(next, "/assessments"), status_code=303
+        url=f"/exploit-artifacts?executed={result.get('evidence_id')}",
+        status_code=303,
     )

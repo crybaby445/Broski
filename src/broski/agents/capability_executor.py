@@ -68,9 +68,7 @@ class CapabilityExecutionResult:
 
 def _count(db: Session, model: Any, project_id: str) -> int:
     return int(
-        db.scalar(
-            select(func.count()).select_from(model).where(model.project_id == project_id)
-        )
+        db.scalar(select(func.count()).select_from(model).where(model.project_id == project_id))
         or 0
     )
 
@@ -86,6 +84,12 @@ def missing_preconditions(
                 missing.append(precondition)
         elif precondition == "scope_allow":
             if not any(rule.action == "allow" for rule in project.scope_rules):
+                missing.append(precondition)
+        elif precondition == "autonomous_lab_enabled":
+            from broski.domain import assessments as assessments_service
+
+            assessment = assessments_service.latest_assessment(db, project.id)
+            if assessment is None or not getattr(assessment, "lab_allow_llm_poc", False):
                 missing.append(precondition)
         elif precondition == "confirmed_validation_record":
             exists = db.scalars(
@@ -124,9 +128,7 @@ def missing_preconditions(
     return missing
 
 
-def _check_preconditions(
-    db: Session, *, project: Any, capability: CapabilityManifest
-) -> None:
+def _check_preconditions(db: Session, *, project: Any, capability: CapabilityManifest) -> None:
     missing = missing_preconditions(db, project=project, capability=capability)
     if missing:
         raise BroskiError(
@@ -140,14 +142,11 @@ def _check_preconditions(
         )
 
 
-def _recon_payload(
-    db: Session, *, project: Any, suite_status: str
-) -> ReconSummaryPayload:
+def _recon_payload(db: Session, *, project: Any, suite_status: str) -> ReconSummaryPayload:
     snapshot = recon_service.recon_snapshot(db, project)
     gaps = recon_service.derive_recon_gaps(db, project)
     evidence_ids = [
-        item.id
-        for item in evidence_service.list_evidence(db, project_id=project.id)[:100]
+        item.id for item in evidence_service.list_evidence(db, project_id=project.id)[:100]
     ]
     return ReconSummaryPayload(
         asset_count=snapshot["asset_count"],
@@ -167,9 +166,7 @@ def _recon_payload(
     )
 
 
-def _research_payload(
-    db: Session, *, project: Any, suite_status: str
-) -> ResearchItemsPayload:
+def _research_payload(db: Session, *, project: Any, suite_status: str) -> ResearchItemsPayload:
     snapshot = research_service.research_snapshot(db, project)
     items = research_service.list_research_items(db, project_id=project.id)
     gaps = research_service.derive_research_gaps(db, project)
@@ -189,9 +186,7 @@ def _research_payload(
 def _validation_payload(
     db: Session, *, project: Any, suite_status: str
 ) -> ValidationVerdictsPayload:
-    records = validation_service.list_validation_records(
-        db, project_id=project.id
-    )
+    records = validation_service.list_validation_records(db, project_id=project.id)
     verdicts = Counter(record.verdict for record in records)
     by_verdict: dict[str, list[str]] = {}
     for record in records:
@@ -213,9 +208,7 @@ def _validation_payload(
 def _exploitation_payload(
     db: Session, *, project: Any, sweep: dict[str, Any]
 ) -> ExploitationCandidatesPayload:
-    requests = exploitation_service.list_exploitation_requests(
-        db, project_id=project.id
-    )
+    requests = exploitation_service.list_exploitation_requests(db, project_id=project.id)
     approved_count = sum(1 for item in requests if item.status == "approved")
     completed_count = sum(1 for item in requests if item.status == "completed")
     return ExploitationCandidatesPayload(
@@ -288,9 +281,7 @@ def execute_capability(
             actor_id=actor_id,
             provider=provider,
         )
-        payload = _research_payload(
-            db, project=project, suite_status=research_suite.status
-        )
+        payload = _research_payload(db, project=project, suite_status=research_suite.status)
         return CapabilityExecutionResult(
             capability_id=capability.id,
             domain=capability.domain.value,
@@ -309,9 +300,7 @@ def execute_capability(
             actor_id=actor_id,
             provider=provider,
         )
-        payload = _validation_payload(
-            db, project=project, suite_status=validation_suite.status
-        )
+        payload = _validation_payload(db, project=project, suite_status=validation_suite.status)
         return CapabilityExecutionResult(
             capability_id=capability.id,
             domain=capability.domain.value,
@@ -354,15 +343,9 @@ def execute_capability(
             finding_count=len(findings),
             findings_analyzed=int(vuln_outcome.output_summary.get("findings_analyzed") or 0),
             findings_supported=int(evidence_outcome.output_summary.get("supported") or 0),
-            findings_needs_review=int(
-                evidence_outcome.output_summary.get("needs_review") or 0
-            ),
-            findings_unverified=int(
-                evidence_outcome.output_summary.get("unverified") or 0
-            ),
-            risk_assessments=int(
-                risk_outcome.output_summary.get("risk_assessments") or 0
-            ),
+            findings_needs_review=int(evidence_outcome.output_summary.get("needs_review") or 0),
+            findings_unverified=int(evidence_outcome.output_summary.get("unverified") or 0),
+            risk_assessments=int(risk_outcome.output_summary.get("risk_assessments") or 0),
             priority_counts={str(k): int(v) for k, v in priority_counts.items()},
             finding_ids=[finding.id for finding in findings[:200]],
             evidence_ids=evidence_ids,
@@ -422,6 +405,81 @@ def execute_capability(
             status="completed",
             handoff=payload,
             summary=payload.model_dump(mode="json"),
+        )
+
+    if capability.id == "autonomous_lab_command":
+        from broski.domain.exploit_artifact_execution import execute_lab_command
+
+        target = str(parameters.get("target") or "").strip()
+        command = str(parameters.get("command") or "").strip()
+        if not target:
+            raise ValidationError(
+                "autonomous_lab_command requires a target",
+                code="lab_command_target_required",
+            )
+        if not command:
+            raise ValidationError(
+                "autonomous_lab_command requires a command",
+                code="lab_command_required",
+            )
+        raw_port = parameters.get("port")
+        port = None
+        if raw_port is not None:
+            if isinstance(raw_port, bool) or not isinstance(raw_port, int):
+                raise ValidationError(
+                    "autonomous_lab_command port must be an integer",
+                    code="invalid_lab_command_parameters",
+                )
+            if not 1 <= raw_port <= 65535:
+                raise ValidationError(
+                    "autonomous_lab_command port must be between 1 and 65535",
+                    code="invalid_lab_command_parameters",
+                )
+            port = raw_port
+        protocol = str(parameters.get("protocol") or "tcp").lower()
+        if protocol not in ("tcp", "udp"):
+            raise ValidationError(
+                "autonomous_lab_command protocol must be tcp or udp",
+                code="invalid_lab_command_parameters",
+            )
+        raw_timeout = parameters.get("timeout_seconds", 60)
+        try:
+            timeout_seconds = float(raw_timeout)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError(
+                "autonomous_lab_command timeout_seconds must be numeric",
+                code="invalid_lab_command_parameters",
+            ) from exc
+        if not 1 <= timeout_seconds <= 300:
+            raise ValidationError(
+                "autonomous_lab_command timeout_seconds must be between 1 and 300",
+                code="invalid_lab_command_parameters",
+            )
+        lab_result = execute_lab_command(
+            db,
+            settings=settings,
+            actor_id=actor_id,
+            project_id=project.id,
+            target=target,
+            port=port,
+            protocol=protocol,
+            command=command,
+            confirm=True,
+            timeout_seconds=timeout_seconds,
+        )
+        payload = EvidenceSummaryPayload(
+            evidence_ids=[str(lab_result["evidence_id"])],
+            summary=f"Autonomous lab command executed on {target}:{port or ''}",
+        )
+        return CapabilityExecutionResult(
+            capability_id=capability.id,
+            domain=capability.domain.value,
+            status="completed",
+            handoff=payload,
+            summary={
+                **payload.model_dump(mode="json"),
+                "result": lab_result.get("result", {}),
+            },
         )
 
     if capability.id == "exploitation_sweep":
