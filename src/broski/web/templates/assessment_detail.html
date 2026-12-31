@@ -310,7 +310,7 @@
 </section>
 
 <section class="card" id="exploitation">
-  <div class="card-head"><h2>Exploitation</h2><span class="muted mono">{{ exploitation_requests | length }} request(s)</span></div>
+  <div class="card-head"><h2>Exploitation</h2><span class="muted mono">{{ exploitation_requests | length }} request(s) · {{ artifact_runs | length }} artifact execution(s)</span></div>
   {% if exploitation_requests %}
   <div class="table-wrap"><table>
     <thead><tr><th>Request</th><th>Action</th><th>Status</th><th>Outcome</th><th>Notes</th></tr></thead>
@@ -326,27 +326,63 @@
       {% endfor %}
     </tbody>
   </table></div>
+  {% elif artifact_runs %}
+  <p class="muted">No catalog/LLM exploitation requests; approved artifact executions are shown below.</p>
   {% else %}<p class="muted">No exploitation request was created for this assessment (not performed or not applicable).</p>{% endif %}
-  {% set artifact_runs = [] %}
-  {% for item in research_items %}
-    {% if item.details and item.details.get("artifact_execution") %}
-      {% set _ = artifact_runs.append(item) %}
-    {% endif %}
-  {% endfor %}
   {% if artifact_runs %}
   <h3>Approved artifact executions</h3>
   <div class="table-wrap"><table>
-    <thead><tr><th>Research item</th><th>CVEs</th><th>Artifact</th><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+    <thead><tr><th>Research item</th><th>CVEs</th><th>Artifact / review</th><th>Target</th><th>Dynamic validation</th><th>Execution</th><th>Evidence / output</th></tr></thead>
     <tbody>
-      {% for item in artifact_runs %}
-      {% set run = item.details.get("artifact_execution") %}
+      {% for entry in artifact_runs %}
+      {% set item = entry.item %}
+      {% set run = entry.run %}
+      {% set rev = artifact_reviews.get(run.get("sha256") or "") %}
+      {% set dv = (rev or {}).get("metadata", {}).get("dynamic_validation") or {} %}
+      {% set ev = evidence_by_id.get(run.get("evidence_id") or "") %}
+      {% set result = (ev.details.get("result") if ev and ev.details else {}) or {} %}
       <tr>
         <td><a href="/research/{{ item.id }}">{{ item.title }}</a></td>
         <td>{{ (item.cve_refs or []) | join(", ") or "—" }}</td>
-        <td><code>{{ (run.get("sha256") or "")[:12] }}</code></td>
+        <td>
+          <code>{{ (run.get("sha256") or "")[:12] }}</code>
+          {% if rev %}<div><span class="badge" data-status="{{ rev.get('status', '') }}">{{ rev.get("status") }}</span> <span class="muted">{{ rev.get("risk") }}</span></div>{% endif %}
+        </td>
         <td>{{ run.get("target") or item.asset_identifier }}{% if run.get("port") %}:{{ run.get("port") }}{% endif %}</td>
-        <td><span class="badge" data-status="{{ run.get('status', '') }}">{{ run.get("status") or "—" }}</span></td>
-        <td><code>{{ (run.get("evidence_id") or "")[:12] }}</code></td>
+        <td>
+          {% if rev %}
+            <span class="badge" data-status="{{ dv.get('status', 'not_run') }}">{{ dv.get("status", "not_run") }}</span>
+            <div class="muted">network-none dry-run</div>
+            {% if dv.get("status") == "failed" and "Network is unreachable" in (dv.get("stderr_preview") or "") %}<div class="muted">target unreachable; expected in dry-run</div>{% endif %}
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          <span class="badge" data-status="{{ run.get('status', '') }}">{{ run.get("status") or "—" }}</span>
+          {% if result.get("returncode") is not none %}<div class="muted mono">rc={{ result.get("returncode") }}{% if result.get("duration_seconds") is not none %} · {{ result.get("duration_seconds") }}s{% endif %}</div>{% endif %}
+        </td>
+        <td>
+          <code>{{ (run.get("evidence_id") or "")[:12] }}</code>
+          {% if result.get("stdout_preview") %}
+          <details style="margin-top:0.35rem"><summary>Command output</summary><pre class="mono" style="white-space:pre-wrap;max-height:180px;overflow:auto">{{ result.get("stdout_preview")[:1200] }}</pre></details>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  {% set pending_target_requests = target_requests | selectattr("status", "equalto", "pending") | list %}
+  {% if pending_target_requests or target_requests %}
+  <h3 id="target-requests">Target expansion requests</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Target</th><th>Status</th><th>Rationale</th><th>Decision</th></tr></thead>
+    <tbody>
+      {% for target in target_requests %}
+      <tr>
+        <td><code>{{ target.target }}</code></td>
+        <td><span class="badge" data-status="{{ target.status }}">{{ target.status }}</span></td>
+        <td>{{ ((target.details or {}).get("rationale") or "")[:160] }}</td>
+        <td class="muted">{{ (target.details or {}).get("decided_by") or "Pending operator review" }}</td>
       </tr>
       {% endfor %}
     </tbody>

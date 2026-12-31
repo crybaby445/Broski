@@ -80,13 +80,22 @@ def upsert_finding_from_validation(
     confidence: str,
     validation_method: str,
 ) -> Finding:
-    severity = research_item.severity if research_item.severity in (
-        "info",
-        "low",
-        "medium",
-        "high",
-        "critical",
-    ) else "medium"
+    severity = (
+        research_item.severity
+        if research_item.severity
+        in (
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical",
+        )
+        else "medium"
+    )
+    if research_item.cvss_score is not None:
+        from broski.domain.research_verification import severity_from_cvss
+
+        severity = severity_from_cvss(float(research_item.cvss_score))
     cwe_refs = list(research_item.cwe_refs or [])
     cwe = str(cwe_refs[0]) if cwe_refs else None
     cve_refs = sorted({str(ref) for ref in research_item.cve_refs or []})
@@ -119,15 +128,17 @@ def upsert_finding_from_validation(
                 merged_evidence.append(evidence_id)
         existing.evidence_ids = merged_evidence
         existing.asset_id = existing.asset_id or research_item.asset_id
-        existing.asset_identifier = (
-            research_item.asset_identifier or existing.asset_identifier
-        )
+        existing.asset_identifier = research_item.asset_identifier or existing.asset_identifier
         if research_item.port is not None:
             existing.port = research_item.port
         if research_item.protocol:
             existing.protocol = research_item.protocol
         if research_item.service:
             existing.service = research_item.service
+        if research_item.cvss_score is not None:
+            from broski.domain.research_verification import severity_from_cvss
+
+            existing.severity = severity_from_cvss(float(research_item.cvss_score))
         existing.cve_refs = sorted(set(existing.cve_refs or []) | set(cve_refs))
         if not existing.cwe and cwe:
             existing.cwe = cwe
@@ -332,20 +343,14 @@ def finding_snapshot(finding: Finding) -> dict[str, Any]:
     }
 
 
-def _cleanup_finding_references(
-    session: Session, *, project_id: str, finding_id: str
-) -> None:
-    reports = session.scalars(
-        select(Report).where(Report.project_id == project_id)
-    ).all()
+def _cleanup_finding_references(session: Session, *, project_id: str, finding_id: str) -> None:
+    reports = session.scalars(select(Report).where(Report.project_id == project_id)).all()
     for report in reports:
         flagged = list(report.flagged_finding_ids or [])
         if finding_id not in flagged:
             continue
         report.flagged_finding_ids = [item for item in flagged if item != finding_id]
-        updated = report.markdown_content.replace(
-            f"finding_id={finding_id}", ""
-        )
+        updated = report.markdown_content.replace(f"finding_id={finding_id}", "")
         report.markdown_content = updated
 
     research_items = session.scalars(
@@ -354,9 +359,7 @@ def _cleanup_finding_references(
     for item in research_items:
         finding_ids = list(item.finding_ids or [])
         if finding_id in finding_ids:
-            item.finding_ids = [
-                item_id for item_id in finding_ids if item_id != finding_id
-            ]
+            item.finding_ids = [item_id for item_id in finding_ids if item_id != finding_id]
 
     validation_records = session.scalars(
         select(ValidationRecord).where(ValidationRecord.project_id == project_id)
@@ -364,9 +367,7 @@ def _cleanup_finding_references(
     for record in validation_records:
         finding_ids = list(record.finding_ids or [])
         if finding_id in finding_ids:
-            record.finding_ids = [
-                item_id for item_id in finding_ids if item_id != finding_id
-            ]
+            record.finding_ids = [item_id for item_id in finding_ids if item_id != finding_id]
 
 
 def delete_finding(
@@ -381,9 +382,7 @@ def delete_finding(
     finding = _load_finding(session, finding_id)
     before = finding_snapshot(finding)
     project_id = finding.project_id
-    _cleanup_finding_references(
-        session, project_id=project_id, finding_id=finding_id
-    )
+    _cleanup_finding_references(session, project_id=project_id, finding_id=finding_id)
     session.delete(finding)
     session.flush()
     record_audit_event(
@@ -416,9 +415,7 @@ def delete_findings(
     findings = [_load_finding(session, finding_id) for finding_id in unique_ids]
     snapshots = [finding_snapshot(finding) for finding in findings]
     for finding in findings:
-        _cleanup_finding_references(
-            session, project_id=finding.project_id, finding_id=finding.id
-        )
+        _cleanup_finding_references(session, project_id=finding.project_id, finding_id=finding.id)
     for finding in findings:
         session.delete(finding)
     session.flush()

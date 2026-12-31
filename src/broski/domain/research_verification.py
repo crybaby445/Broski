@@ -33,6 +33,18 @@ class VerificationResult:
     rejected: list[dict[str, Any]] = field(default_factory=list)
 
 
+def severity_from_cvss(score: float) -> str:
+    if score >= 9.0:
+        return "critical"
+    if score >= 7.0:
+        return "high"
+    if score >= 4.0:
+        return "medium"
+    if score > 0.0:
+        return "low"
+    return "info"
+
+
 def _string_list(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value.strip()] if value.strip() else []
@@ -95,9 +107,7 @@ def _merge_references(
     return merged
 
 
-def _reject(
-    rejected: list[dict[str, Any]], raw: Any, reason: str, *, detail: str = ""
-) -> None:
+def _reject(rejected: list[dict[str, Any]], raw: Any, reason: str, *, detail: str = "") -> None:
     title = str(raw.get("title") or "")[:200] if isinstance(raw, dict) else ""
     rejected.append({"reason": reason, "detail": detail, "title": title})
 
@@ -217,49 +227,28 @@ def verify_research_candidates(
             _reject(result.rejected, raw, "invalid_research_type")
             continue
         summary = str(
-            raw.get("summary")
-            or raw.get("rationale")
-            or raw.get("description")
-            or ""
+            raw.get("summary") or raw.get("rationale") or raw.get("description") or ""
         ).strip()[:4000]
         if not summary:
             _reject(result.rejected, raw, "missing_summary")
             continue
         cves = sorted(
-            {
-                cve.upper()
-                for cve in _string_list(raw.get("cve_refs"))
-                if _CVE_RE.fullmatch(cve)
-            }
+            {cve.upper() for cve in _string_list(raw.get("cve_refs")) if _CVE_RE.fullmatch(cve)}
         )
         if len(cves) != len(
-            {
-                cve.upper()
-                for cve in _string_list(raw.get("cve_refs"))
-                if cve.strip()
-            }
+            {cve.upper() for cve in _string_list(raw.get("cve_refs")) if cve.strip()}
         ):
             _reject(result.rejected, raw, "invalid_cve_reference")
             continue
         cwes = sorted(
-            {
-                cwe.upper()
-                for cwe in _string_list(raw.get("cwe_refs"))
-                if _CWE_RE.fullmatch(cwe)
-            }
+            {cwe.upper() for cwe in _string_list(raw.get("cwe_refs")) if _CWE_RE.fullmatch(cwe)}
         )
         if len(cwes) != len(
-            {
-                cwe.upper()
-                for cwe in _string_list(raw.get("cwe_refs"))
-                if cwe.strip()
-            }
+            {cwe.upper() for cwe in _string_list(raw.get("cwe_refs")) if cwe.strip()}
         ):
             _reject(result.rejected, raw, "invalid_cwe_reference")
             continue
-        intel_records, provided_record, intel_error = _intel_for_candidate(
-            raw, cves, context.intel
-        )
+        intel_records, provided_record, intel_error = _intel_for_candidate(raw, cves, context.intel)
         if intel_error is not None or intel_records is None:
             _reject(result.rejected, raw, intel_error or "ungrounded_intel")
             continue
@@ -280,9 +269,7 @@ def verify_research_candidates(
                     for reference in references
                     if reference.get("url")
                 }
-                allowed_urls = set().union(
-                    *(_reference_urls(record) for record in intel_records)
-                )
+                allowed_urls = set().union(*(_reference_urls(record) for record in intel_records))
                 if not cited_urls & allowed_urls:
                     _reject(result.rejected, raw, "missing_intel_citation")
                     continue
@@ -299,8 +286,7 @@ def verify_research_candidates(
             continue
         related_id = raw.get("related_research_item_id")
         if raw_type == "exploitation" and (
-            not isinstance(related_id, str)
-            or related_id not in context.research_item_ids
+            not isinstance(related_id, str) or related_id not in context.research_item_ids
         ):
             _reject(result.rejected, raw, "missing_or_unknown_parent_research")
             continue
@@ -310,18 +296,11 @@ def verify_research_candidates(
                 if (
                     isinstance(existing, dict)
                     and existing.get("id") == related_id
-                    and (
-                        existing.get("evidence_ids")
-                        or existing.get("finding_ids")
-                    )
+                    and (existing.get("evidence_ids") or existing.get("finding_ids"))
                 ):
                     parent_grounded = True
                     break
-        if (
-            raw_type in ("vulnerability", "exposure")
-            and not evidence_ids
-            and not finding_ids
-        ):
+        if raw_type in ("vulnerability", "exposure") and not evidence_ids and not finding_ids:
             _reject(result.rejected, raw, "missing_evidence_or_finding_link")
             continue
         if (
@@ -332,9 +311,7 @@ def verify_research_candidates(
         ):
             _reject(result.rejected, raw, "missing_evidence_or_parent_link")
             continue
-        context_fields, context_error = _candidate_context(
-            raw, context, intel_records
-        )
+        context_fields, context_error = _candidate_context(raw, context, intel_records)
         if context_error is not None or context_fields is None:
             _reject(result.rejected, raw, context_error or "invalid_context")
             continue
@@ -351,13 +328,9 @@ def verify_research_candidates(
         seen.add(key)
         raw_severity = str(raw.get("severity") or "").strip().lower()
         severity = raw_severity if raw_severity in _ALLOWED_SEVERITIES else None
-        raw_exploitation = str(
-            raw.get("known_exploitation") or "unknown"
-        ).strip().lower()
+        raw_exploitation = str(raw.get("known_exploitation") or "unknown").strip().lower()
         known_exploitation = (
-            raw_exploitation
-            if raw_exploitation in _ALLOWED_EXPLOITATION
-            else "unknown"
+            raw_exploitation if raw_exploitation in _ALLOWED_EXPLOITATION else "unknown"
         )
         raw_cvss = raw.get("cvss_score")
         cvss_score: float | None = None
@@ -369,13 +342,13 @@ def verify_research_candidates(
             cvss_score = round(float(raw_cvss), 2)
         raw_confidence = str(raw.get("confidence") or "").strip().lower()
         intel_record = provided_record or (intel_records[0] if intel_records else None)
-        knowledge_key = (
-            intel_record.record_id if intel_record is not None else None
-        )
+        knowledge_key = intel_record.record_id if intel_record is not None else None
         if not severity and intel_record is not None and intel_record.severity:
             severity = intel_record.severity
         if cvss_score is None and intel_record is not None:
             cvss_score = intel_record.cvss_score
+        if cvss_score is not None:
+            severity = severity_from_cvss(cvss_score)
         for record in intel_records:
             if not cwes and record.cwe_refs:
                 cwes = sorted(set(cwes) | set(record.cwe_refs))
@@ -386,9 +359,7 @@ def verify_research_candidates(
             "llm_confidence": raw_confidence or "unknown",
             "rationale": str(raw.get("rationale") or summary).strip(),
             "validation_steps": _string_list(raw.get("validation_steps")),
-            "exploitation_context": str(
-                raw.get("exploitation_context") or ""
-            ).strip(),
+            "exploitation_context": str(raw.get("exploitation_context") or "").strip(),
             "source_refs": _string_list(raw.get("source_refs")),
             "intel_id": intel_record.record_id if intel_record is not None else None,
             "intel_provider": context.intel.provider,

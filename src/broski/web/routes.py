@@ -3987,13 +3987,32 @@ def _assessment_pipeline(
     validation_status = "complete" if validation_records else "pending"
     finding_status = "complete" if findings else "pending"
     request_statuses = [item.status for item in exploitation_requests]
+    artifact_runs = [
+        run
+        for item in research_items
+        if isinstance(item.details, dict)
+        for run in [item.details.get("artifact_execution")]
+        if isinstance(run, dict)
+    ]
     terminal = assessment.status in ("completed", "failed", "cancelled", "archived")
-    if any(item.outcome == "success" for item in exploitation_requests):
+    if any(run.get("status") == "completed" for run in artifact_runs):
+        exploit_status = "complete"
+        exploit_summary = (
+            f"{len(exploitation_requests)} request(s) · "
+            f"{len(artifact_runs)} artifact execution(s) · completed"
+        )
+    elif any(item.outcome == "success" for item in exploitation_requests):
         exploit_status = "complete"
         exploit_summary = f"{len(exploitation_requests)} request(s) · successful PoC"
     elif "pending_approval" in request_statuses:
         exploit_status = "awaiting_approval"
         exploit_summary = f"{len(exploitation_requests)} request(s) · awaiting approval"
+    elif artifact_runs:
+        exploit_status = "in_progress"
+        exploit_summary = (
+            f"{len(exploitation_requests)} request(s) · "
+            f"{len(artifact_runs)} artifact execution(s) · no successful artifact"
+        )
     elif (
         any(status in ("approved", "completed") for status in request_statuses)
         or exploitation_requests
@@ -4070,6 +4089,7 @@ def ui_assessment_detail(
     assessment_id: str,
     request: Request,
     session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     try:
         with assessments_service.use_assessment(session, assessment_id) as assessment:
@@ -4111,6 +4131,26 @@ def ui_assessment_detail(
                 reports=reports,
             )
             research_by_id = {item.id: item for item in research_items}
+            evidence_by_id = {item.id: item for item in evidences}
+            artifact_runs = [
+                {"item": item, "run": dict(run)}
+                for item in research_items
+                if isinstance(item.details, dict)
+                for run in [item.details.get("artifact_execution")]
+                if isinstance(run, dict)
+            ]
+            from broski.domain import exploit_review as _exploit_review
+            from broski.domain import target_requests as _target_requests
+
+            artifact_reviews = {
+                review.sha256: review.snapshot()
+                for review in _exploit_review.list_artifact_reviews(
+                    data_dir=settings.app.data_dir, settings=settings.exploit_review
+                )
+            }
+            target_requests = _target_requests.list_target_requests(
+                session, project_id=assessment.project_id
+            )
             job_counts: dict[str, int] = {}
             for job in jobs:
                 job_counts[job.status] = job_counts.get(job.status, 0) + 1
@@ -4132,6 +4172,10 @@ def ui_assessment_detail(
                     "reports": reports,
                     "research_items": research_items,
                     "research_by_id": research_by_id,
+                    "evidence_by_id": evidence_by_id,
+                    "artifact_runs": artifact_runs,
+                    "artifact_reviews": artifact_reviews,
+                    "target_requests": target_requests,
                     "job_counts": job_counts,
                     "failed_jobs": failed_jobs,
                     "other_jobs": other_jobs,
