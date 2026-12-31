@@ -2511,6 +2511,63 @@ def quarantine_exploit_artifact_endpoint(
     return review.snapshot()
 
 
+@router.post("/exploit-artifacts/adapt", status_code=status.HTTP_201_CREATED)
+def adapt_exploit_artifact_endpoint(
+    payload: dict[str, Any],
+    session: Session = Depends(get_session),
+    actor_id: str = Depends(get_actor_id),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    import base64 as _base64
+
+    from broski.domain import exploit_review as exploit_review_service
+
+    filename = str(payload.get("filename") or "").strip()
+    content_b64 = str(payload.get("content_b64") or "").strip()
+    cve_id = str(payload.get("cve_id") or "").strip().upper() or None
+    if not filename or not content_b64:
+        raise ValidationError(
+            "filename and content_b64 are required", code="invalid_adapted_artifact"
+        )
+    try:
+        raw = _base64.b64decode(content_b64.encode("ascii"), validate=True)
+    except Exception as exc:
+        raise ValidationError(
+            "content_b64 is not valid base64", code="invalid_adapted_artifact"
+        ) from exc
+    review = exploit_review_service.quarantine_artifact(
+        raw,
+        filename,
+        data_dir=settings.app.data_dir,
+        settings=settings.exploit_review,
+        metadata={
+            "cve_id": cve_id,
+            "source_url": str(payload.get("source_url") or "") or None,
+            "note": str(payload.get("note") or "Operator-adapted lab artifact")[:2000],
+            "adapted": True,
+            "adapted_by": actor_id,
+        },
+    )
+    project_id = payload.get("project_id")
+    record_audit_event(
+        session,
+        actor_id=actor_id,
+        action="exploit_artifact.adapted",
+        entity_type="exploit_artifact",
+        entity_id=review.sha256,
+        project_id=str(project_id) if isinstance(project_id, str) and project_id else None,
+        details={
+            "filename": filename,
+            "cve_id": cve_id,
+            "sha256": review.sha256,
+            "risk": review.risk,
+            "source_url": payload.get("source_url"),
+        },
+    )
+    session.commit()
+    return review.snapshot()
+
+
 @router.post("/exploit-artifacts/discover", status_code=status.HTTP_201_CREATED)
 def discover_exploit_artifacts_endpoint(
     payload: dict[str, Any],

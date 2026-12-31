@@ -119,8 +119,7 @@ class IntelSettings(BaseModel):
     nvd_url: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
     osv_url: str = "https://api.osv.dev/v1/query"
     kev_url: str = (
-        "https://www.cisa.gov/sites/default/files/feeds/"
-        "known_exploited_vulnerabilities.json"
+        "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
     )
     online_timeout_seconds: float = Field(default=10.0, gt=0)
     nvd_api_key_env: str = "NVD_API_KEY"
@@ -141,6 +140,8 @@ class PlanSettings(BaseModel):
 class ExploitIntelSettings(BaseModel):
     enabled: bool = False
     github_api_url: str = "https://api.github.com/search/repositories"
+    gitlab_api_url: str = "https://gitlab.com/api/v4"
+    packetstorm_search_url: str = "https://packetstormsecurity.com/search/"
     timeout_seconds: float = Field(default=10.0, gt=0)
     max_candidates: int = Field(default=10, ge=1, le=50)
     searchsploit_enabled: bool = True
@@ -187,6 +188,7 @@ class ExploitReviewSettings(BaseModel):
     )
     fetch_timeout_seconds: float = Field(default=15.0, gt=0)
     auto_quarantine: bool = False
+    require_dynamic_validation: bool = True
 
 
 class ToolRunnerSettings(BaseModel):
@@ -275,9 +277,7 @@ def _load_dotenv(config_dir: Path) -> None:
         return
     env_file = os.environ.get("BROSKI_ENV_FILE")
     candidates: list[Path] = (
-        [Path(env_file)]
-        if env_file
-        else [config_dir / ".env", config_dir.parent / ".env"]
+        [Path(env_file)] if env_file else [config_dir / ".env", config_dir.parent / ".env"]
     )
     for candidate in candidates:
         if not candidate.is_file():
